@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 pub enum EventMode {
     Normal,
     Event,
+    Parking,
+    ParkingEvent,
     Other(u8),
 }
 
@@ -73,6 +75,15 @@ pub struct ParsedName {
 /// this format.
 trait FilenameParser: Send + Sync {
     fn parse(&self, filename: &str) -> Option<ParsedName>;
+}
+
+/// Keep manufacturer path context consistent in scans and sibling lookup.
+pub fn parse_path(path: &std::path::Path) -> Result<ParsedName, AppError> {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| AppError::InvalidFilename("non-UTF8 filename".into()))?;
+    Ok(crate::scan::viofo::apply_path_context(parse(name)?, path))
 }
 
 /// Try each parser in order. The first one to match wins.
@@ -137,8 +148,7 @@ impl FilenameParser for WolfBoxParser {
             (parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]);
 
         let dt_str = format!("{year}_{month}_{day}_{hms}");
-        let start_time =
-            NaiveDateTime::parse_from_str(&dt_str, "%Y_%m_%d_%H%M%S").ok()?;
+        let start_time = NaiveDateTime::parse_from_str(&dt_str, "%Y_%m_%d_%H%M%S").ok()?;
 
         let event_mode = match event_code {
             "00" => EventMode::Normal,
@@ -190,8 +200,9 @@ impl FilenameParser for ThinkwareParser {
             return None;
         }
 
-        let (prefix, year, month, day, hh, mm, ss, chan) =
-            (parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[7]);
+        let (prefix, year, month, day, hh, mm, ss, chan) = (
+            parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[7],
+        );
 
         // Prefix must be 3 uppercase ASCII letters. This keeps us from
         // eagerly matching unrelated formats that happen to have 8 parts.
@@ -207,8 +218,7 @@ impl FilenameParser for ThinkwareParser {
         };
 
         let dt_str = format!("{year}-{month}-{day}T{hh}:{mm}:{ss}");
-        let start_time =
-            NaiveDateTime::parse_from_str(&dt_str, "%Y-%m-%dT%H:%M:%S").ok()?;
+        let start_time = NaiveDateTime::parse_from_str(&dt_str, "%Y-%m-%dT%H:%M:%S").ok()?;
 
         let channel_label = match chan {
             "F" => LABEL_FRONT.to_string(),
@@ -291,8 +301,7 @@ impl FilenameParser for MiltonaParser {
             mi,
             se
         );
-        let start_time =
-            NaiveDateTime::parse_from_str(&dt_str, "%Y-%m-%dT%H:%M:%S").ok()?;
+        let start_time = NaiveDateTime::parse_from_str(&dt_str, "%Y-%m-%dT%H:%M:%S").ok()?;
 
         let channel_label = match chan {
             "F" => LABEL_FRONT.to_string(),
@@ -457,9 +466,7 @@ fn find_timestamp(parts: &[&str]) -> Option<(NaiveDateTime, String)> {
     for i in 0..parts.len().saturating_sub(3) {
         let window = &parts[i..i + 4];
         let dt_str = format!("{}_{}_{}_{}", window[0], window[1], window[2], window[3]);
-        if let Ok(dt) =
-            NaiveDateTime::parse_from_str(&dt_str, "%Y_%m_%d_%H%M%S")
-        {
+        if let Ok(dt) = NaiveDateTime::parse_from_str(&dt_str, "%Y_%m_%d_%H%M%S") {
             return Some((dt, dt_str));
         }
     }
@@ -642,8 +649,10 @@ mod tests {
         // not a realistic concern for this brand. The test documents the
         // decision so it shows up if someone greps for "2100".
         let p = parse("FILE991202-151504-000406F.MOV").unwrap();
-        assert_eq!(p.start_time.date(),
-            NaiveDate::from_ymd_opt(2099, 12, 2).unwrap());
+        assert_eq!(
+            p.start_time.date(),
+            NaiveDate::from_ymd_opt(2099, 12, 2).unwrap()
+        );
     }
 
     #[test]
@@ -666,9 +675,7 @@ mod tests {
         assert!(ThinkwareParser
             .parse("FILE211202-151504-000406F.MOV")
             .is_none());
-        assert!(MiltonaParser
-            .parse("2026_03_15_173951_02_F.MP4")
-            .is_none());
+        assert!(MiltonaParser.parse("2026_03_15_173951_02_F.MP4").is_none());
         assert!(MiltonaParser
             .parse("REC_2026_03_06_07_25_52_F.MP4")
             .is_none());
