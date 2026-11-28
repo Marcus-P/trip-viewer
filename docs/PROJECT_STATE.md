@@ -6,6 +6,29 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Upstream review-cost checkpoint (2026-11-28)
+
+PR21 remains open and unchanged at `775c05f`. Closing/replacing it or deleting its
+branch requires a new explicit owner confirmation. Minimizing total development,
+review, coordination and acceptance effort takes precedence over preserving the
+PR number, but a smaller line count alone does not prove a cheaper path.
+
+A local checked alternative `work/viofo-review-simplification` at `2448a8c`
+reuses upstream GPS load/delete/version functions in the analysis sidecar rather
+than duplicating them. It preserves sidecar-specific provenance invalidation,
+all existing tests and runtime features. One file changes, +3/-39, net36 lines
+removed; 391 Rust tests pass, 2 opt-in tests ignored. No frontend/package behavior
+changes are involved. It has not updated or replaced the public PR.
+
+This small reduction does not justify restarting the review. A full-fork
+replacement is broader:135 application-source/test files differ from PR21.
+Removing durable checkpoints or stored media-health reuse offers a larger scope
+boundary but changes validated restart/recovery behavior and needs coordinated
+changes and focused checks; it is not a proven equivalent lean replacement.
+Retain the existing review vehicle unless an actual maintainer scope decision or
+further demonstrated saving justifies replacing it. No new upstream request or
+repeated full-fork acceptance is assigned by this local investigation.
+
 ## Active integration branch: complete fork with safe archive transitions
 
 `feat/0.14-compatible-integration` starts from the documented 0.14 candidate and
@@ -39,8 +62,14 @@ recording. No standstill or submode is guessed, and no driving filter is weakene
 Local integration checks: 429 Rust tests passed, 3 opt-in tests ignored; 147
 frontend tests and TypeScript passed. These include known legacy schema14..17
 conversion, retained user data, older-writer reopening, rollback and cross-file
-journal tests. No owner archive was opened. New AppImage/package and hardware
-acceptance remain pending; the previous `31dde0d` download lacks these new fixes.
+journal tests. No owner archive was opened. Ubuntu run `46175565971` built runtime `3572655`, passed the bundled H.264/HEVC
+decode gate and published the isolated non-latest package
+[0.14 acceptance download](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.0-3572655-ubuntu).
+Version `0.14.0-rc.46175565971`, SHA256
+`8e51adb1d7c9b28b20cca276f12d6d1c1a63d7c5c2edda633bf37397b2ee8a14`.
+Build-info source/version and the checksum match published asset metadata. Owner
+hardware acceptance remains pending; the previous `31dde0d` download lacks these
+new fixes.
 Do not repeat completed whole-suite checks for the documentation below.
 
 Before a maintainer trial, use a separate app identity and a separate scratch
@@ -61,8 +90,9 @@ separate milestones. Maintain this index when those milestones change.
 
 ### Open findings in the current Ubuntu 0.14 test
 
-Current downloadable candidate: `0.14.0-rc.46068067156`, source `31dde0d`
-(2026-11-27). Source placeholder `0.14.0-rc.1` is not a unique package identity.
+Current downloadable candidate: `0.14.0-rc.46175565971`, source `3572655`
+(2026-11-28). The earlier reported findings concern `31dde0d`; they remain pending
+owner acceptance of this new package. Source placeholder `0.14.0-rc.1` is not a unique package identity.
 
 | Finding / function | Observed | Status and next evidence |
 | --- | --- | --- |
@@ -73,7 +103,8 @@ Current downloadable candidate: `0.14.0-rc.46068067156`, source `31dde0d`
 
 Changes carried into `feat/0.14-compatible-integration` also use half-open
 segment GPS boundaries to avoid borrowing the next segment's first fix. They
-are not in the downloadable candidate, develop, main or the frozen PR21.
+are included in the new `3572655` downloadable candidate, but not develop, main
+or the frozen PR21.
 A synthetic bounded-reader comparison is not validation of the owner's real
 route differences. The later owner comparison supersedes the initial suspected
 0.14 route regression at the checked locations. The integration checks and remaining package acceptance are recorded above.
@@ -96,8 +127,8 @@ The existing detailed sections describe storage boundaries and validation limits
 | Separate runtime codec/load faults from durable recording damage | `5eff721` | In candidate; previous runtime-only rows ignored without deleting user data. |
 | Reuse unchanged video metadata and expose actual loading progress | `0e06344`, `319796e` | In candidate; cache fingerprints and session isolation, warm-open acceptance pending. |
 | Include and verify Ubuntu H.264/HEVC bundle codecs | `31dde0d` | Published corrected test package; synthetic bundled decode gate passed. This does not certify all owner media or hardware. |
-| Preserve P/normal/RO grouping and protected timeline display | Current integration source (not yet packaged) | Port existing PR21 solution into full fork; not packaged or owner-accepted. |
-| Keep original-segment GPS interpolation within its own boundary | Current integration source (not yet packaged) | Local frontend change; no claim that it fixes driving-only route offsets. |
+| Preserve P/normal/RO grouping and protected timeline display | Integration source `3572655` (packaged; owner acceptance pending) | Port existing PR21 solution into full fork; not packaged or owner-accepted. |
+| Keep original-segment GPS interpolation within its own boundary | Integration source `3572655` (packaged; owner acceptance pending) | Local frontend change; no claim that it fixes driving-only route offsets. |
 
 ### Already present by stable 0.13.0
 

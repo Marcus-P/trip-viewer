@@ -14,9 +14,10 @@ Main is not a test-download branch. Keep the frozen upstream contribution
 independent. Do not copy the disposable Ubuntu download branch's workflow override
 into an application/integration PR.
 
-An Ubuntu-only acceptance build was dispatched for this runtime in run
+An Ubuntu-only acceptance build completed for this runtime in run
 [46175565971](https://github.com/Marcus-P/trip-viewer/actions/runs/46175565971).
-Dispatch is not build success, a verified download or owner acceptance. The
+The AppImage build and bundled codec gate passed; source/checksum metadata were
+verified. Owner acceptance remains pending. The
 normal protected PR/platform gates still apply before promotion. Previous stable
 and acceptance downloads remain available; no asset is overwritten.
 
