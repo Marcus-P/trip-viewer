@@ -468,6 +468,49 @@ mod tests {
     }
 
     #[test]
+    fn bounded_reader_matches_the_former_whole_payload_selection() {
+        let mut packet = sample_packet();
+        // Synthetic location/date; do not add real sample metadata.
+        packet[0..24].fill(0);
+        packet[12..16].copy_from_slice(&20u32.to_le_bytes());
+        packet[16..20].copy_from_slice(&1u32.to_le_bytes());
+        packet[20..24].copy_from_slice(&1u32.to_le_bytes());
+        packet[28..36].fill(0);
+        for leading in [0, 4052, 4053, 4095, 4096, 8191] {
+            for trailing in [0, 19, 4095, 4096] {
+                let mut payload = vec![0; leading];
+                payload.extend_from_slice(&packet);
+                payload.resize(payload.len() + trailing, 0);
+                let old = decode_packet(&payload).unwrap();
+                let size = (12 + payload.len()) as u64;
+                let mut file = tempfile::tempfile().unwrap();
+                file.write_all(&(size as u32).to_be_bytes()).unwrap();
+                file.write_all(b"freeGPS ").unwrap();
+                file.write_all(&payload).unwrap();
+                let new = read_gps_free_box(&mut file, size, 0, size)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    (
+                        new.utc,
+                        new.latitude,
+                        new.longitude,
+                        new.speed_mps,
+                        new.heading_deg
+                    ),
+                    (
+                        old.utc,
+                        old.latitude,
+                        old.longitude,
+                        old.speed_mps,
+                        old.heading_deg
+                    )
+                );
+            }
+        }
+    }
+
+    #[test]
     fn decodes_novatek_packet() {
         let record = decode_packet(&sample_packet()).unwrap();
         assert_eq!(
