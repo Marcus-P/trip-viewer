@@ -41,10 +41,16 @@ Targeted findings and local corrections:
 54IPC/13migration registration and documentation checks pass locally. Import
 staging/hash/wipe/cleanup, native places/tags/trip operations and migration files
 are unchanged from upstream. Existing relevant import/merge/timelapse tests are
-retained; this is not full manual UI or camera/platform certification. An isolated
-AppImage build completed but its media gate rejected absent bundled libav.
-Local sysroot plugin selection is being corrected before any package handoff;
-no new download or public PR update is claimed from the failed codec gate.
+retained; this is not full manual UI or camera/platform certification. The isolated
+Linux AppImage build and synthetic bundled H.264/HEVC decoder gate passed for
+runtime658b3a7. The first local bundle omitted libav because linuxdeploy selected
+host plugins instead of the native sysroot; rebundling the existing binary with
+explicit plugin/helper directories corrected that environment issue without
+another compilation. Local test version0.3.4-rc.20261128231044, isolated identifier
+com.tripviewer.pr21check, empty updater endpoints; SHA256
+`524a8c46a2a6c62368f2542eadade94fb934a197d0ab2c0e0ef53931eec75bac`.
+This is a local package check, not a public download, Ubuntu hardware acceptance
+or permission to update the frozen PR. Do not offer the earlier rejected bundle.
 
 The complete 0.14 fork also receives the Save as place GPS-pool/boundary fix in
 `c796473`, with147frontend tests and TypeScript passed. Its prior3572655 acceptance
