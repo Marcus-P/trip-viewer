@@ -6,6 +6,92 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Current findings, features and ideas at a glance (2026-11-28)
+
+This is the current status index; the detailed records below retain the evidence.
+Dates identify the recorded implementation/observation, not an inferred date of
+conception. Release versions identify the first documented release containing a
+feature; inherited upstream functionality is not claimed as a fork invention.
+A source implementation, a downloadable candidate and owner acceptance are
+separate milestones. Maintain this index when those milestones change.
+
+### Open findings in the current Ubuntu 0.14 test
+
+Current downloadable candidate: `0.14.0-rc.46068067156`, source `31dde0d`
+(2026-11-27). Source placeholder `0.14.0-rc.1` is not a unique package identity.
+
+| Finding / function | Observed | Status and next evidence |
+| --- | --- | --- |
+| GPS route differs from the road, including driving-only sequences | Owner report, 2026-11-27 | Open. Owner confirms the difference also without P recordings compared with 0.13. No established cause or verified correction. Compare retained GPS snapshots read-only before replacing the current evidence. Do not snap to roads or weaken filtering to hide it. |
+| Parking GPS marker wanders / displays speed while stationary | Owner report, 2026-11-27 | Open acceptance. The full fork omitted recording-mode-aware channel grouping already implemented in PR21. Local port prevents mixing normal/P/RO contexts; this is a code-derived possible contributor, not proof of the entire observed cause. P alone does not prove standstill. |
+| Protected RO recordings lose their orange timeline marking | Owner report, 2026-11-27 | Local correction pending package acceptance: preserve RO context during grouping and retain orange for the active protected segment. Selection highlighting remains separate. |
+| Archive opening repeats work / progress is hard to interpret | Reported before corrected candidate; 2026-11-27 screenshot | Metadata reuse and actual phase/file counters are in `319796e`. A cold run showing zero reused files is expected; warm-open reuse/perceived responsiveness is not yet owner-confirmed. GPS 1/4 is a segment-completion counter, not elapsed-time progress. |
+
+Uncommitted changes on `fix/viofo-recording-mode-context` also use half-open
+segment GPS boundaries to avoid borrowing the next segment's first fix. They
+are not in the downloadable candidate, develop, main or the frozen PR21.
+A synthetic bounded-reader comparison is not validation of the owner's real
+route differences. No new package or successful full-suite result is claimed
+for this uncommitted work by this status update.
+
+### Additions after stable 0.13.0: separately portable modules
+
+All rows below are implementation records from 2026-11-27. Their inclusion in
+the corrected Ubuntu candidate does not establish successful owner acceptance.
+The existing detailed sections describe storage boundaries and validation limits.
+
+| Function / improvement | Source milestone | Current delivery / validation boundary |
+| --- | --- | --- |
+| Integrate upstream 70mai support | Upstream `01e20d6` included in candidate ancestry | Retains upstream authorship; no new real-70mai certification. |
+| Explicit P-file parking GPS profile | `f3248b8` in fork; upstream contribution `e104405` | In candidate and PR21. Representative file location, not inferred frame timing or a universal parking submode. |
+| Metadata evidence for timing/sample tables | `8829b0a` | In candidate; diagnostic findings and zero-timescale guard, not automatic park-submode inference. |
+| Shared schema-13 compatibility with archive-local extensions | `0c6e3a3`, atomicity hardening `3a1a8f7`, migration separation `38b476a` | In candidate. Known fork layouts backed up/converted; bookmarks and other extras retained. Unknown layouts refused. Owner archive round trip not yet certified. |
+| Central settings, immediate ordinary preference changes, shared FFmpeg setup | `581b470` | In candidate; UI acceptance pending. FFmpeg validation remains explicit. |
+| Index GPS preview once per preparation request | `bed7a86` | In candidate; reduces repeated frontend scans without changing GPS validation. No measured real-hardware speedup claimed. |
+| Position media directly when metadata is ready | `1c952b7` | In candidate; event-based seek/readiness, not a fixed wait. Focused owner playback acceptance pending. |
+| Separate runtime codec/load faults from durable recording damage | `5eff721` | In candidate; previous runtime-only rows ignored without deleting user data. |
+| Reuse unchanged video metadata and expose actual loading progress | `0e06344`, `319796e` | In candidate; cache fingerprints and session isolation, warm-open acceptance pending. |
+| Include and verify Ubuntu H.264/HEVC bundle codecs | `31dde0d` | Published corrected test package; synthetic bundled decode gate passed. This does not certify all owner media or hardware. |
+| Preserve P/normal/RO grouping and protected timeline display | Current uncommitted context branch | Port existing PR21 solution into full fork; not packaged or owner-accepted. |
+| Keep original-segment GPS interpolation within its own boundary | Current uncommitted context branch | Local frontend change; no claim that it fixes driving-only route offsets. |
+
+### Already present by stable 0.13.0
+
+The release notes and historical sections below contain the finer-grained
+acceptance records. These version milestones are not newly implemented work.
+
+| Feature family | First documented release milestone | Scope |
+| --- | --- | --- |
+| Stable synchronized playback, channel recovery and progressive/resumable GPS | 0.5.0 | Builds on upstream player/GPS and the retained Linux media contribution. |
+| Route-click seeking, paused zoom/pan, extended fullscreen, persistent bookmarks | 0.6.0 | Navigation and display tools; retained per-archive bookmark data. |
+| Camera visibility and map-only display | 0.6.0, settings refinement 0.8.0 | Saved layout choices without removing sync/audio ownership. |
+| Ubuntu installation/update handling and help | 0.7.0 | Fork distribution work, separate from camera support. |
+| General settings and Windows / experimental macOS distribution | By 0.8.0 | Existing preferences are distinct from the new 0.14 central settings flow. macOS media remains unvalidated. |
+| Archive refresh and remembered picker locations | 0.8.2 | Archive/source selection and reload behavior. |
+| Optional overlay layout and crop/move/resize editor | 0.9.0 | Display composition, not combined-video export. |
+| On-demand release download statistics | 0.10.0 | GitHub download counts, not unique users or app telemetry. |
+| Runtime encoder verification and VIOFO timelapse recovery | 0.10.2 | Existing generation and safe fallback behavior. |
+| Counter-free older-firmware VIOFO filenames | 0.10.3 | Mixed filename formats supported per file. |
+| AMD AMF, Intel QSV and Linux VA-API encoding | 0.11.0 | Hardware paths selected only when supported; no universal hardware certification. |
+| Hardware decoding/scaling and bounded memory/fallback | 0.12.0 | Supported platform paths and conservative recovery. |
+| Automatic local performance calibration | 0.13.0 (stable merge 2026-11-19, `b7d5fd6`) | Bounded representative measurement, cached profiles and backoff; throughput rather than a promised utilization percentage. |
+
+### On hold: discussed ideas without an implementation claim
+
+| Idea | Current boundary |
+| --- | --- |
+| Richer metadata-based recording/mode validation, including driving clips | Portable evidence module exists; authoritative manufacturer fields/submode mapping are not yet established. Keep unknowns explicit and independent of PR21. |
+| Dedicated known-parking-location presentation | Proposed upstream product decision; distinguish a file-level anchor from a fix for the current frame. No universal GPS freshness exception. |
+| Represent real movement while a P recording is towed | Idea only. P does not prove standstill; require trustworthy position/time evidence, not a forced stationary cluster. |
+| Reliable channel association beyond nearby filename times | Open research/design question. Compare independently supported metadata/telemetry; do not treat a wider time window as proven recording identity. |
+| Additional hardware throughput tuning | No new implementation commitment; use measured bottlenecks and retain conservative memory/fallback rules. |
+| Audio-source picker, mirror views, additional clip/snapshot/GPS exports | Historical proposals; no new implementation authorization from listing them here. |
+
+Upstream PR21 remains a separate, frozen contribution awaiting maintainer
+assessment. Findings in this 0.14 fork candidate are not automatically evidence
+of the same behavior in PR21. This index neither changes PR21 nor publishes a
+comment, installer, protected-branch update or new release.
+
 ## Ubuntu playback recovery and archive-load work
 
 The owner reported all channels unavailable in the isolated Ubuntu package from
@@ -73,7 +159,7 @@ is not a promise of feature parity with those applications. New unknown manufact
 rules, dedicated parking-location UI and towing-track reconstruction remain
 outside the implemented scope. Do not claim those are solved by this candidate.
 
-## Local direct media positioning (not published)
+## Direct media positioning (included in 0.14 test candidate)
 
 `fix/direct-media-position` positions each channel once metadata is available,
 before waiting for current data. It uses the shared source target and existing
@@ -91,7 +177,7 @@ hardware performance improvement. Require Ubuntu AppImage packaging plus focused
 real playback acceptance before calling it ready. Keep this frontend commit
 separable from DB compatibility, settings and GPS-preview indexing.
 
-## Local GPS preview efficiency (not published)
+## GPS preview efficiency (included in 0.14 test candidate)
 
 `perf/gps-preview-index` partitions previously cached points once by the known
 concatenated segment durations. Progress messages reuse those buckets instead
@@ -104,7 +190,7 @@ checks exact boundaries, zero-duration segments, unsorted input, invalid timing
 and one timestamp read per point. The commit has no database or settings code
 dependency and can be extracted independently despite the stacked work branch.
 
-## Local central settings work (not published)
+## Central settings (included in 0.14 test candidate)
 
 `feat/central-settings` adds an independent frontend commit on the compatibility
 branch. One settings dialog routes General, Player, Scan, Review, Timelapse and
@@ -118,7 +204,7 @@ preferences; their existing per-task/archive controls remain in their views.
 No settings schema, archive schema, camera decoder or release feed change is
 part of this UI commit. TypeScript and the existing frontend suite passed.
 
-## Local schema-compatibility work (not published)
+## Schema compatibility (included in 0.14 test candidate)
 
 Owner-authorized work on `feat/archive-schema-compatibility` restores the shared
 archive database to upstream schema 13. Known fork schemas 14..17 are checked
@@ -139,7 +225,9 @@ Validation: 417 Rust tests passed, 3 opt-in tests ignored; the final targeted
 conversion checks passed after lock/backup hardening. Conversion fixtures cover
 schemas 14..17, retained data, old-writer provenance invalidation, repeated
 17-to-13 conversion, unknown layouts and transactional rollback. No owner
-archive was opened or modified and no acceptance package has been published.
+archive was opened or modified during these local checks. The later combined
+acceptance package is recorded above; that publication does not establish an
+owner-validated archive round trip.
 
 The upstream comparison is current at `01e20d6`; protected branches and PR #21
 remain unchanged. The following separate commits now implement central settings,
