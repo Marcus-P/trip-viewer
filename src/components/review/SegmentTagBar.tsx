@@ -8,6 +8,7 @@ import {
 import { useStore } from "../../state/store";
 import type { Segment, Tag } from "../../types/model";
 import { CATEGORY_COLORS } from "../../utils/tagColors";
+import { segmentGps } from "../../utils/segmentGps";
 import { PlaceDialog } from "../places/PlaceDialog";
 import { DeleteSegmentDialog } from "./DeleteSegmentDialog";
 import { DeleteSelectedSegmentsDialog } from "./DeleteSelectedSegmentsDialog";
@@ -69,7 +70,19 @@ export function SegmentTagBar({ segment }: Props) {
 
   function onSaveAsPlace() {
     const path = segment.channels[0]?.filePath;
-    const points = path ? gpsByFile[path] ?? [] : [];
+    const state = useStore.getState();
+    const trip = state.trips.find(
+      (candidate) => candidate.id === selectedTripId,
+    );
+    const cached = trip ? state.tripGpsByTrip[trip.id] : undefined;
+    const index =
+      trip?.segments.findIndex((item) => item.id === segment.id) ?? -1;
+    const points =
+      cached && trip && index >= 0
+        ? segmentGps(cached, trip.segments, index)
+        : path
+          ? (gpsByFile[path] ?? [])
+          : [];
     const locked = points.filter((p) => p.fixOk);
     if (locked.length === 0) {
       // Open the dialog empty so the user can type lat/lon manually.
