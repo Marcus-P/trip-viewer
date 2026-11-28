@@ -91,6 +91,29 @@ pub fn seed_legacy_trip(
     Ok(())
 }
 
+/// Read the persisted route when no source recordings are available.
+pub fn load_archive_only_trip(
+    source: &DbHandle,
+    trip_id: &str,
+) -> Result<Option<Vec<crate::model::GpsPoint>>, AppError> {
+    // Schema-13 trip_gps remains the upstream-owned archive result. The encoder
+    // and older applications can update it without touching our sidecar.
+    let archived = {
+        let conn = source
+            .lock()
+            .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+        super::trip_gps::load(&conn, trip_id)?
+    };
+    if archived.is_some() {
+        return Ok(archived);
+    }
+    let cache = open(source.archive_root())?;
+    let conn = cache
+        .lock()
+        .map_err(|_| AppError::Internal("cache mutex poisoned".into()))?;
+    trip_gps::load(&conn, trip_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,6 +135,60 @@ mod tests {
         seed_legacy_trip(&source, &cache, "trip").unwrap();
         assert!(trip_gps::has_current(&cache.lock().unwrap(), "trip", 8).unwrap());
     }
+    #[test]
+    fn archive_only_playback_uses_the_current_shared_track_not_an_old_sidecar() {
+        let root = tempfile::tempdir().unwrap();
+        let source = crate::db::open(root.path()).unwrap();
+        let point = |longitude| crate::model::GpsPoint {
+            t_offset_s: 0.0,
+            lat: 0.0,
+            lon: longitude,
+            speed_mps: 0.0,
+            heading_deg: 0.0,
+            altitude_m: 0.0,
+            fix_ok: true,
+        };
+        {
+            let conn = source.lock().unwrap();
+            conn.execute("INSERT INTO trips(id,start_time_ms,end_time_ms,camera_kind,gps_supported,last_seen_ms) VALUES ('trip',0,1000,'generic',1,0)", []).unwrap();
+            super::super::trip_gps::upsert(&conn, "trip", &[point(1.0)], 9).unwrap();
+        }
+        let cache = open(root.path()).unwrap();
+        seed_legacy_trip(&source, &cache, "trip").unwrap();
+        assert_eq!(
+            load_archive_only_trip(&source, "trip").unwrap().unwrap()[0].lon,
+            1.0
+        );
+        // The existing encoder or an older application updates the shared row.
+        super::super::trip_gps::upsert(&source.lock().unwrap(), "trip", &[point(2.0)], 9).unwrap();
+        assert_eq!(
+            load_archive_only_trip(&source, "trip").unwrap().unwrap()[0].lon,
+            2.0
+        );
+        super::super::trip_gps::upsert(&source.lock().unwrap(), "trip", &[], 9).unwrap();
+        assert!(
+            load_archive_only_trip(&source, "trip")
+                .unwrap()
+                .unwrap()
+                .is_empty(),
+            "an explicit empty upstream row must not revive an obsolete sidecar track"
+        );
+        super::super::trip_gps::delete(&source.lock().unwrap(), "trip").unwrap();
+        assert_eq!(
+            load_archive_only_trip(&source, "trip").unwrap().unwrap()[0].lon,
+            1.0,
+            "retain sidecar-only GPS when no upstream archived row exists"
+        );
+        assert_eq!(
+            source
+                .lock()
+                .unwrap()
+                .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            13
+        );
+    }
+
     #[test]
     fn sidecar_does_not_change_archive_schema_or_require_upstream_migrations() {
         let root = tempfile::tempdir().unwrap();

@@ -46,7 +46,9 @@ pub fn source_signature(conn: &Connection, trip_id: &str) -> Result<Option<Strin
 
 // The sidecar uses the same base columns as upstream's archived GPS table.
 // Reuse those operations instead of maintaining a second implementation.
-pub use crate::db::trip_gps::{delete, has_current, load};
+#[cfg(test)]
+use crate::db::trip_gps::delete;
+pub use crate::db::trip_gps::{has_current, load};
 
 #[cfg(test)]
 mod tests {

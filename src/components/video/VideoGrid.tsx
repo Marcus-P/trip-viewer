@@ -40,7 +40,7 @@ interface Props {
   syncMasterLabel: string | null;
   fullscreenLabel: string | null;
   onToggleFullscreen: (label: string) => Promise<void>;
-  onMediaError: (label: string, message: string, cached: boolean) => void;
+  onMediaError: (label: string, message: string, affectsGps: boolean) => void;
   onMediaRecovered: (label: string) => void;
 }
 
