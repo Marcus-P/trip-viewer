@@ -136,6 +136,20 @@ Use Node.js 22.12+ LTS or a newer supported LTS and stable Rust. The build outpu
 `src-tauri/target/release/bundle/appimage/Trip Viewer_<version>_amd64.AppImage`.
 For release/version/protection rules, see [RELEASING.md](RELEASING.md).
 
+## Contributing and upstream collaboration
+
+Contributions to this fork are welcome. It develops and tests extensions to the
+original project while keeping upstream changes integrated. Prefer focused
+changes with clear module boundaries, archive-compatibility implications and
+relevant evidence; camera-specific adapters should preserve shared behavior.
+See [architecture](DESIGN.md), [current work and ideas](docs/PROJECT_STATE.md)
+and the [working rules](AGENTS.md) before preparing a change.
+
+Suitable improvements may be offered upstream independently. Upstream maintainers
+choose what to adopt; contributing or trying this fork does not imply a commitment
+to maintain its features. The existing MIT license, contributor authorship and
+third-party notices remain in force.
+
 ## Documentation
 
 The [documentation index](docs/README.md) links user, compatibility, architecture,
