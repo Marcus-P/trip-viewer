@@ -1,3 +1,4 @@
+import { segmentGps } from "../../utils/segmentGps";
 import { useEffect, useMemo, useState } from "react";
 import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import { useStore } from "../../state/store";
@@ -246,20 +247,7 @@ export function MapPanel({ activeSegment, onSeekTripTime }: Props) {
     // old need to re-parse every source MP4 whenever the app is restarted.
     const archived = loadedTripId ? tripGpsByTrip[loadedTripId] : undefined;
     if (archived) {
-      let segmentStart = 0;
-      for (let i = 0; i < segmentIndex; i++) {
-        segmentStart += trip.segments[i].durationS;
-      }
-      const segmentEnd = segmentStart + activeSegment.durationS;
-      return archived
-        .filter(
-          (point) =>
-            point.tOffsetS >= segmentStart && point.tOffsetS <= segmentEnd,
-        )
-        .map((point) => ({
-          ...point,
-          tOffsetS: point.tOffsetS - segmentStart,
-        }));
+      return segmentGps(archived, trip.segments, segmentIndex);
     }
 
     // Compatibility fallback for an extraction that has not yet reached the
