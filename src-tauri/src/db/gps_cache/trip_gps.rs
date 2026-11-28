@@ -44,45 +44,9 @@ pub fn source_signature(conn: &Connection, trip_id: &str) -> Result<Option<Strin
         .flatten())
 }
 
-pub fn load(conn: &Connection, trip_id: &str) -> Result<Option<Vec<GpsPoint>>, AppError> {
-    let row: Option<String> = conn
-        .query_row(
-            "SELECT points_json FROM trip_gps WHERE trip_id = ?1",
-            params![trip_id],
-            |r| r.get(0),
-        )
-        .optional()?;
-    let Some(json) = row else { return Ok(None) };
-    let points: Vec<GpsPoint> = serde_json::from_str(&json)
-        .map_err(|e| AppError::Internal(format!("trip_gps deserialize: {e}")))?;
-    Ok(Some(points))
-}
-
-#[allow(dead_code)] // reserved for an explicit invalidation path
-pub fn delete(conn: &Connection, trip_id: &str) -> Result<usize, AppError> {
-    Ok(conn.execute("DELETE FROM trip_gps WHERE trip_id = ?1", params![trip_id])?)
-}
-
-/// Returns true when the trip already has an archived GPS row at or
-/// above `min_parser_version`. The encoder uses this to skip redundant
-/// writes on timelapse re-runs; the startup backfill uses it to bound
-/// its work to the trips that actually need re-extraction.
-pub fn has_current(
-    conn: &Connection,
-    trip_id: &str,
-    min_parser_version: i32,
-) -> Result<bool, AppError> {
-    let row: Option<i64> = conn
-        .query_row(
-            "SELECT parser_version FROM trip_gps WHERE trip_id = ?1",
-            params![trip_id],
-            |r| r.get::<_, i64>(0),
-        )
-        .optional()?;
-    Ok(row
-        .map(|pv| pv as i32 >= min_parser_version)
-        .unwrap_or(false))
-}
+// The sidecar uses the same base columns as upstream's archived GPS table.
+// Reuse those operations instead of maintaining a second implementation.
+pub use crate::db::trip_gps::{delete, has_current, load};
 
 #[cfg(test)]
 mod tests {
