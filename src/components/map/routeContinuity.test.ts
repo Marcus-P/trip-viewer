@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GpsPoint } from "../../types/model";
-import { routeRuns } from "./routeContinuity";
+import { routeRuns, routeRunsForCamera } from "./routeContinuity";
 
 const point = (
   tOffsetS: number,
@@ -54,4 +54,12 @@ describe("GPS route continuity", () => {
       routeRuns([point(0, { lat: 0, lon: 0 }), point(1, { lat: 0, lon: 0 })]),
     ).toHaveLength(1);
   });
+});
+
+it("preserves sparse upstream-camera tracks without imposing VIOFO cadence", () => {
+  const sparse = [point(0), point(1), point(5), point(6)];
+  for (const camera of ["wolfBox", "mai70", "miltona", "thinkware", "generic"] as const) {
+    expect(routeRunsForCamera(sparse, camera)).toHaveLength(1);
+  }
+  expect(routeRunsForCamera(sparse, "viofo")).toHaveLength(2);
 });

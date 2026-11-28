@@ -9,6 +9,7 @@ import { TrackPolyline } from "./TrackPolyline";
 import { SpeedReadout } from "../hud/SpeedReadout";
 import { HeadingReadout } from "../hud/HeadingReadout";
 import { computeTripTime } from "../../utils/tripTime";
+import { segmentGps } from "../../utils/segmentGps";
 import "leaflet/dist/leaflet.css";
 
 /**
@@ -241,20 +242,7 @@ export function MapPanel({ activeSegment }: Props) {
     // old need to re-parse every source MP4 whenever the app is restarted.
     const archived = loadedTripId ? tripGpsByTrip[loadedTripId] : undefined;
     if (archived) {
-      let segmentStart = 0;
-      for (let i = 0; i < segmentIndex; i++) {
-        segmentStart += trip.segments[i].durationS;
-      }
-      const segmentEnd = segmentStart + activeSegment.durationS;
-      return archived
-        .filter(
-          (point) =>
-            point.tOffsetS >= segmentStart && point.tOffsetS <= segmentEnd,
-        )
-        .map((point) => ({
-          ...point,
-          tOffsetS: point.tOffsetS - segmentStart,
-        }));
+      return segmentGps(archived, trip.segments, segmentIndex);
     }
 
     // Compatibility fallback for an extraction that has not yet reached the
@@ -328,7 +316,12 @@ export function MapPanel({ activeSegment }: Props) {
       >
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <MapResizeObserver />
-        {hasTripGps && <TrackPolyline points={tripGpsPoints} />}
+        {hasTripGps && (
+          <TrackPolyline
+            points={tripGpsPoints}
+            cameraKind={trip?.cameraKind ?? "generic"}
+          />
+        )}
         {hasTripGps && (
           <VehicleMarker
             gpsPoints={consumerGpsPoints}

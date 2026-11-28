@@ -8,6 +8,7 @@ import {
 import { useStore } from "../../state/store";
 import type { Segment, Tag } from "../../types/model";
 import { CATEGORY_COLORS } from "../../utils/tagColors";
+import { segmentGps } from "../../utils/segmentGps";
 import { PlaceDialog } from "../places/PlaceDialog";
 import { DeleteSegmentDialog } from "./DeleteSegmentDialog";
 import { DeleteSelectedSegmentsDialog } from "./DeleteSelectedSegmentsDialog";
@@ -76,19 +77,9 @@ export function SegmentTagBar({ segment }: Props) {
     const cached = trip ? state.tripGpsByTrip[trip.id] : undefined;
     const index =
       trip?.segments.findIndex((item) => item.id === segment.id) ?? -1;
-    const offset =
-      trip && index >= 0
-        ? trip.segments
-            .slice(0, index)
-            .reduce((sum, item) => sum + item.durationS, 0)
-        : 0;
     const points =
-      cached && index >= 0
-        ? cached.filter(
-            (point) =>
-              point.tOffsetS >= offset &&
-              point.tOffsetS <= offset + segment.durationS,
-          )
+      cached && trip && index >= 0
+        ? segmentGps(cached, trip.segments, index)
         : path
           ? (gpsByFile[path] ?? [])
           : [];

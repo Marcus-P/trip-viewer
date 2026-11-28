@@ -1,16 +1,17 @@
 import { useMemo } from "react";
 import { Polyline } from "react-leaflet";
-import type { GpsPoint } from "../../types/model";
-import { routeRuns } from "./routeContinuity";
+import type { CameraKind, GpsPoint } from "../../types/model";
+import { routeRunsForCamera } from "./routeContinuity";
 
 interface Props {
   points: GpsPoint[];
+  cameraKind: CameraKind;
 }
 
-export function TrackPolyline({ points }: Props) {
+export function TrackPolyline({ points, cameraKind }: Props) {
   const runs = useMemo(
-    () => routeRuns(points).filter((run) => run.length >= 2),
-    [points],
+    () => routeRunsForCamera(points, cameraKind).filter((run) => run.length >= 2),
+    [points, cameraKind],
   );
 
   if (runs.length === 0) return null;
