@@ -144,3 +144,26 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --lib --tests --locked -- -D w
 These checks cover code-level behavior and archive compatibility. They do not
 replace real WebKit/WebView2 playback or camera/GPU tests. Codex assists with
 preparation; hands-on tests and contributor findings retain their attribution.
+
+## Existing upstream workflows retained by the compatibility candidate
+
+This candidate retains durable partial-trip GPS checkpoints. The experimental
+variant without restart resume is not used. The shared archive schema remains13.
+
+| Workflow | Scope and evidence |
+| --- | --- |
+| Import verification, staging, cancellation and source wipe | Core staging/hash/wipe/cleanup sources are unchanged from upstream. The distribution adapter preserves VIOFO RO context; existing camera destinations remain covered. |
+| Scan, tags and review | Existing scan/places views and native tag/places data operations are retained. Archive navigation has stale-response and fresh-after-import checks. |
+| Save as place and Original-mode GPS | Reuse the existing half-open segment helper so the next segment's first GPS fix cannot become this segment's position. The final trip endpoint remains included. |
+| Existing camera routes | Sparse valid Wolf Box, 70mai, Miltona, Thinkware and Generic routes do not inherit the VIOFO two-second cadence policy. Invalid-fix and coordinate safeguards remain. This is a synthetic display-policy regression check, not new camera certification. |
+| Timelapse and archive-only playback | Existing encoder, cancellation, trip merging and timelapse rows remain. With no accessible originals, the current shared GPS row takes precedence over an obsolete analysis sidecar; a sidecar-only track remains a fallback. |
+| Playback failure/recovery | Reuse the full fork's runtime/content distinction: missing codecs, aborted loads and transport faults are not persisted as recording damage or used to exclude GPS. Actual content-decode failure recovery remains. Old runtime-only rows are ignored, not deleted. |
+| Places, merges and data compatibility | Existing native place/trip operations and migration files remain unchanged. No schema upgrade or original-media rewrite is introduced. |
+
+Local source checks:394Rust tests passed,2opt-in tests ignored;81frontend tests,
+TypeScript and zero-warning Clippy passed. The archive-sidecar and sparse-route
+regression fixtures reproduced their failures before correction. These checks
+are not a claim of complete hardware, package or every-UI-workflow acceptance.
+A changed Linux playback candidate still needs its isolated AppImage gate before
+being presented as ready for a new owner test. Do not repeat old encoding tests
+merely because this source/documentation review was performed.
