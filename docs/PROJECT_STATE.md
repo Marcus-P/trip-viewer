@@ -6,6 +6,52 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Active upstream-function preservation audit (2026-11-28)
+
+Use the full-function local branch `work/viofo-upstream-compatibility`, runtime
+source `658b3a7`, based on `2448a8c`/frozenPR21. The owner rejected losing MVP
+or accepted resilience to reduce line counts. Do not promote the experimental
+checkpoint-free `work/viofo-mvp-scope`; it remains only a scoped comparison.
+Durable GPS checkpoints/restart reuse and the existing upstream workflows are
+retained. Public PR21 remains775c05f and must not be closed, replaced or have
+its branch deleted without a new explicit owner confirmation.
+
+Targeted findings and local corrections:
+- Original-mode map and Save as place used inclusive segment ends, admitting the
+  next segment's first fix. Reuse the already implemented half-open segment
+  helper; retain the final trip endpoint and legacy per-file fallback.
+- Archive-only preparation could prefer an obsolete sidecar over a shared GPS
+  row updated by the encoder/older application. A regression fixture reproduced
+  stale longitude1 instead of2. When originals are unavailable, prefer the
+  actual shared row, including an explicit empty row; retain sidecar-only GPS
+  if no shared row exists. Live-source checkpoints/provenance remain intact.
+- A two-second display cadence introduced for VIOFO also split sparse routes
+  from other upstream cameras. A synthetic regression reproduced that behavior.
+  Preserve sparse valid non-VIOFO routes while retaining VIOFO continuity and
+  invalid-coordinate/fix safeguards. No new hardware certification follows.
+- Reuse the full fork's runtime/content error distinction (`5eff721`) instead of
+  treating missing codecs, transport faults or aborted loads as recording damage
+  or GPS exclusions. Retain real decode-failure recovery and old rows; never
+  delete user data to clear the runtime fault.
+- The IPC checker found the inherited missing Miltona diagnostic registration.
+  Reuse the prior one-line fork correction as a separate commit; it is an
+  upstream baseline wiring defect, not a newly introduced decoder regression.
+
+394Rust tests/2opt-in ignored,81frontend tests, TypeScript, zero-warning Clippy,
+54IPC/13migration registration and documentation checks pass locally. Import
+staging/hash/wipe/cleanup, native places/tags/trip operations and migration files
+are unchanged from upstream. Existing relevant import/merge/timelapse tests are
+retained; this is not full manual UI or camera/platform certification. An isolated
+AppImage build completed but its media gate rejected absent bundled libav.
+Local sysroot plugin selection is being corrected before any package handoff;
+no new download or public PR update is claimed from the failed codec gate.
+
+The complete 0.14 fork also receives the Save as place GPS-pool/boundary fix in
+`c796473`, with147frontend tests and TypeScript passed. Its prior3572655 acceptance
+package does not include that later frontend fix. Other corrections are either
+already in that fork or specific to PR21's sidecar architecture; do not blindly
+cherry-pick the PR's storage implementation into the fork's extension database.
+
 ## Measured reduced VIOFO candidate (2026-11-28)
 
 Local branch `work/viofo-mvp-scope`, commit `73cfe72`, is an exploratory reduction
