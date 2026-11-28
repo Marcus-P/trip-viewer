@@ -165,6 +165,7 @@ Local source checks:394Rust tests passed,2opt-in tests ignored;81frontend tests,
 TypeScript and zero-warning Clippy passed. The archive-sidecar and sparse-route
 regression fixtures reproduced their failures before correction. These checks
 are not a claim of complete hardware, package or every-UI-workflow acceptance.
-A changed Linux playback candidate still needs its isolated AppImage gate before
-being presented as ready for a new owner test. Do not repeat old encoding tests
+The local isolated AppImage for runtime658b3a7 built successfully and passed
+synthetic H.264/HEVC decoding using its bundled plugins. This is package evidence,
+not a new real-camera or operating-system certification. Do not repeat old encoding tests
 merely because this source/documentation review was performed.
