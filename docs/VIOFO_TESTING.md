@@ -158,6 +158,7 @@ variant without restart resume is not used. The shared archive schema remains13.
 | Existing camera routes | Sparse valid Wolf Box, 70mai, Miltona, Thinkware and Generic routes do not inherit the VIOFO two-second cadence policy. Invalid-fix and coordinate safeguards remain. This is a synthetic display-policy regression check, not new camera certification. |
 | Timelapse and archive-only playback | Existing encoder, cancellation, trip merging and timelapse rows remain. With no accessible originals, the current shared GPS row takes precedence over an obsolete analysis sidecar; a sidecar-only track remains a fallback. |
 | Playback failure/recovery | Reuse the full fork's runtime/content distinction: missing codecs, aborted loads and transport faults are not persisted as recording damage or used to exclude GPS. Actual content-decode failure recovery remains. Old runtime-only rows are ignored, not deleted. |
+| Existing Miltona diagnostic | Register the already implemented GPS debug command, reusing the full fork's prior one-line fix. This is an inherited upstream wiring issue, not a newly introduced camera decoder. |
 | Places, merges and data compatibility | Existing native place/trip operations and migration files remain unchanged. No schema upgrade or original-media rewrite is introduced. |
 
 Local source checks:394Rust tests passed,2opt-in tests ignored;81frontend tests,

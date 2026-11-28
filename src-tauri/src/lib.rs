@@ -269,6 +269,7 @@ pub fn run() {
             media_health::record_media_failure,
             media_health::record_media_recovery,
             gps::load_trip_gps,
+            gps::dump_miltona_gps_debug,
             import::discover_sources,
             import::start_import,
             import::start_folder_import,
