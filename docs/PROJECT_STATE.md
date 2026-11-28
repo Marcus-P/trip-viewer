@@ -6,6 +6,50 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Active integration branch: complete fork with safe archive transitions
+
+`feat/0.14-compatible-integration` starts from the documented 0.14 candidate and
+retains the complete fork functionality. Current upstream `01e20d6` is included;
+main remains `b7d5fd6` and develop `aaaeb924` at this checkpoint. Integration is
+prepared for develop first, focused owner acceptance, then a separate stable
+main promotion. Neither protected branch nor upstream PR21 has been updated.
+
+The fork is a working implementation of the owner's functional and modular
+architecture proposals, open to contributions under the retained MIT license.
+Useful upstream adoption is preferred but not required for continued development.
+An optional maintainer trial is an invitation, not a test/coordination obligation.
+Prepare that invitation only with a verified download, clear package/platform
+limits and archive-safe trial instructions; do not post it without authorization.
+
+Existing independently extractable modules include schema compatibility,
+central settings, GPS preview indexing, direct media positioning, recording
+metadata evidence and metadata reuse/loading progress. Do not replace them with
+a new generic plugin framework without a concrete requirement. The shared core
+still has real dependencies; separate commits are not a promise of zero-effort
+cherry-picking or universal camera support.
+
+The pending recording-context correction ports the PR21 solution into the full
+fork: explicit P/normal/RO modes remain separate, imported RO path context is
+retained, and sibling lookup uses the same mode. It retains the existing bounded
+three-second association heuristic rather than claiming telemetry-proven identity.
+Active protected timeline segments retain orange. Original-segment GPS lookup
+excludes the next segment's first fix, avoiding interpolation into a different
+recording. No standstill or submode is guessed, and no driving filter is weakened.
+
+Local integration checks: 429 Rust tests passed, 3 opt-in tests ignored; 147
+frontend tests and TypeScript passed. These include known legacy schema14..17
+conversion, retained user data, older-writer reopening, rollback and cross-file
+journal tests. No owner archive was opened. New AppImage/package and hardware
+acceptance remain pending; the previous `31dde0d` download lacks these new fixes.
+Do not repeat completed whole-suite checks for the documentation below.
+
+Before a maintainer trial, use a separate app identity and a separate scratch
+archive containing a small copy of recordings. This establishes an easy reversible
+trial without requiring a large archive conversion. It does not substitute for
+actual compatibility acceptance. Keep original archive backups and extension
+files; never claim every old application understands fork-only data or prevents
+its own existing migrations. Use actual completion/error events for readiness.
+
 ## Current findings, features and ideas at a glance (2026-11-28)
 
 This is the current status index; the detailed records below retain the evidence.
@@ -27,13 +71,12 @@ Current downloadable candidate: `0.14.0-rc.46068067156`, source `31dde0d`
 | Protected RO recordings lose their orange timeline marking | Owner report, 2026-11-27 | Local correction pending package acceptance: preserve RO context during grouping and retain orange for the active protected segment. Selection highlighting remains separate. |
 | Archive opening repeats work / progress is hard to interpret | Reported before corrected candidate; 2026-11-27 screenshot | Metadata reuse and actual phase/file counters are in `319796e`. A cold run showing zero reused files is expected; warm-open reuse/perceived responsiveness is not yet owner-confirmed. GPS 1/4 is a segment-completion counter, not elapsed-time progress. |
 
-Uncommitted changes on `fix/viofo-recording-mode-context` also use half-open
+Changes carried into `feat/0.14-compatible-integration` also use half-open
 segment GPS boundaries to avoid borrowing the next segment's first fix. They
 are not in the downloadable candidate, develop, main or the frozen PR21.
 A synthetic bounded-reader comparison is not validation of the owner's real
 route differences. The later owner comparison supersedes the initial suspected
-0.14 route regression at the checked locations. No new package or successful full-suite result is claimed
-for this uncommitted work by this status update.
+0.14 route regression at the checked locations. The integration checks and remaining package acceptance are recorded above.
 
 ### Additions after stable 0.13.0: separately portable modules
 
@@ -53,8 +96,8 @@ The existing detailed sections describe storage boundaries and validation limits
 | Separate runtime codec/load faults from durable recording damage | `5eff721` | In candidate; previous runtime-only rows ignored without deleting user data. |
 | Reuse unchanged video metadata and expose actual loading progress | `0e06344`, `319796e` | In candidate; cache fingerprints and session isolation, warm-open acceptance pending. |
 | Include and verify Ubuntu H.264/HEVC bundle codecs | `31dde0d` | Published corrected test package; synthetic bundled decode gate passed. This does not certify all owner media or hardware. |
-| Preserve P/normal/RO grouping and protected timeline display | Current uncommitted context branch | Port existing PR21 solution into full fork; not packaged or owner-accepted. |
-| Keep original-segment GPS interpolation within its own boundary | Current uncommitted context branch | Local frontend change; no claim that it fixes driving-only route offsets. |
+| Preserve P/normal/RO grouping and protected timeline display | Current integration source (not yet packaged) | Port existing PR21 solution into full fork; not packaged or owner-accepted. |
+| Keep original-segment GPS interpolation within its own boundary | Current integration source (not yet packaged) | Local frontend change; no claim that it fixes driving-only route offsets. |
 
 ### Already present by stable 0.13.0
 

@@ -1,5 +1,19 @@
 # Trip Viewer 0.14.0-rc.1
 
+## Recording-context and segment-boundary corrections (integration source)
+
+- Reuse the isolated VIOFO contribution's P/normal/RO context handling in the
+  full fork. Do not merge channels across recording modes or lose protected
+  status during grouping and sibling lookup. The existing bounded filename-time
+  heuristic remains; this is not telemetry-proven channel identity.
+- Keep active protected segments orange in the timeline, with a distinct active
+  outline. Keep selection highlighting separate.
+- Bound Original-mode per-segment GPS interpolation to that segment, excluding
+  the next segment's first position except for the final trip endpoint.
+- Retain main archive schema13 and the existing extension/backup compatibility
+  mechanism. These changes have local automated evidence; a new acceptance
+  package and owner validation are still required.
+
 ## Ubuntu playback and archive loading corrections
 
 - Include and verify the bundled GStreamer H.264/HEVC decoding components in
