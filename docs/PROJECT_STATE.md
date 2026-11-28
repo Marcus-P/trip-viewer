@@ -22,7 +22,7 @@ Current downloadable candidate: `0.14.0-rc.46068067156`, source `31dde0d`
 
 | Finding / function | Observed | Status and next evidence |
 | --- | --- | --- |
-| GPS route differs from the road, including driving-only sequences | Owner report, 2026-11-27 | Open. Owner confirms the difference also without P recordings compared with 0.13. No established cause or verified correction. Compare retained GPS snapshots read-only before replacing the current evidence. Do not snap to roads or weaken filtering to hide it. |
+| GPS route differs from the road, including driving-only sequences | Report 2026-11-27; comparison clarified 2026-11-28 | Owner rechecked the same track in 0.13 and 0.14: equally misaligned at the compared locations. No demonstrated 0.14 regression there. Source error or shared processing remains possible; temperature is unverified. No further differential test is required for this observation. Do not snap to roads or weaken filtering. |
 | Parking GPS marker wanders / displays speed while stationary | Owner report, 2026-11-27 | Open acceptance. The full fork omitted recording-mode-aware channel grouping already implemented in PR21. Local port prevents mixing normal/P/RO contexts; this is a code-derived possible contributor, not proof of the entire observed cause. P alone does not prove standstill. |
 | Protected RO recordings lose their orange timeline marking | Owner report, 2026-11-27 | Local correction pending package acceptance: preserve RO context during grouping and retain orange for the active protected segment. Selection highlighting remains separate. |
 | Archive opening repeats work / progress is hard to interpret | Reported before corrected candidate; 2026-11-27 screenshot | Metadata reuse and actual phase/file counters are in `319796e`. A cold run showing zero reused files is expected; warm-open reuse/perceived responsiveness is not yet owner-confirmed. GPS 1/4 is a segment-completion counter, not elapsed-time progress. |
@@ -31,7 +31,8 @@ Uncommitted changes on `fix/viofo-recording-mode-context` also use half-open
 segment GPS boundaries to avoid borrowing the next segment's first fix. They
 are not in the downloadable candidate, develop, main or the frozen PR21.
 A synthetic bounded-reader comparison is not validation of the owner's real
-route differences. No new package or successful full-suite result is claimed
+route differences. The later owner comparison supersedes the initial suspected
+0.14 route regression at the checked locations. No new package or successful full-suite result is claimed
 for this uncommitted work by this status update.
 
 ### Additions after stable 0.13.0: separately portable modules
