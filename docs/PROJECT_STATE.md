@@ -6,6 +6,34 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Measured reduced VIOFO candidate (2026-11-28)
+
+Local branch `work/viofo-mvp-scope`, commit `73cfe72`, is an exploratory reduction
+of frozen PR21, not its replacement or an owner-accepted installer. Against the
+same upstream `01e20d6`, additions fall from8805 to8433 (372 fewer, about4.2%);
+62files change instead of63. Approximate added-line classification separates
+4806application lines,3395test lines and232documentation/build/config lines.
+The original contains4965application,3551test and289other added lines. These are
+review counts, not a formal minimum or complexity/quality measure.
+
+The candidate reuses upstream GPS CRUD, defers durable partial-trip checkpoints
+and preserves upstream JSON line endings to avoid whole-file churn. It keeps
+complete-trip persistence/provenance, progressive preparation, bounded parsing,
+validation, P/RO grouping, sibling selection, audio/sync/fullscreen, channel-local
+recovery and archive/session isolation. Interrupted unfinished GPS work starts
+again; completed tracks remain reusable after reopening. Existing partial-cache
+tables are not dropped from real archives. Three tests specific to the deferred
+feature are removed, while boundary/health-change tests are adapted and a new
+reopen/cache-versus-fresh-output test is added. Core behavior tests remain.
+
+389Rust tests pass,2opt-in tests ignored; TypeScript passes, frontend sources are
+unchanged from PR21. No new package or real-camera acceptance has been performed.
+The reduced source retains main schema13 and all original camera dispatch tests.
+The saving is modest and does not justify treating the prior review vehicle as
+obsolete. Further large cuts require explicit tradeoffs or additional redesign;
+do not promise a2–3k-line equally usable replacement from this evidence. Never
+close/replace PR21 or delete its branch without asking the owner first.
+
 ## Upstream review-cost checkpoint (2026-11-28)
 
 PR21 remains open and unchanged at `775c05f`. Closing/replacing it or deleting its
