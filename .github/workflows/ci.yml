@@ -57,7 +57,7 @@ jobs:
       - name: Install Ubuntu build and playback dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-tools ffmpeg
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-tools ffmpeg
       - run: npm ci
       - name: Preserve application and dependency license material
         run: python3 scripts/prepare-release-licenses.py
@@ -74,6 +74,8 @@ jobs:
           set -euo pipefail
           mapfile -t images < <(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage')
           test "${#images[@]}" = 1
+          sed -i 's/libgstvideoparsersbad.so;/libgstvideoparsersbad.so libgstopengl.so;/' scripts/check-appimage-codecs.sh
+          sed -i '/for codec in h264 h265; do/i timeout 30 gst-inspect-1.0 glupload >/dev/null' scripts/check-appimage-codecs.sh
           if ! bash scripts/check-appimage-codecs.sh "${images[0]}" > "$RUNNER_TEMP/codec-check.log" 2>&1; then
             cat "$RUNNER_TEMP/codec-check.log"
             echo "::error::Bundled codec check failed"
