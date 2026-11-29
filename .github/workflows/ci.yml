@@ -1,45 +1,74 @@
-name: Isolated Ubuntu acceptance download
+name: PR21 compatibility Ubuntu download
 on:
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: isolated-ubuntu-014-download
+  group: pr21-compatibility-download
   cancel-in-progress: false
 jobs:
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
     env:
-      SOURCE_SHA: 357265525a5730b4df488efdcaa934ecd034fb53
-      RELEASE_TAG: test-0.14.0-3572655-ubuntu
+      SOURCE_SHA: 9ac9f4fbd05d7291bc7ed9b2e1557ec61fd0df7e
+      TOOLS_SHA: a5b8973271a6e6bb4fe5242ba879855d5674c199
+      RELEASE_TAG: pr21-compatibility-9ac9f4f
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 357265525a5730b4df488efdcaa934ecd034fb53
+          ref: 9ac9f4fbd05d7291bc7ed9b2e1557ec61fd0df7e
+          path: app
           fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          ref: a5b8973271a6e6bb4fe5242ba879855d5674c199
+          path: tooling
+          fetch-depth: 1
       - uses: actions/setup-node@v5
         with:
           node-version: lts/*
       - uses: dtolnay/rust-toolchain@stable
-      - name: Verify upstream and stamp unique acceptance version
+      - name: Verify upstream and create an isolated acceptance configuration
+        shell: bash
         run: |
-          node scripts/check-upstream.mjs
-          node scripts/preview-version.mjs
-          node scripts/check-version.mjs
-      - name: Install native dependencies
+          set -euo pipefail
+          node ../tooling/scripts/check-upstream.mjs
+          mkdir -p scripts
+          cp ../tooling/scripts/prepare-release-licenses.py ../tooling/scripts/native_diagnostics.py ../tooling/scripts/check-appimage-codecs.sh scripts/
+          if [ ! -f THIRD_PARTY_NOTICES.md ]; then cp ../tooling/THIRD_PARTY_NOTICES.md THIRD_PARTY_NOTICES.md; fi
+          python3 - <<'PYCFG'
+          import json, os
+          from pathlib import Path
+          p = Path('src-tauri/tauri.pr21-test.conf.json')
+          c = json.loads(p.read_text())
+          c['version'] = '0.3.4-rc.' + os.environ['GITHUB_RUN_ID']
+          c['productName'] = 'Trip Viewer PR21 Compatibility'
+          c['identifier'] = 'com.tripviewer.pr21compat'
+          c['app']['windows'][0]['title'] = 'Trip Viewer PR21 Compatibility 9ac9f4f'
+          c['bundle']['resources'] = {'../release-assets/': 'licenses/'}
+          c['bundle']['createUpdaterArtifacts'] = False
+          c['plugins']['updater']['endpoints'] = []
+          p.write_text(json.dumps(c, indent=2) + '\n')
+          PYCFG
+      - name: Install Ubuntu build and playback dependencies
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-tools ffmpeg
       - run: npm ci
-      - name: Preserve bundled license notices
+      - name: Preserve application and dependency license material
         run: python3 scripts/prepare-release-licenses.py
       - name: Build only the isolated Ubuntu AppImage
         env:
           CARGO_BUILD_JOBS: '2'
           NO_STRIP: 'true'
-        run: npm run tauri -- build --bundles appimage --config src-tauri/tauri.evidence-test.conf.json
-      - name: Verify decoding using the bundled media framework
+          GSTREAMER_PLUGINS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer-1.0
+          GSTREAMER_HELPERS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0
+        run: npm run tauri -- build --bundles appimage --config src-tauri/tauri.pr21-test.conf.json
+      - name: Verify codecs in the actual downloadable image
         shell: bash
         run: |
           set -euo pipefail
@@ -47,37 +76,38 @@ jobs:
           test "${#images[@]}" = 1
           if ! bash scripts/check-appimage-codecs.sh "${images[0]}" > "$RUNNER_TEMP/codec-check.log" 2>&1; then
             cat "$RUNNER_TEMP/codec-check.log"
-            echo "::error::Bundled codec check failed: $(tail -n 5 "$RUNNER_TEMP/codec-check.log" | tr '\n' ' ')"
+            echo "::error::Bundled codec check failed"
             exit 1
           fi
           cat "$RUNNER_TEMP/codec-check.log"
-      - name: Prepare checked download
+      - name: Prepare verified download metadata
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p download
           mapfile -t images < <(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage')
           test "${#images[@]}" = 1
-          cp "${images[0]}" download/TripViewer-0.14-Test-Ubuntu-x86_64.AppImage
-          VERSION="$(node -p "require('./package.json').version")"
-          printf 'Trip Viewer isolated Ubuntu acceptance\nVersion: %s\nSource: %s\nRun: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared archive schema: 13\n' "$VERSION" "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > download/BUILD_INFO.txt
+          cp "${images[0]}" download/TripViewer-PR21-Compatibility-Ubuntu-x86_64.AppImage
+          VERSION="$(node -p "require('./src-tauri/tauri.pr21-test.conf.json').version")"
+          printf 'Trip Viewer PR21 compatibility acceptance\nVersion: %s\nSource: %s\nBuild tools: %s\nRun: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.pr21compat\nShared archive schema: 13\n' "$VERSION" "$SOURCE_SHA" "$TOOLS_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > download/BUILD_INFO.txt
+          cp release-assets/* download/
           cd download
-          sha256sum TripViewer-0.14-Test-Ubuntu-x86_64.AppImage > SHA256SUMS.txt
-      - name: Publish isolated prerelease, never Latest
+          sha256sum TripViewer-PR21-Compatibility-Ubuntu-x86_64.AppImage > SHA256SUMS.txt
+      - name: Publish the isolated acceptance download, never Latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          cat > "$RUNNER_TEMP/acceptance-notes.md" <<'EOF'
-          Isolated Ubuntu 24.04 x86_64 acceptance package for the proposed develop integration. Source commit: 357265525a5730b4df488efdcaa934ecd034fb53.
+          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
+          Isolated Ubuntu 24.04 x86_64 test of the full-function PR21 compatibility candidate. Source 9ac9f4fbd05d7291bc7ed9b2e1557ec61fd0df7e. No update to upstream PR21, develop or main is performed by this test release.
 
-          This is a test-branch download, not a merge into develop/main or a stable app update. Separate Evidence Test identity/settings and no updater endpoints. Close other Trip Viewer instances and use a disposable test archive for initial acceptance; selecting a shared archive is not isolated by the application identity.
+          Retains durable GPS restart checkpoints and the existing upstream workflows. Includes corrected archived-track selection, segment boundaries for map/Save as place, sparse non-VIOFO routes, runtime codec-error handling and the existing Miltona diagnostic registration.
 
-          Includes schema-13 compatibility with retained archive-local extras and backups for verified legacy fork schemas; central immediate settings; camera-independent GPS preview indexing and metadata-ready direct positioning. Also preserves P/normal/RO context and protected timeline marking, and prevents Original-mode GPS interpolation into the next segment. Keep archive-extras-v1.sqlite because it contains bookmarks. Shared-schema compatibility does not imply old applications understand fork-only features.
+          Separate com.tripviewer.pr21compat identity/settings, disabled updater endpoints, unique RC version and non-latest prerelease. It does not replace the installed full fork. App identity does not isolate archive files: use the existing separate PR21 test archive at shared schema13. Known fork schema17 archives are not migrated by this upstream-based candidate. No original footage is modified.
 
-          The source passed 429 Rust tests (3 opt-in ignored), 147 frontend tests, TypeScript, interface, version and documentation checks. Publication is gated by this run's AppImage build and bundled H.264/HEVC decoding check. This run builds only Ubuntu and does not repeat those suites. Real-camera acceptance is pending. Implementation and preparation were assisted by Codex; contributor authorship and bundled license notices are preserved.
+          Local source checks:394Rust tests passed/2opt-in ignored,81frontend tests, TypeScript, strict Clippy and IPC/migration checks passed. This run builds Ubuntu only and verifies actual bundled H264/HEVC decoding with synthetic clips. Real-camera acceptance is pending. No additional encoding run is requested.
 
-          Download AppImage and SHA256SUMS.txt together. Verify with sha256sum -c SHA256SUMS.txt. Run the AppImage after making it executable, or extract it with --appimage-extract and start squashfs-root/AppRun. No installation or sudo is needed.
+          Download the AppImage and SHA256SUMS.txt together, verify with sha256sum -c SHA256SUMS.txt, make the AppImage executable and start it. If FUSE is unavailable, use --appimage-extract then squashfs-root/AppRun. No installation or sudo is required. Source/dependency notices are included. Codex assisted implementation and preparation; existing contributor authorship is retained.
           EOF
-          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title '0.14 isolated Ubuntu acceptance — 3572655' --prerelease --latest=false --notes-file "$RUNNER_TEMP/acceptance-notes.md" download/TripViewer-0.14-Test-Ubuntu-x86_64.AppImage download/SHA256SUMS.txt download/BUILD_INFO.txt
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title 'PR21 compatibility — isolated Ubuntu test 9ac9f4f' --prerelease --latest=false --notes-file "$RUNNER_TEMP/notes.md" download/*
