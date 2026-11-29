@@ -6,9 +6,43 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Published Ubuntu PR21 compatibility acceptance (2026-11-29)
+
+The full-function candidate (including durable GPS restart checkpoints) is now
+available as an isolated Ubuntu24.04 x86_64 acceptance download:
+[PR21 compatibility 9ac9f4f](https://github.com/Marcus-P/trip-viewer/releases/tag/pr21-compatibility-9ac9f4f).
+Source9ac9f4f (runtime658b3a7 plus documentation), version0.3.4-rc.46252229579,
+separate identifiercom.tripviewer.pr21compat, updater endpoints disabled. This is
+the upstream-based candidate, not the full0.14fork with its additional features.
+
+Run46252229579 passed native packaging, bundled H.264/HEVC decoding and the
+explicit GL plugin gate, then published the non-latest prerelease. AppImage
+asset `TripViewer-PR21-Compatibility-Ubuntu-x86_64.AppImage` SHA256
+`e2e9a705c0caacf65daa4cd0e82bfb09aba8e9476afa29c11fe9e72965f4edfa`.
+Downloaded checksum/build-info match GitHub asset digest and source/version/ID;
+the anonymous direct AppImage URL returnsHTTP200. License material is included.
+Local source checks remain394Rust/2opt-in ignored,81frontend, TypeScript, strict
+Clippy and54IPC/13migrations; those suites were not repeated for publication.
+An initial preparatory run was stopped before compilation to make GL explicit.
+
+Stablev0.13.0 remainsLatest. Main/develop and upstreamPR21 remain unchanged;
+PR21 is open at775c05f. No replacement PR or upstream message was created.
+Against the same upstream01e20d6, PR21 is63files,+8805/-543; candidate65files,
++9013/-547. Incremental difference:16files,+293/-89, including tests/docs.
+The candidate is about2.4%larger in added lines, not a reduced replacement.
+Unreviewed earlier PR21 content still needs maintainer assessment; the incremental
+count does not prove the maintainer has already reviewed the rest.
+
+Owner acceptance pending. Close other instances, download into a fresh directory,
+verify SHA256SUMS, extract the AppImage and run squashfs-root/AppRun without
+installation. Use the existing separate schema13 PR21 test archive. Never select
+the full-fork schema17 production archive for this test: this candidate does not
+convert it. A short Original-mode play/pause/seek/fullscreen and Save as place
+(open/cancel) check is sufficient; no new encoding or footage is requested.
+
 ## Active upstream-function preservation audit (2026-11-28)
 
-Use the full-function local branch `work/viofo-upstream-compatibility`, runtime
+Use the full-function branch `work/viofo-upstream-compatibility`, runtime
 source `658b3a7`, based on `2448a8c`/frozenPR21. The owner rejected losing MVP
 or accepted resilience to reduce line counts. Do not promote the experimental
 checkpoint-free `work/viofo-mvp-scope`; it remains only a scoped comparison.
