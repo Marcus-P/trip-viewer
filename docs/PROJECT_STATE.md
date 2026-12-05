@@ -6,6 +6,32 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Feedback routing and run-duration source changes (2026-12-05)
+
+The owner authorized repository-aware feedback and a retained actual completion
+duration. These source changes follow the accepted `a7bcee4` full-fork package;
+they are not present in the installed `0.14.0-rc.47558717325` download.
+`75c4ca1` resolves both Report a bug and Leave feedback from build configuration
+`VITE_FEEDBACK_REPOSITORY`, then `GITHUB_REPOSITORY`, then a GitHub origin.
+Explicit empty disables the controls; unidentified source archives omit them.
+No source branch is queried at application runtime, and no feedback is uploaded.
+Release update and download-statistics targets are outside this change.
+
+`466e1ac` freezes total run duration on the existing completion event, including
+cancelled/partially failed runs, and clears it on a new run. It remains in runtime
+memory like the existing last-result summary, never in settings or archive DB.
+Missing start events do not produce invented durations. Three build-routing
+tests, four completion/reset tests, existing progress/download-statistics tests,
+TypeScript and the frontend production build passed. No native build or real
+timelapse encoding is required for these frontend changes; do not ask the owner
+to repeat accepted workload tests just to see a duration label.
+
+The owner tentatively reported slowing in all tiers, then clarified that fixed
+8x might not have been affected. Keep this unconfirmed. Existing GPS-derived
+braking/acceleration/turn/stop/traffic windows slow 16x to1x and60x to8x; these
+are distinct from orange protected/RO recordings. Fixed8x has no event slowdown.
+Do not change those curves or introduce an FFmpeg playback engine on this report.
+
 ## Prepared post-PR21 performance contribution (2026-12-05)
 
 PR21 remains open at `775c05f`; current upstream main is still `01e20d6`.
@@ -43,8 +69,9 @@ agent rules, release configuration or optional UI into a performance PR.
 [0.14 integration a7bcee4](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.0-a7bcee4-ubuntu)
 is the current complete-fork acceptance package, version
 `0.14.0-rc.47558717325`, source
-`a7bcee4217df64f5c3ca024385e10596b8e17c2b`. Later integration commits at this
-checkpoint change documentation/rules only; runtime/configuration is identical.
+`a7bcee4217df64f5c3ca024385e10596b8e17c2b`. Integration commits through `4796a7b`
+change documentation/rules only; later feedback/duration source work above is
+not included in this package.
 Run `47558717325` passed packaging, actual bundled H.264/HEVC decoding and the
 explicit GL plugin check. The anonymous direct AppImage URL returns HTTP200;
 downloaded BUILD_INFO/checksum agree with source/version and GitHub asset digest.

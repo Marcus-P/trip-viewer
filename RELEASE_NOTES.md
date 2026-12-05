@@ -6,6 +6,20 @@ current upstream before further fork releases. It is not a reduced PR21 build.
 See the [version scope index](#version-scope-index) for the incremental history.
 Source implementation, packaged build and owner acceptance are separate states.
 
+## Feedback routing and completed-run duration (source, not yet packaged)
+
+- Resolve both feedback entry points from build-time repository configuration,
+  then CI repository identity or a recognized GitHub origin. Explicitly empty
+  configuration or no identifiable repository hides the feedback controls.
+  Installed builds retain their configured destination; moving a binary does
+  not change it. No report is sent automatically.
+- Keep the actual total timelapse run duration in its completion/cancellation
+  summary. Capture it on the completion event, stop counting afterward and
+  clear it on the next run. This is runtime state, not an archive migration or
+  persistent performance history. Unknown start time leaves duration unavailable.
+- Playback and timelapse event-speed policies are unchanged. GPU processing
+  during generation is separate from WebView/GStreamer playback decoding.
+
 ## Recording-context and segment-boundary corrections (integration source)
 
 - Reuse the isolated VIOFO contribution's P/normal/RO context handling in the
@@ -691,7 +705,7 @@ and timelapse workflows were inherited from upstream.
 | 0.11.0 | AMD AMF, Windows Intel QSV and Linux VA-API encoding paths | [Detailed scope](#trip-viewer-0110) |
 | 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
 | 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); current published stable baseline |
-| 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections | [Candidate scope](#trip-viewer-0140-rc1); not a stable release, full-fork hardware acceptance remains pending |
+| 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Candidate scope](#trip-viewer-0140-rc1); not a stable release; scoped Ubuntu checks passed, latest feedback/duration additions not yet packaged |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.
