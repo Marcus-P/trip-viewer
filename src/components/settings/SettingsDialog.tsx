@@ -1,5 +1,8 @@
 import { useEffect } from "react";
-import { SETTINGS_SECTIONS, type SettingsSection } from "../../settings/navigation";
+import {
+  SETTINGS_SECTIONS,
+  type SettingsSection,
+} from "../../settings/navigation";
 import { FfmpegConfig } from "../timelapse/FfmpegConfig";
 import { GeneralSettings } from "./GeneralSettings";
 import { PlayerSettings } from "./PlayerSettings";
@@ -11,7 +14,12 @@ interface Props {
   onSectionChange?: (section: SettingsSection) => void;
 }
 
-export function SettingsDialog({ open, onClose, section = "general", onSectionChange }: Props) {
+export function SettingsDialog({
+  open,
+  onClose,
+  section = "general",
+  onSectionChange,
+}: Props) {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -51,7 +59,11 @@ export function SettingsDialog({ open, onClose, section = "general", onSectionCh
           </button>
         </div>
 
-        <div role="tablist" aria-label="Settings sections" className="mb-5 flex flex-wrap gap-1 border-b border-neutral-700 pb-2">
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          className="mb-5 flex flex-wrap gap-1 border-b border-neutral-700 pb-2"
+        >
           {SETTINGS_SECTIONS.map((item) => (
             <button
               key={item.id}
@@ -67,17 +79,39 @@ export function SettingsDialog({ open, onClose, section = "general", onSectionCh
             </button>
           ))}
         </div>
-        <div role="tabpanel" id={`settings-panel-${section}`} aria-labelledby={`settings-tab-${section}`}>
-        {section === "player" && <PlayerSettings />}
-        {section === "general" && <GeneralSettings />}
-        {section === "timelapse" && <FfmpegConfig embedded onClose={onClose} />}
-        {section === "scan" && <p className="text-sm text-neutral-400">Choose detection options for each scan in the Scan tab.</p>}
-        {section === "review" && <p className="text-sm text-neutral-400">Review filters apply to the current review and are selected in the Review tab.</p>}
-        {section === "places" && <p className="text-sm text-neutral-400">Manage archive-specific places in the Places tab.</p>}
+        <div
+          role="tabpanel"
+          id={`settings-panel-${section}`}
+          aria-labelledby={`settings-tab-${section}`}
+        >
+          {section === "player" && <PlayerSettings />}
+          {section === "general" && <GeneralSettings />}
+          {section === "timelapse" && <FfmpegConfig embedded onClose={onClose} />}
+          {section === "scan" && (
+            <p className="text-sm text-neutral-400">
+              Choose detection options for each scan in the Scan tab.
+            </p>
+          )}
+          {section === "review" && (
+            <p className="text-sm text-neutral-400">
+              Review filters apply to the current review and are selected in the Review tab.
+            </p>
+          )}
+          {section === "places" && (
+            <p className="text-sm text-neutral-400">
+              Manage archive-specific places in the Places tab.
+            </p>
+          )}
         </div>
-        <p className="mt-5 text-xs text-neutral-500">Preferences apply immediately. FFmpeg paths are applied after a successful check.</p>
+        <p className="mt-5 text-xs text-neutral-500">
+          Preferences apply immediately. FFmpeg paths are applied after a successful check.
+        </p>
         <div className="mt-4 flex justify-end">
-          <button type="button" onClick={onClose} className="rounded-md border border-neutral-700 px-3 py-2 text-sm text-neutral-300 hover:bg-neutral-800">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-neutral-700 px-3 py-2 text-sm text-neutral-300 hover:bg-neutral-800"
+          >
             Close
           </button>
         </div>
