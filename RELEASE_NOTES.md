@@ -39,6 +39,8 @@ Source implementation, packaged build and owner acceptance are separate states.
 
 - Include and verify the bundled GStreamer H.264/HEVC decoding components in
   isolated Ubuntu packaging, matching normal Ubuntu dependency preparation.
+- Apply the same explicit plugin directories, GL dependency and actual bundled
+  H.264/HEVC/GL gate to regular PR and stable Ubuntu packaging before publication.
 - Stop treating missing codecs, load failures and aborted sources as persistent
   recording damage. Ignore earlier runtime-only health rows without deleting
   user data; retain actual decode-failure recovery and healthy GPS failover.
