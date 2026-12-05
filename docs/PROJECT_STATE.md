@@ -29,10 +29,21 @@ modified and no new timelapse generation is requested.
 This package includes the complete source-audited 0.13 feature set and the
 authorized 0.14 changes, including `c796473` Save as place and the settings style
 correction. It supersedes `3572655` for new full-fork acceptance. The successful
-PR21 compatibility checks below remain separate. Full-fork hardware acceptance
-is pending: focus on central settings, unchanged-file reuse/progress on reopening
-the same archive, and retained playback/bookmark behavior. Only test existing
-timelapse mode transitions if outputs already exist; do not generate new ones.
+PR21 compatibility checks below remain separate. On 2026-12-05 the owner
+confirmed the requested central-settings check, unchanged-file metadata reuse
+on archive reopen, and short playback/GPS check. Do not infer bookmark
+persistence, schema-17 archive conversion or an existing-timelapse transition
+test from that summary; those were not explicitly confirmed.
+
+The owner also reported fewer sidebar locations in the archive chooser. The
+supplied views show the Files application and a GTK file chooser, whose sidebar
+features differ. In addition, the isolated XDG_CONFIG_HOME omits desktop
+`user-dirs.dirs`/`user-dirs.locale` and GTK bookmarks unless copied explicitly.
+Provide a local-only copy of those files into the existing test profile, retaining
+separate application settings/data/cache. Do not copy all production app settings,
+change global desktop configuration, upload bookmark contents or rebuild the app.
+The reported sidebar difference is not evidence that archive contents were lost.
+Desktop-location restoration still needs confirmation after that profile change.
 
 Main stays `b7d5fd6`, develop `aaaeb92`, and PR21 remains unchanged. This test
 release does not authorize merging or deleting any branches. The package workflow
