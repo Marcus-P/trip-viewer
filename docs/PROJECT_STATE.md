@@ -6,6 +6,25 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Develop integrated; stable main promotion prepared (2026-12-05)
+
+[PR28](https://github.com/Marcus-P/trip-viewer/pull/28) merged as `e69afe1` after
+all CI checks passed: Linux/native/frontend tests and Ubuntu packages/installed
+codec gate, Windows package/install and universal macOS package checks. Run
+`47576128742`; upstream freshness `47576128774` passed against `01e20d6`.
+The superseded initial CI run was cancelled before compilation for the regular
+package gate correction. Preserve the existing contributor commits.
+The merge author is the verified owner no-reply address and committer is GitHub
+Webflow (`noreply@github.com`); no account private address was used.
+
+The `release/0.14.0` branch starts from that actual develop merge, finalizes all
+version files to stable0.14.0 and adds the explicit Debian GL plugin dependency
+with package validation. No runtime application code changes after develop
+acceptance. Main still requires its checked PR and successful release workflow;
+installer publication is not inferred from source metadata. After main promotion,
+fast-forward develop to the resulting main head so the permanent branches share
+both code and stable metadata. No branch deletion or history rewrite is needed.
+
 ## Authorized develop and main promotion (2026-12-05)
 
 The owner explicitly authorized integration through develop, then main, subject

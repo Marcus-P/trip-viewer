@@ -15,7 +15,7 @@ assert field("Package") == "trip-viewer", "Unexpected Debian package identity"
 assert field("Version") == version.replace("-rc.", "~rc."), "Package and application versions differ"
 assert field("Architecture") == "amd64", "Only Ubuntu x86_64 is published"
 depends = field("Depends")
-for name in ["gstreamer1.0-libav", "gstreamer1.0-plugins-good",
+for name in ["gstreamer1.0-libav", "gstreamer1.0-gl", "gstreamer1.0-plugins-good",
              "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly"]:
     assert name in depends, "Missing playback dependency: " + name
 required = {"usr/bin/tripviewer"}

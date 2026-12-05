@@ -1,10 +1,12 @@
-# Trip Viewer 0.14.0-rc.1
+# Trip Viewer 0.14.0
 
-**Unreleased integration candidate.** Retains the complete 0.13 feature set;
+**Stable promotion prepared.** Retains the complete 0.13 feature set;
 0.14 establishes the shared schema-13 compatibility boundary and integrates
 current upstream before further fork releases. It is not a reduced PR21 build.
 See the [version scope index](#version-scope-index) for the incremental history.
 Source implementation, packaged build and owner acceptance are separate states.
+Develop integration PR #28 passed Linux, Windows and universal macOS CI and
+was merged. Stable publication remains pending the checked main promotion.
 
 ## Feedback routing and completed-run duration
 
@@ -41,6 +43,7 @@ Source implementation, packaged build and owner acceptance are separate states.
   isolated Ubuntu packaging, matching normal Ubuntu dependency preparation.
 - Apply the same explicit plugin directories, GL dependency and actual bundled
   H.264/HEVC/GL gate to regular PR and stable Ubuntu packaging before publication.
+  Debian installers explicitly require the GL plugin on the target system too.
 - Stop treating missing codecs, load failures and aborted sources as persistent
   recording damage. Ignore earlier runtime-only health rows without deleting
   user data; retain actual decode-failure recovery and healthy GPS failover.
