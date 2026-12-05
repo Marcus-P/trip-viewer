@@ -11,12 +11,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      SOURCE_SHA: 357265525a5730b4df488efdcaa934ecd034fb53
-      RELEASE_TAG: test-0.14.0-3572655-ubuntu
+      SOURCE_SHA: a7bcee4217df64f5c3ca024385e10596b8e17c2b
+      RELEASE_TAG: test-0.14.0-a7bcee4-ubuntu
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 357265525a5730b4df488efdcaa934ecd034fb53
+          ref: a7bcee4217df64f5c3ca024385e10596b8e17c2b
           fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
@@ -30,7 +30,7 @@ jobs:
       - name: Install native dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-tools ffmpeg
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-tools ffmpeg
       - run: npm ci
       - name: Preserve bundled license notices
         run: python3 scripts/prepare-release-licenses.py
@@ -38,6 +38,8 @@ jobs:
         env:
           CARGO_BUILD_JOBS: '2'
           NO_STRIP: 'true'
+          GSTREAMER_PLUGINS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer-1.0
+          GSTREAMER_HELPERS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0
         run: npm run tauri -- build --bundles appimage --config src-tauri/tauri.evidence-test.conf.json
       - name: Verify decoding using the bundled media framework
         shell: bash
@@ -45,6 +47,8 @@ jobs:
           set -euo pipefail
           mapfile -t images < <(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage')
           test "${#images[@]}" = 1
+          sed -i 's/libgstvideoparsersbad.so;/libgstvideoparsersbad.so libgstopengl.so;/' scripts/check-appimage-codecs.sh
+          sed -i '/for codec in h264 h265; do/i timeout 30 gst-inspect-1.0 glupload >/dev/null' scripts/check-appimage-codecs.sh
           if ! bash scripts/check-appimage-codecs.sh "${images[0]}" > "$RUNNER_TEMP/codec-check.log" 2>&1; then
             cat "$RUNNER_TEMP/codec-check.log"
             echo "::error::Bundled codec check failed: $(tail -n 5 "$RUNNER_TEMP/codec-check.log" | tr '\n' ' ')"
@@ -61,6 +65,7 @@ jobs:
           cp "${images[0]}" download/TripViewer-0.14-Test-Ubuntu-x86_64.AppImage
           VERSION="$(node -p "require('./package.json').version")"
           printf 'Trip Viewer isolated Ubuntu acceptance\nVersion: %s\nSource: %s\nRun: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared archive schema: 13\n' "$VERSION" "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > download/BUILD_INFO.txt
+          cp release-assets/* download/
           cd download
           sha256sum TripViewer-0.14-Test-Ubuntu-x86_64.AppImage > SHA256SUMS.txt
       - name: Publish isolated prerelease, never Latest
@@ -70,14 +75,14 @@ jobs:
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/acceptance-notes.md" <<'EOF'
-          Isolated Ubuntu 24.04 x86_64 acceptance package for the proposed develop integration. Source commit: 357265525a5730b4df488efdcaa934ecd034fb53.
+          Isolated Ubuntu 24.04 x86_64 acceptance package for the proposed develop integration. Source commit: a7bcee4217df64f5c3ca024385e10596b8e17c2b.
 
           This is a test-branch download, not a merge into develop/main or a stable app update. Separate Evidence Test identity/settings and no updater endpoints. Close other Trip Viewer instances and use a disposable test archive for initial acceptance; selecting a shared archive is not isolated by the application identity.
 
-          Includes schema-13 compatibility with retained archive-local extras and backups for verified legacy fork schemas; central immediate settings; camera-independent GPS preview indexing and metadata-ready direct positioning. Also preserves P/normal/RO context and protected timeline marking, and prevents Original-mode GPS interpolation into the next segment. Keep archive-extras-v1.sqlite because it contains bookmarks. Shared-schema compatibility does not imply old applications understand fork-only features.
+          Includes schema-13 compatibility with retained archive-local extras and backups for verified legacy fork schemas; central immediate settings; camera-independent GPS preview indexing and metadata-ready direct positioning. Also includes the prepared-track Save as place boundary correction and preserves P/normal/RO context and protected timeline marking, and prevents Original-mode GPS interpolation into the next segment. Keep archive-extras-v1.sqlite because it contains bookmarks. Shared-schema compatibility does not imply old applications understand fork-only features.
 
-          The source passed 429 Rust tests (3 opt-in ignored), 147 frontend tests, TypeScript, interface, version and documentation checks. Publication is gated by this run's AppImage build and bundled H.264/HEVC decoding check. This run builds only Ubuntu and does not repeat those suites. Real-camera acceptance is pending. Implementation and preparation were assisted by Codex; contributor authorship and bundled license notices are preserved.
+          Existing runtime evidence: 429 Rust tests (3 opt-in ignored) and 147 frontend tests passed. The later settings formatting preserves emitted runtime syntax/JSX; TypeScript, the two settings tests and interface/version/documentation checks passed. No claim of full-fork owner acceptance follows from the separately accepted PR21 package. Publication is gated by this run's AppImage build and bundled H.264/HEVC decoding and GL plugin checks. This run builds only Ubuntu and does not repeat those suites. Real-camera acceptance is pending. Implementation and preparation were assisted by Codex; contributor authorship and bundled license notices are preserved.
 
           Download AppImage and SHA256SUMS.txt together. Verify with sha256sum -c SHA256SUMS.txt. Run the AppImage after making it executable, or extract it with --appimage-extract and start squashfs-root/AppRun. No installation or sudo is needed.
           EOF
-          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title '0.14 isolated Ubuntu acceptance — 3572655' --prerelease --latest=false --notes-file "$RUNNER_TEMP/acceptance-notes.md" download/TripViewer-0.14-Test-Ubuntu-x86_64.AppImage download/SHA256SUMS.txt download/BUILD_INFO.txt
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title '0.14 isolated Ubuntu acceptance — a7bcee4' --prerelease --latest=false --notes-file "$RUNNER_TEMP/acceptance-notes.md" download/TripViewer-0.14-Test-Ubuntu-x86_64.AppImage download/SHA256SUMS.txt download/BUILD_INFO.txt
