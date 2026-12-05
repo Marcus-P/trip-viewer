@@ -370,6 +370,7 @@ export const useStore = create<AppState>((set) => ({
   timelapseCalibration: null,
   timelapseLastResult: null,
   timelapseStartMs: null,
+  timelapseDurationMs: null,
   timelapseJobs: [],
   orphanTimelapseCount: 0,
   ffmpegPath: null,
@@ -1119,8 +1120,10 @@ export const useStore = create<AppState>((set) => ({
       timelapseScanning: true,
       timelapseProgress: null,
       timelapseEncodingProgress: null,
-  timelapseCalibration: null,
+      timelapseCalibration: null,
       timelapseLastResult: null,
+      timelapseStartMs: null,
+      timelapseDurationMs: null,
     });
     try {
       await ipcStartTimelapse(args);
@@ -1129,6 +1132,18 @@ export const useStore = create<AppState>((set) => ({
       set({ timelapseRunning: false, timelapseScanning: false });
       throw e;
     }
+  },
+  finishTimelapseRun: (result) => {
+    const finishedMs = Date.now();
+    set((s) => ({
+      timelapseRunning: false,
+      timelapseScanning: false,
+      timelapseEncodingProgress: null,
+      timelapseLastResult: result,
+      timelapseDurationMs: s.timelapseStartMs === null
+        ? null
+        : Math.max(0, finishedMs - s.timelapseStartMs),
+    }));
   },
   cancelTimelapseRun: async () => {
     await ipcCancelTimelapse();

@@ -120,6 +120,7 @@ export function TimelapseView() {
   const progress = useStore((s) => s.timelapseProgress);
   const lastResult = useStore((s) => s.timelapseLastResult);
   const startMs = useStore((s) => s.timelapseStartMs);
+  const durationMs = useStore((s) => s.timelapseDurationMs);
   const jobs = useStore((s) => s.timelapseJobs);
   const refreshSettings = useStore((s) => s.refreshTimelapseSettings);
   const refreshJobs = useStore((s) => s.refreshTimelapseJobs);
@@ -585,6 +586,11 @@ export function TimelapseView() {
                 {lastResult.failed} failed
               </span>
             </div>
+            {durationMs !== null && (
+              <p className="mt-1 text-xs text-neutral-400">
+                Total duration: {formatDurationShort(durationMs)}
+              </p>
+            )}
           </section>
         )}
 

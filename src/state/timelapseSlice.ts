@@ -27,6 +27,8 @@ export interface TimelapseSlice {
   /** Epoch ms when the current (or most recent) run started. Used for
    *  a simple running-average ETA in the view. */
   timelapseStartMs: number | null;
+  /** Actual run duration captured at completion; runtime-only, never persisted. */
+  timelapseDurationMs: number | null;
 
   /** All job rows from the DB, sorted newest-first. Refreshed on
    *  mount of the view and whenever a run completes. */
@@ -49,5 +51,6 @@ export interface TimelapseSlice {
   refreshTimelapseJobs: () => Promise<void>;
   refreshOrphanCount: () => Promise<void>;
   startTimelapseRun: (args: StartTimelapseArgs) => Promise<void>;
+  finishTimelapseRun: (result: TimelapseDoneEvent) => void;
   cancelTimelapseRun: () => Promise<void>;
 }

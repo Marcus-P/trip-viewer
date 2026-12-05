@@ -207,6 +207,7 @@ function App() {
         useStore.setState({
           timelapseRunning: true,
           timelapseStartMs: Date.now(),
+          timelapseDurationMs: null,
           timelapseProgress: {
             total: e.total,
             done: 0,
@@ -236,12 +237,7 @@ function App() {
     );
     unlisteners.push(
       onTimelapseDone((result) => {
-        useStore.setState({
-          timelapseRunning: false,
-          timelapseScanning: false,
-          timelapseEncodingProgress: null,
-          timelapseLastResult: result,
-        });
+        useStore.getState().finishTimelapseRun(result);
         // Jobs list may have new rows — refresh so the trip table
         // reflects the latest statuses.
         void useStore.getState().refreshTimelapseJobs();
