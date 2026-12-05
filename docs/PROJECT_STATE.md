@@ -6,6 +6,38 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Complete-fork Ubuntu acceptance download (2026-12-05)
+
+[0.14 integration a7bcee4](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.0-a7bcee4-ubuntu)
+is the current complete-fork acceptance package, version
+`0.14.0-rc.47558717325`, source
+`a7bcee4217df64f5c3ca024385e10596b8e17c2b`. Later integration commits at this
+checkpoint change documentation/rules only; runtime/configuration is identical.
+Run `47558717325` passed packaging, actual bundled H.264/HEVC decoding and the
+explicit GL plugin check. The anonymous direct AppImage URL returns HTTP200;
+downloaded BUILD_INFO/checksum agree with source/version and GitHub asset digest.
+SHA256: `fd8e64a874ca5dca18e56aa3afdb3c81ce69763c43368a92bde0b2ddd1338170`.
+
+Separate `com.tripviewer.evidencetest` identity, disabled updater endpoints,
+non-latest prerelease; stable Latest remains v0.13.0. Use a fresh XDG config/data/
+cache profile with this package so an earlier Evidence Test selection cannot
+automatically open a production archive. Select the existing separate test
+archive, not production data. App identity alone does not isolate archive writes.
+Keep archive-local extension data and recovery backups. No original media is
+modified and no new timelapse generation is requested.
+
+This package includes the complete source-audited 0.13 feature set and the
+authorized 0.14 changes, including `c796473` Save as place and the settings style
+correction. It supersedes `3572655` for new full-fork acceptance. The successful
+PR21 compatibility checks below remain separate. Full-fork hardware acceptance
+is pending: focus on central settings, unchanged-file reuse/progress on reopening
+the same archive, and retained playback/bookmark behavior. Only test existing
+timelapse mode transitions if outputs already exist; do not generate new ones.
+
+Main stays `b7d5fd6`, develop `aaaeb92`, and PR21 remains unchanged. This test
+release does not authorize merging or deleting any branches. The package workflow
+is kept only on `test/0.14-ubuntu-download`, not in runtime integration.
+
 ## Complete-fork integration audit (2026-12-05)
 
 The release target is the complete 0.13 functionality plus the authorized 0.14
@@ -259,8 +291,8 @@ separate milestones. Maintain this index when those milestones change.
 
 ### Open findings in the current Ubuntu 0.14 test
 
-Current downloadable candidate: `0.14.0-rc.46175565971`, source `3572655`
-(2026-11-28). The earlier reported findings concern `31dde0d`; they remain pending
+Current downloadable candidate: `0.14.0-rc.47558717325`, source `a7bcee4`
+(2026-12-05). The earlier reported findings concern `31dde0d`; they remain pending
 owner acceptance of this new package. Source placeholder `0.14.0-rc.1` is not a unique package identity.
 
 | Finding / function | Observed | Status and next evidence |
