@@ -1,5 +1,11 @@
 # Trip Viewer 0.14.0-rc.1
 
+**Unreleased integration candidate.** Retains the complete 0.13 feature set;
+0.14 establishes the shared schema-13 compatibility boundary and integrates
+current upstream before further fork releases. It is not a reduced PR21 build.
+See the [version scope index](#version-scope-index) for the incremental history.
+Source implementation, packaged build and owner acceptance are separate states.
+
 ## Recording-context and segment-boundary corrections (integration source)
 
 - Reuse the isolated VIOFO contribution's P/normal/RO context handling in the
@@ -655,3 +661,42 @@ remains active. The release is built from merge commit
 
 Trip Viewer remains MIT licensed. Third-party components retain their licenses;
 see `THIRD_PARTY_NOTICES.md` and the release dependency-license inventories.
+
+
+# Version scope index
+
+This index identifies when a capability or correction entered the fork's
+versioned scope. Each row adds to the preceding scope; omitted features are not
+removed. Detailed notes above and the linked releases retain validation limits
+and contributor provenance. The original player, map, import, review, places
+and timelapse workflows were inherited from upstream.
+
+| Version | Added or changed scope | Publication / evidence |
+| --- | --- | --- |
+| 0.4.0 | Initial VIOFO A229 Pro 3CH recognition/GPS, resizable saved layout, km/h/mph, map following, fullscreen/sync/audio handling | [Published release](https://github.com/Marcus-P/trip-viewer/releases/tag/v0.4.0) |
+| 0.5.0 | Channel-local playback recovery, persistent media-health intervals, progressive/restartable GPS and healthy-camera selection | [Published release](https://github.com/Marcus-P/trip-viewer/releases/tag/v0.5.0) |
+| 0.6.0 | Route-click seeking, bookmarks, paused zoom/pan, fullscreen timeline, camera visibility/map-only view, pooled GPS reads; upstream bulk operations retained | [Detailed scope](#trip-viewer-060) |
+| 0.7.0 | Ubuntu installer/update awareness, help and interface consistency | [Detailed scope](#trip-viewer-070) |
+| 0.7.1 | Documentation, provenance and project-state maintenance; no new runtime feature | [Detailed scope](#trip-viewer-071) |
+| 0.7.2 | Version-neutral download/install guidance; no new runtime feature | [Detailed scope](#trip-viewer-072) |
+| 0.8.0 | Windows and experimental universal macOS packages, platform-specific downloads, general/display settings | [Detailed scope](#trip-viewer-080); macOS media not hardware-validated |
+| 0.8.1 | Durable release downloads for each main push, including unchanged-version commits | [Detailed scope](#trip-viewer-081) |
+| 0.8.2 | Archive refresh/session isolation and separately remembered archive/import folders | [Detailed scope](#trip-viewer-082) |
+| 0.9.0 | Optional overlay layout and persistent camera crop/move/resize editor | [Detailed scope](#trip-viewer-090) |
+| 0.9.1 | Precise Codex/owner attribution; no new runtime feature | [Detailed scope](#trip-viewer-091) |
+| 0.10.0 | On-demand public release/installer download statistics | [Versioned scope](#trip-viewer-0100); no published stable v0.10.0 release in the checked release list |
+| 0.10.1 | Windows installer download recovery; carries the download-statistics scope | [Detailed scope](#trip-viewer-0101); published stable release |
+| 0.10.2 | Runtime encoder verification, CPU fallback and VIOFO timelapse recovery | [Detailed scope](#trip-viewer-0102) |
+| 0.10.3 | Counter-free older-firmware VIOFO filenames, including mixed formats | [Detailed scope](#trip-viewer-0103) |
+| 0.11.0 | AMD AMF, Windows Intel QSV and Linux VA-API encoding paths | [Detailed scope](#trip-viewer-0110) |
+| 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
+| 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); current published stable baseline |
+| 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections | [Candidate scope](#trip-viewer-0140-rc1); not a stable release, full-fork hardware acceptance remains pending |
+
+Before every later release, update its detailed notes and this index with the
+actual incremental scope, compatibility implications and publication status.
+Use feature commits or release evidence for the first version; do not infer a
+feature's origin from when it was discussed. Do not assign future versions to
+unimplemented ideas or to upstream contributions whose acceptance/order is
+still the maintainer's decision. A future upstream PR may extract an existing
+fork capability without making it a newly invented fork feature.

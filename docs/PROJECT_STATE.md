@@ -6,6 +6,54 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Complete-fork integration audit (2026-12-05)
+
+The release target is the complete 0.13 functionality plus the authorized 0.14
+changes, first through develop and then an owner-approved main promotion.
+The smaller upstream contribution and its accepted compatibility package are
+separate work: their acceptance does not validate this complete-fork candidate.
+No feature is to be dropped and later reintroduced to make this transition.
+
+The strict upstream check at this audit passed against `01e20d6`, zero commits
+behind. Stable `b7d5fd6` is an ancestor of integration. Source comparison against
+that exact stable commit confirms the existing encoder/decoder and calibration
+implementations, overlay editing/storage, preference storage, release downloads,
+route-click seeking and bookmark navigation remain present. The native timelapse
+diff is limited to 70mai dispatch and segment-progress plumbing in cleanup/worker;
+the actual FFmpeg/calibration pipeline is unchanged. Shared migration files 1..13
+are identical to upstream. Legacy 14..17 SQL is retained for verified conversion,
+not registered as active migrations.
+
+The changed boundaries were reviewed: central settings retain speed units,
+camera choice, map/channel visibility, Classic/Overlay selection, update/download
+information and existing FFmpeg actions through the same preference/IPC paths.
+Immediate application replaces Save/Cancel as requested. Archive extensions keep
+bookmarks, media health, checkpoints and GPS provenance; existing synthetic
+conversion/rollback/older-writer evidence remains applicable. This is source and
+regression evidence, not proof of every UI interaction or a hardware test.
+
+The new settings components had inconsistent indentation and compact layouts.
+`1b0d831` restores the surrounding multiline style without new abstractions.
+TypeScript-emitted runtime syntax/literals/JSX were compared before/after,
+ignoring only formatting, trailing commas and redundant parentheses: equivalent.
+The two existing settings checks, TypeScript, 58-IPC/13-migration registry and
+documentation/version checks passed. No native build or encoding was repeated
+for formatting. Previously accepted source checks remain 429 Rust/3 opt-in
+ignored and 147 frontend; the last published full-fork package is still
+`3572655` and does not include the later Save as place correction `c796473`.
+
+Release scope now has one chronological index in
+[release notes](../RELEASE_NOTES.md#version-scope-index), maintained under
+[versioning](VERSIONING.md). 0.14 remains unreleased. The current source and its
+older full-fork acceptance package must not be conflated with accepted PR21
+package `9ac9f4f`. Full-fork settings, warm archive reuse and archive conversion
+still need the already scoped owner acceptance before recommending promotion.
+Do not repeat the successful PR21 checks or launch a new timelapse batch for this.
+
+The owner reports posting the optional follow-up-branch notice to PR21; this
+supersedes the older no-message checkpoint below without changing the PR head.
+No protected branch merge, PR replacement or branch cleanup has been performed.
+
 ## Published Ubuntu PR21 compatibility acceptance (confirmed 2026-12-05)
 
 The full-function candidate (including durable GPS restart checkpoints) is now
@@ -248,7 +296,7 @@ The existing detailed sections describe storage boundaries and validation limits
 | Separate runtime codec/load faults from durable recording damage | `5eff721` | In candidate; previous runtime-only rows ignored without deleting user data. |
 | Reuse unchanged video metadata and expose actual loading progress | `0e06344`, `319796e` | In candidate; cache fingerprints and session isolation, warm-open acceptance pending. |
 | Include and verify Ubuntu H.264/HEVC bundle codecs | `31dde0d` | Published corrected test package; synthetic bundled decode gate passed. This does not certify all owner media or hardware. |
-| Preserve P/normal/RO grouping and protected timeline display | Integration source `3572655` (packaged; owner acceptance pending) | Port existing PR21 solution into full fork; not packaged or owner-accepted. |
+| Preserve P/normal/RO grouping and protected timeline display | Integration source `3572655` (packaged; owner acceptance pending) | Existing PR21 solution ported into the published full-fork candidate; not yet owner-accepted. |
 | Keep original-segment GPS interpolation within its own boundary | Integration source `3572655` (packaged; owner acceptance pending) | Local frontend change; no claim that it fixes driving-only route offsets. |
 
 ### Already present by stable 0.13.0
