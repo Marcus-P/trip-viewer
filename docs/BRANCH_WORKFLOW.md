@@ -1,5 +1,28 @@
 # Branch inventory and integration workflow
 
+## Current 0.14 integration checkpoint (2026-11-28)
+
+Stable `main` remains 0.13.0 at `b7d5fd6`; permanent `develop` is `aaaeb924`.
+`feat/0.14-compatible-integration` is the complete candidate branch, including
+current upstream `01e20d6` and the separable improvements listed in
+[project state](PROJECT_STATE.md). Its initial checked runtime source is
+`3572655`; later documentation commits do not establish a different tested runtime.
+
+Prepare the feature PR to develop, perform the focused isolated-package
+acceptance, then have the owner approve integration and a stable main promotion.
+Main is not a test-download branch. Keep the frozen upstream contribution
+independent. Do not copy the disposable Ubuntu download branch's workflow override
+into an application/integration PR.
+
+An Ubuntu-only acceptance build completed for this runtime in run
+[46175565971](https://github.com/Marcus-P/trip-viewer/actions/runs/46175565971).
+The AppImage build and bundled codec gate passed; source/checksum metadata were
+verified. Owner acceptance remains pending. The
+normal protected PR/platform gates still apply before promotion. Previous stable
+and acceptance downloads remain available; no asset is overwritten.
+
+## Historical branch inventory (2026-11-16)
+
 Reviewed against GitHub on 2026-11-16. `main` is the stable branch (there is no
 `master` branch). Preserve `develop` as the permanent integration branch.
 

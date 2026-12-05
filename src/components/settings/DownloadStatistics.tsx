@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { FEEDBACK_URL, readDownloadStats, type DownloadReport } from "../../settings/downloadStats";
+import { readDownloadStats, type DownloadReport } from "../../settings/downloadStats";
+import { FEEDBACK_URL } from "../../settings/feedback";
 
 export function DownloadStatistics() {
   const [report, setReport] = useState<DownloadReport | null>(null);
@@ -39,8 +40,24 @@ export function DownloadStatistics() {
       </details>)}</div>
       {report.releases.length === 0 && <p className="mt-2 text-xs text-neutral-400">No published stable releases found.</p>}
     </>}
-    <p className="mt-3 text-xs text-neutral-400">Using Trip Viewer? Please leave a comment or feedback in our GitHub project. Your experience helps improve the app. A GitHub account is required to post.</p>
-    <button type="button" onClick={() => void openUrl(FEEDBACK_URL).catch(() => { if (alive.current) setError(`Please open ${FEEDBACK_URL} in your browser to leave feedback.`); })}
-      className="mt-2 rounded bg-blue-600 px-2 py-1 text-xs text-white">Leave feedback on GitHub</button>
+    {FEEDBACK_URL && (
+      <>
+        <p className="mt-3 text-xs text-neutral-400">
+          Feedback can be submitted to this build's GitHub project. A GitHub account is required to post.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            if (!FEEDBACK_URL) return;
+            void openUrl(FEEDBACK_URL).catch(() => {
+              if (alive.current) setError(`Please open ${FEEDBACK_URL} in your browser to leave feedback.`);
+            });
+          }}
+          className="mt-2 rounded bg-blue-600 px-2 py-1 text-xs text-white"
+        >
+          Leave feedback on GitHub
+        </button>
+      </>
+    )}
   </section>;
 }

@@ -83,7 +83,11 @@ pub fn parse(filename: &str) -> Option<ParsedName> {
 
     Some(ParsedName {
         start_time,
-        event_mode: EventMode::Normal,
+        event_mode: if parking {
+            EventMode::Parking
+        } else {
+            EventMode::Normal
+        },
         channel_label,
         group_key,
         camera_kind: CameraKind::Generic,
@@ -92,6 +96,36 @@ pub fn parse(filename: &str) -> Option<ParsedName> {
 
 pub fn is_viofo_filename(filename: &str) -> bool {
     parse(filename).is_some()
+}
+
+/// VIOFO stores protected/event recordings under RO, including nested imports.
+/// Match a complete directory component, never unrelated names such as ROAD.
+pub(crate) fn is_read_only_path(path: &std::path::Path) -> bool {
+    path.parent().is_some_and(|parent| {
+        parent.components().any(|component| {
+            component
+                .as_os_str()
+                .to_str()
+                .is_some_and(|name| name.eq_ignore_ascii_case("RO"))
+        })
+    })
+}
+
+pub(crate) fn apply_path_context(mut parsed: ParsedName, path: &std::path::Path) -> ParsedName {
+    if parsed.group_key.starts_with("vf:") && is_read_only_path(path) {
+        match parsed.event_mode {
+            EventMode::Normal => {
+                parsed.event_mode = EventMode::Event;
+                parsed.group_key.push_str("_RO");
+            }
+            EventMode::Parking => {
+                parsed.event_mode = EventMode::ParkingEvent;
+                parsed.group_key.push_str("_RO");
+            }
+            _ => {} // Idempotent when scanner and grouping both apply context.
+        }
+    }
+    parsed
 }
 
 fn strip_mp4_ext(filename: &str) -> Option<&str> {
@@ -174,21 +208,33 @@ mod tests {
         for serial in ["", "0", "012", "000001", "12345678901234567890"] {
             for channel in ["F", "I", "R"] {
                 for (marker, mode) in [("", "N"), ("P", "P")] {
-                    let parsed = parse(&format!("2024_0229_235959_{serial}{marker}{channel}.MP4")).unwrap();
+                    let parsed =
+                        parse(&format!("2024_0229_235959_{serial}{marker}{channel}.MP4")).unwrap();
                     assert_eq!(parsed.group_key, format!("vf:2024_0229_235959_{mode}"));
                 }
             }
         }
-        assert_eq!(parse("2024_0229_235959_pf.mP4").unwrap().group_key, "vf:2024_0229_235959_P");
+        assert_eq!(
+            parse("2024_0229_235959_pf.mP4").unwrap().group_key,
+            "vf:2024_0229_235959_P"
+        );
     }
 
     #[test]
     fn rejects_malformed_dates_modes_channels_and_non_ascii_suffixes_without_panicking() {
-        for name in ["2025_0229_235959_F.MP4", "2025_0706_240000_F.MP4",
-            "2025_0706_201953_.MP4", "2025_0706_201953_P.MP4", "2025_0706_201953_X.MP4",
-            "2025_0706_201953_P12F.MP4", "2025_0706_201953_12PPF.MP4",
-            "2025_0706_201953_12_F.MP4", "2025_0706_201953_é.MP4",
-            "2025_0706_201953_éF.MP4", "2025_0706_201953_F.MOV"] {
+        for name in [
+            "2025_0229_235959_F.MP4",
+            "2025_0706_240000_F.MP4",
+            "2025_0706_201953_.MP4",
+            "2025_0706_201953_P.MP4",
+            "2025_0706_201953_X.MP4",
+            "2025_0706_201953_P12F.MP4",
+            "2025_0706_201953_12PPF.MP4",
+            "2025_0706_201953_12_F.MP4",
+            "2025_0706_201953_é.MP4",
+            "2025_0706_201953_éF.MP4",
+            "2025_0706_201953_F.MOV",
+        ] {
             assert!(parse(name).is_none(), "unexpected match for {name}");
         }
     }

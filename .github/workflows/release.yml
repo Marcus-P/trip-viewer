@@ -63,8 +63,9 @@ jobs:
           sudo apt install -y \
             libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf \
-            gstreamer1.0-libav gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
+            gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
+            gstreamer1.0-tools ffmpeg
       - run: npm ci
       # Protected PR CI already ran relevant unit tests/audit. Build the actual
       # merged release once; version-only docs releases need packaging, not a
@@ -73,10 +74,14 @@ jobs:
         run: python3 scripts/prepare-release-licenses.py
       - name: Build Ubuntu packages
         shell: bash
+        env:
+          GSTREAMER_PLUGINS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer-1.0
+          GSTREAMER_HELPERS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0
         run: |
           set -euo pipefail
           NO_STRIP=true npm run tauri -- build --bundles appimage,deb
           SOURCE="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+          bash scripts/check-appimage-codecs.sh "$SOURCE"
           DEB="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' -print -quit)"
           python3 scripts/prepare-ubuntu-deb.py "$DEB"
           cp "$SOURCE" "release-assets/Trip.Viewer_${VERSION}_Ubuntu-24.04_amd64.AppImage"

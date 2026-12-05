@@ -36,7 +36,9 @@ Windows 11 playback was confirmed without an additional codec installation on
 the tested computer; other systems can have different codec/driver requirements.
 On Windows 10, if HEVC support is missing, Microsoft’s **HEVC Video Extensions**
 may need to be purchased from the Store at the displayed price (reported as
-€0.99 during testing). **Windows 10 playback after that purchase is untested.**
+€0.99 during earlier testing). **The owner confirmed Front/8x timelapse encoding
+and output playback on Windows 10 after installing the required HEVC codec.**
+This result covers the tested computer, not all Windows 10 configurations.
 
 Windows installers are not publisher-signed. Mac packages are ad-hoc signed,
 not Apple-notarized, and **experimental until real-device testing**. Native
@@ -134,6 +136,20 @@ Use Node.js 22.12+ LTS or a newer supported LTS and stable Rust. The build outpu
 `src-tauri/target/release/bundle/appimage/Trip Viewer_<version>_amd64.AppImage`.
 For release/version/protection rules, see [RELEASING.md](RELEASING.md).
 
+## Contributing and upstream collaboration
+
+Contributions to this fork are welcome. It develops and tests extensions to the
+original project while keeping upstream changes integrated. Prefer focused
+changes with clear module boundaries, archive-compatibility implications and
+relevant evidence; camera-specific adapters should preserve shared behavior.
+See [architecture](DESIGN.md), [current work and ideas](docs/PROJECT_STATE.md)
+and the [working rules](AGENTS.md) before preparing a change.
+
+Suitable improvements may be offered upstream independently. Upstream maintainers
+choose what to adopt; contributing or trying this fork does not imply a commitment
+to maintain its features. The existing MIT license, contributor authorship and
+third-party notices remain in force.
+
 ## Documentation
 
 The [documentation index](docs/README.md) links user, compatibility, architecture,
@@ -156,7 +172,7 @@ is included. VIOFO/A229 Pro are descriptive compatibility names, with no affilia
 or endorsement implied.
 
 VIOFO-specific and related changes in this fork were developed with assistance
-from [Codex](https://openai.com/codex/), OpenAI's coding agent. Marcus P. supplied
+from [Codex](https://openai.com/codex/), OpenAI's coding agent. @Marcus-P supplied
 the requirements, sample footage, hands-on testing and final acceptance.
 Upstream and third-party authorship, copyright and license notices remain intact.
 

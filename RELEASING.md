@@ -9,6 +9,23 @@ already available as a stable download.
 Keep the original icons, [MIT notice](LICENSE) and
 [third-party notices](THIRD_PARTY_NOTICES.md).
 
+## Feedback destination for each build
+
+Both feedback entry points use `VITE_FEEDBACK_REPOSITORY=owner/repository` at
+build time. Set it in the build environment or a local Vite env file. An explicit
+empty value hides the links. Without an override, GitHub Actions uses
+`GITHUB_REPOSITORY`; local GitHub clones use their `origin` remote. Source
+archives without either omit feedback instead of naming a different maintainer.
+Malformed explicit values fail the build. Different branches of the same
+repository share that default unless their build configuration overrides it.
+
+For example, `VITE_FEEDBACK_REPOSITORY=chrisl8/trip-viewer npm run build` selects
+upstream for a source build; `VITE_FEEDBACK_REPOSITORY='' npm run build` disables
+feedback. Set the same variable in the environment of the Tauri packaging command
+when producing an installer. The installed binary keeps its build-time target;
+its later download location cannot change it. This does not change updater or
+release-statistics sources and does not send any report automatically.
+
 ## Stable versus candidate
 
 Use [Latest Release](https://github.com/Marcus-P/trip-viewer/releases/latest)
