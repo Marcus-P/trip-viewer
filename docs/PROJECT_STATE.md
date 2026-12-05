@@ -1292,8 +1292,10 @@ the repository API then reported zero Actions artifacts and zero caches.
 
 **The fork maintainer’s hands-on camera testing covers VIOFO A229 Pro 3CH on
 Ubuntu 24.04 LTS and Windows 11 x64.** Windows 11 worked on the tested computer
-without an additional codec/plugin installation. Windows 10 with a paid HEVC
-extension and Mac real-footage playback remain unconfirmed. Other camera support
+without an additional codec/plugin installation. Windows 10 Front-only 8x
+generation and finished-output playback were later confirmed after installing
+the required HEVC codec; that is not validation of all Windows 10 workflows.
+Mac real-footage playback remains unconfirmed. Other camera support
 remains implemented; this limited test scope is not a report of other-camera breakage.
 
 The user confirmed successful Linux playback after contributor `gubiq`’s PR #2
@@ -1309,7 +1311,10 @@ GPS preparation may be a few seconds faster than the earlier ~20-second segment
 baseline on an external USB SSD; it was not precisely measured. Do not claim a
 controlled speedup factor or exhaustively tested encoding/import/platform matrix.
 
-## Current implementation
+## Historical implementation checkpoint (through schema 17)
+
+The active 0.14 schema-13 integration is described at the top of this record.
+The following implementation/validation notes retain their original scope.
 
 - Stable video elements; canonical sync clock is separate from visual primary/visibility. Failed cameras leave healthy ones running; recovered cameras rejoin as slaves during a source. Preserve validated media-health fingerprinting, probe/backoff and promoted-clock behaviour.
 - GPS parser **v8**, archive schema **17**. Shared candidate/batch pool caps reads at two; ordered selection/boundary checks and raw per-segment checkpoints preserve deterministic results. Source/health fingerprints invalidate stale caches. Parsing stays outside long DB locks; trip selections rejoin in-flight work.

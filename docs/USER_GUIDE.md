@@ -3,9 +3,27 @@
 This guide covers playback controls, installation and updates.
 Download the latest published stable build from
 [Latest Release](https://github.com/Marcus-P/trip-viewer/releases/latest).
-The fork’s hands-on camera test scope is [VIOFO A229 Pro 3CH on Ubuntu 24.04 LTS
-and Windows 11 x64](COMPATIBILITY.md). Windows 10 HEVC playback after buying the
-Microsoft extension remains untested.
+The fork’s hands-on camera test scope is [VIOFO A229 Pro 3CH on Ubuntu 24.04 LTS,
+Windows 11 x64 and a scoped Windows 10 Front/8x test](COMPATIBILITY.md).
+The Windows 10 result covers generation and finished-output playback after
+installing the required HEVC codec, not every playback workflow or Store edition.
+
+## Version scope and the 0.14 candidate
+
+Stable 0.13 remains the published baseline. The
+[version scope index](../RELEASE_NOTES.md#version-scope-index) identifies when
+features and corrections entered the fork. The unreleased 0.14 candidate keeps
+those features while adding upstream-compatible archive storage and central
+settings; it is separate from the narrower PR21 test application.
+
+In the 0.14 candidate, open **Settings → General** for camera detection,
+application updates and download statistics, **Settings → Player** for speed
+units and camera/map layout, and **Settings → Timelapse** for FFmpeg. Ordinary
+preferences apply immediately without Save/Cancel. FFmpeg paths are checked
+before use; Browse, Test and Clear retain their existing actions. The sections
+for Scan, Review and Places explain where their existing task-specific controls
+remain; they do not add new options. The stable-version instructions below still
+describe the older settings layout where applicable.
 
 ## Install and update
 
