@@ -6,6 +6,19 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Authorized develop and main promotion (2026-12-05)
+
+The owner explicitly authorized integration through develop, then main, subject
+to successful required checks and retained functionality. The focused Ubuntu
+acceptance covers the complete-fork package core; later feedback/duration source
+changes have targeted frontend/build evidence, not a new hardware test.
+Use normal merge commits through PRs, preserve all contributor ancestry, refresh
+upstream and require CI. No force pushes, history rewrites or upstream PR21 changes.
+Explicitly select the verified no-reply address for server-created merge commits;
+local Git configuration alone cannot control those identities. Stable0.14.0
+metadata is finalized before main promotion; publication is a separate verified
+release result, not inferred from a merge.
+
 ## Feedback routing and run-duration source changes (2026-12-05)
 
 The owner authorized repository-aware feedback and a retained actual completion

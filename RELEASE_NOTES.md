@@ -6,7 +6,7 @@ current upstream before further fork releases. It is not a reduced PR21 build.
 See the [version scope index](#version-scope-index) for the incremental history.
 Source implementation, packaged build and owner acceptance are separate states.
 
-## Feedback routing and completed-run duration (source, not yet packaged)
+## Feedback routing and completed-run duration
 
 - Resolve both feedback entry points from build-time repository configuration,
   then CI repository identity or a recognized GitHub origin. Explicitly empty
@@ -31,8 +31,9 @@ Source implementation, packaged build and owner acceptance are separate states.
 - Bound Original-mode per-segment GPS interpolation to that segment, excluding
   the next segment's first position except for the final trip endpoint.
 - Retain main archive schema13 and the existing extension/backup compatibility
-  mechanism. These changes have local automated evidence; a new acceptance
-  package and owner validation are still required.
+  mechanism. The isolated Ubuntu package and focused owner settings, archive
+  reopening and playback/GPS checks passed. The later feedback/duration changes
+  have targeted automated evidence; they were not manually tested in that package.
 
 ## Ubuntu playback and archive loading corrections
 
