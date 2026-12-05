@@ -6,7 +6,7 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
-## Published Ubuntu PR21 compatibility acceptance (2026-11-29)
+## Published Ubuntu PR21 compatibility acceptance (confirmed 2026-12-05)
 
 The full-function candidate (including durable GPS restart checkpoints) is now
 available as an isolated Ubuntu24.04 x86_64 acceptance download:
@@ -33,12 +33,19 @@ The candidate is about2.4%larger in added lines, not a reduced replacement.
 Unreviewed earlier PR21 content still needs maintainer assessment; the incremental
 count does not prove the maintainer has already reviewed the rest.
 
-Owner acceptance pending. Close other instances, download into a fresh directory,
-verify SHA256SUMS, extract the AppImage and run squashfs-root/AppRun without
-installation. Use the existing separate schema13 PR21 test archive. Never select
-the full-fork schema17 production archive for this test: this candidate does not
-convert it. A short Original-mode play/pause/seek/fullscreen and Save as place
-(open/cancel) check is sufficient; no new encoding or footage is requested.
+On 2026-12-05, the owner confirmed the existing isolated package on Ubuntu
+24.04 LTS with existing A229 Pro recordings: Original-mode x1 picture/audio,
+channel synchronization, play/pause, seeking and fullscreen transitions passed.
+The GPS track and moving marker were visible, and the Save as place dialog
+offered a GPS position. This does not establish saved-place persistence, new
+timelapse encoding, other cameras or other operating systems. Do not repeat
+these accepted checks without a relevant change or regression.
+
+The extracted package can be restarted through its existing
+`squashfs-root/AppRun`; no download or installation is required. Keep its separate
+schema13 PR21 test archive. Never select the full-fork schema17 production
+archive for this test: this candidate does not convert it. This acceptance does
+not update public PR21 or authorize branch deletion, replacement or merging.
 
 ## Active upstream-function preservation audit (2026-11-28)
 
