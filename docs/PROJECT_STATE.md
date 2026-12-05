@@ -6,6 +6,43 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Stable0.14.0 published; main and develop synchronized (2026-12-05)
+
+[Release v0.14.0](https://github.com/Marcus-P/trip-viewer/releases/tag/v0.14.0)
+is published and Latest. Both permanent branches point to
+`fa47849e5e0e593aa378a373d8c794ad68e3d01f` with version0.14.0.
+PR28 integrated the full fork into develop as `e69afe1`; PR29 promoted the
+finalized release to main as `fa47849`. Develop then fast-forwarded to that main
+head without a new merge commit or rewritten history. Existing branches remain.
+
+Required develop CI `47576128742`, main CI `47577613925` and stable publication
+`47578616418` succeeded. Linux/native/frontend and Ubuntu install/codec/GL checks,
+Windows installer validation and experimental universal macOS packaging passed.
+The two GitHub merge commits use the verified owner no-reply author and public
+GitHub Webflow committer; neither used a private account address. All source
+contributor ancestry is retained. Upstream `01e20d6` is included; PR21 remains
+separate and unchanged. No upstream comment was published during promotion.
+
+All five published package/bundle checksums match GitHub asset digests. The
+anonymous direct Ubuntu DEB URL returns HTTP200. Windows, Ubuntu AppImage/DEB/
+bundle, experimental Mac DMG and license material are present. Temporary native
+release transfers were removed by the successful release workflow. The scoped
+owner Ubuntu acceptance and automated archive compatibility evidence above are
+not a claim of manual production-schema17 conversion or every-camera testing.
+
+Feedback routing and the retained actual run duration are now in the stable
+packages. The source does not migrate shared archives above schema13; keep
+archive-local extension data and recovery backups. Missing upstream VIOFO
+recognition remains distinct from database readability. Do not promise that old
+applications implement fork-only features or that future unknown schemas work.
+
+The archive-safe staged upstream adoption proposal is prepared privately for
+use after refreshing the actual PR21 merge/discussion. It separates the existing
+GPS preview index, metadata reuse and GPU processing from optional UI and legacy
+fork conversion. No further owner encoding test is requested. This handoff-only
+documentation update is on the retained integration branch; it does not trigger
+another stable release or modify main/develop after their verified publication.
+
 ## Develop integrated; stable main promotion prepared (2026-12-05)
 
 [PR28](https://github.com/Marcus-P/trip-viewer/pull/28) merged as `e69afe1` after

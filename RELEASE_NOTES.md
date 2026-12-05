@@ -1,12 +1,13 @@
 # Trip Viewer 0.14.0
 
-**Stable promotion prepared.** Retains the complete 0.13 feature set;
+**Published stable release.** Retains the complete 0.13 feature set;
 0.14 establishes the shared schema-13 compatibility boundary and integrates
 current upstream before further fork releases. It is not a reduced PR21 build.
 See the [version scope index](#version-scope-index) for the incremental history.
 Source implementation, packaged build and owner acceptance are separate states.
 Develop integration PR #28 passed Linux, Windows and universal macOS CI and
-was merged. Stable publication remains pending the checked main promotion.
+was merged. Main promotion PR #29 and the all-platform stable publication
+subsequently passed. Main and develop share the released commit.
 
 ## Feedback routing and completed-run duration
 
@@ -711,7 +712,7 @@ and timelapse workflows were inherited from upstream.
 | 0.11.0 | AMD AMF, Windows Intel QSV and Linux VA-API encoding paths | [Detailed scope](#trip-viewer-0110) |
 | 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
 | 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); current published stable baseline |
-| 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Candidate scope](#trip-viewer-0140-rc1); not a stable release; scoped Ubuntu checks passed, latest feedback/duration additions not yet packaged |
+| 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Release scope](#trip-viewer-0140); published stable; scoped Ubuntu owner checks and required all-platform CI passed; feedback/duration additions are included |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.
