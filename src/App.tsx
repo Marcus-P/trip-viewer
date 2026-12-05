@@ -391,15 +391,17 @@ function App() {
             <footer className="flex items-center justify-between gap-2 border-t border-neutral-800 px-3 py-2.5">
               <span className="text-xs text-neutral-500">v{version}</span>
               <div className="flex items-center gap-3">
-                {FEEDBACK_URL && <button
-                  onClick={() => {
-                    if (FEEDBACK_URL) void openUrl(FEEDBACK_URL);
-                  }}
-                  title="Open the GitHub issues page in your browser. If the app crashed, please attach the panic log from the app's data folder (logs/panic.log)."
-                  className="text-xs text-neutral-400 hover:text-neutral-200"
-                >
-                  Report a bug
-                </button>}
+                {FEEDBACK_URL && (
+                  <button
+                    onClick={() => {
+                      if (FEEDBACK_URL) void openUrl(FEEDBACK_URL);
+                    }}
+                    title="Open the GitHub issues page in your browser. If the app crashed, please attach the panic log from the app's data folder (logs/panic.log)."
+                    className="text-xs text-neutral-400 hover:text-neutral-200"
+                  >
+                    Report a bug
+                  </button>
+                )}
                 <button
                   onClick={() => setShowShortcuts(true)}
                   className="text-xs text-neutral-400 hover:text-neutral-200"
