@@ -1,6 +1,7 @@
 //! GPS extraction — dispatches to a brand-specific decoder based on
 //! `CameraKind` since each dashcam stores GPS in its own proprietary layout.
 
+pub mod mai70;
 pub mod miltona;
 pub mod shenshu;
 pub mod validation;
@@ -154,11 +155,15 @@ pub enum TripGpsProgress {
 /// Extract and stitch one trip while allowing each segment to pick the camera
 /// file with the strongest usable GPS trace. Candidate order is the tie-breaker,
 /// so a healthy canonical Front remains preferred when all cameras are equal.
-pub(crate) fn extract_best_trip_gps(segments: &[TripGpsSegmentSource]) -> Vec<GpsPoint> {
+pub(crate) fn extract_best_trip_gps_with_progress(
+    segments: &[TripGpsSegmentSource],
+    mut progress: impl FnMut(usize, usize),
+) -> Vec<GpsPoint> {
+    progress(0, segments.len());
     match extract_trip_gps_segments::<std::convert::Infallible>(
         segments,
         |_, segment| Ok(select_segment_gps_parallel(segment, extract_batch_item)),
-        |_, _| {},
+        |done, _| progress(done, segments.len()),
     ) {
         Ok(points) => points,
         Err(never) => match never {},
@@ -621,10 +626,7 @@ fn persist_trip_gps(
     // not leave a new payload carrying an old signature.
     let tx = conn.unchecked_transaction()?;
     trip_gps::upsert(&tx, trip_id, &points, GPS_PARSER_VERSION)?;
-    tx.execute(
-        "UPDATE trip_gps SET source_signature = ?2 WHERE trip_id = ?1",
-        rusqlite::params![trip_id, signature],
-    )?;
+    trip_gps::set_source_signature(&tx, trip_id, &signature)?;
     tx.commit()?;
     Ok(points)
 }
@@ -640,7 +642,7 @@ fn ensure_trip_gps_cached(
     match prepare_trip_gps(conn, root, trip_id, segments, force)? {
         GpsPreparation::Cached(points) => Ok(points),
         GpsPreparation::Extract(work) => {
-            let points = extract_best_trip_gps(&work.sources);
+            let points = extract_best_trip_gps_with_progress(&work.sources, |_, _| {});
             persist_trip_gps(conn, trip_id, work, points)
         }
     }
@@ -667,15 +669,19 @@ fn trip_gps_sources(
             if let Some((size, modified)) = fingerprint {
                 has_original = true;
                 let mut stmt = conn.prepare(
-                    "SELECT start_ms, end_ms FROM media_health_ranges
+                    "SELECT start_ms, end_ms, error_kind FROM extensions.media_health_ranges
                      WHERE file_path = ?1 AND file_size = ?2 AND modified_ms = ?3
                      ORDER BY start_ms, end_ms",
                 )?;
                 ranges = stmt
                     .query_map(rusqlite::params![stored, size, modified], |r| {
-                        Ok((r.get(0)?, r.get(1)?))
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, String>(2)?))
                     })?
-                    .collect::<Result<_, _>>()?;
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_iter()
+                    .filter(|(_, _, kind)| media_health::is_content_failure(kind))
+                    .map(|(start, end, _)| (start, end))
+                    .collect();
                 // Even partial video corruption makes a sibling the safer GPS
                 // provider for this segment. Never assume GPS implies health.
                 if ranges.is_empty() {
@@ -684,12 +690,23 @@ fn trip_gps_sources(
             }
             files.push((stored, fingerprint, ranges));
         }
-        signature.push(serde_json::json!([
+        let mut segment_signature = serde_json::json!([
             segment.segment_id,
             segment.duration_s,
             segment.camera_kind,
             files
-        ]));
+        ]);
+        if segment
+            .channels
+            .iter()
+            .any(|channel| viofo::is_parking_path(Path::new(&channel.path)))
+        {
+            segment_signature
+                .as_array_mut()
+                .expect("segment signature is an array")
+                .push(serde_json::json!("parking-location-v1"));
+        }
+        signature.push(segment_signature);
         available.push(has_original);
         sources.push(TripGpsSegmentSource {
             duration_s: segment.duration_s,
@@ -735,6 +752,9 @@ fn is_viofo_path(path: &Path) -> bool {
 }
 
 fn extract_viofo_timed(path: &Path) -> Result<Vec<viofo::TimedGpsPoint>, AppError> {
+    if viofo::is_parking_path(path) {
+        return Ok(viofo::parking_location(viofo::extract_timed(path, None)?));
+    }
     // The consistency validator needs the clip's measured duration only as an
     // upper bound on how far apart two UTC records from this same MP4 can be.
     // It does not use the filename clock or infer any timezone.
@@ -909,6 +929,7 @@ pub fn extract_for_kind(path: &Path, kind: CameraKind) -> Result<Vec<GpsPoint>, 
         // data at all). If a GPS-equipped Thinkware model turns up, add a
         // decoder and flip `CameraKind::gps_supported` for that variant.
         CameraKind::Thinkware => Ok(vec![]),
+        CameraKind::Mai70 => mai70::extract(path),
         // VIOFO is currently represented by the persisted Generic enum value
         // to avoid a DB/frontend migration. Distinguish it by its specific
         // A229-family filename before using the historical generic fallback.
@@ -962,11 +983,7 @@ mod tests {
             GPS_PARSER_VERSION,
         )
         .unwrap();
-        conn.execute(
-            "UPDATE trip_gps SET source_signature = ?1 WHERE trip_id = 'trip'",
-            [signature],
-        )
-        .unwrap();
+        crate::db::trip_gps::set_source_signature(&conn, "trip", &signature).unwrap();
     }
 
     #[test]
@@ -1005,7 +1022,7 @@ mod tests {
             let conn = health_db.lock().unwrap();
             let path = Path::new(&front);
             let (size, modified) = crate::media_health::fingerprint(path).unwrap();
-            conn.execute("INSERT INTO media_health_ranges (file_path, file_size, modified_ms, start_ms, error_kind, updated_at_ms)
+            conn.execute("INSERT INTO extensions.media_health_ranges (file_path, file_size, modified_ms, start_ms, error_kind, updated_at_ms)
                 VALUES (?1, ?2, ?3, 1000, 'decode', 0)",
                 rusqlite::params![crate::media_health::stored_path(path, health_db.archive_root()), size, modified]).unwrap();
             health_tx.send(()).unwrap();
@@ -1028,6 +1045,20 @@ mod tests {
                 .unwrap(),
             trip_gps_sources(&conn, root.path(), &segments).unwrap().0
         );
+    }
+
+    #[test]
+    fn missing_codec_history_does_not_exclude_a_gps_source() {
+        let root = tempfile::tempdir().unwrap();
+        let (db, segments) = cache_fixture(root.path());
+        let conn = db.lock().unwrap();
+        let before = trip_gps_sources(&conn, root.path(), &segments).unwrap();
+        let path = Path::new(&segments[0].channels[0].path);
+        let (size, modified) = crate::media_health::fingerprint(path).unwrap();
+        conn.execute("INSERT INTO extensions.media_health_ranges(file_path,file_size,modified_ms,start_ms,error_kind,updated_at_ms) VALUES(?1,?2,?3,0,'source not supported (load or codec failure)',0)", rusqlite::params![crate::media_health::stored_path(path, root.path()),size,modified]).unwrap();
+        let after = trip_gps_sources(&conn, root.path(), &segments).unwrap();
+        assert_eq!(before.0, after.0);
+        assert_eq!(before.1[0].paths, after.1[0].paths);
     }
 
     #[test]
@@ -1125,7 +1156,7 @@ mod tests {
                 _ => {
                     let path = Path::new(&segments[0].channels[0].path);
                     let (size, modified) = crate::media_health::fingerprint(path).unwrap();
-                    conn.execute("INSERT INTO media_health_ranges (file_path, file_size, modified_ms, start_ms, error_kind, updated_at_ms)
+                    conn.execute("INSERT INTO extensions.media_health_ranges (file_path, file_size, modified_ms, start_ms, error_kind, updated_at_ms)
                         VALUES (?1, ?2, ?3, 1000, 'decode', 0)",
                         rusqlite::params![crate::media_health::stored_path(path, root.path()), size, modified]).unwrap();
                 }
@@ -1146,7 +1177,7 @@ mod tests {
         let conn = db.lock().unwrap();
         let path = Path::new(&segments[0].channels[0].path);
         let (size, modified) = crate::media_health::fingerprint(path).unwrap();
-        conn.execute("INSERT INTO media_health_ranges (file_path, file_size, modified_ms, start_ms, end_ms, error_kind, updated_at_ms)
+        conn.execute("INSERT INTO extensions.media_health_ranges (file_path, file_size, modified_ms, start_ms, end_ms, error_kind, updated_at_ms)
             VALUES (?1, ?2, ?3, 1000, 2000, 'decode', 0)",
             rusqlite::params![crate::media_health::stored_path(path, root.path()), size, modified]).unwrap();
         let (_, sources, _) = trip_gps_sources(&conn, root.path(), &segments).unwrap();
@@ -1287,7 +1318,7 @@ mod tests {
             .lock()
             .unwrap()
             .query_row(
-                "SELECT payload_json FROM gps_segment_checkpoints WHERE segment_id='seg-0'",
+                "SELECT payload_json FROM extensions.gps_segment_checkpoints WHERE segment_id='seg-0'",
                 [],
                 |r| r.get(0),
             )
@@ -1367,7 +1398,7 @@ mod tests {
         db.lock()
             .unwrap()
             .execute(
-                "UPDATE gps_segment_checkpoints SET parser_version=-1 WHERE segment_id='seg-2'",
+                "UPDATE extensions.gps_segment_checkpoints SET parser_version=-1 WHERE segment_id='seg-2'",
                 [],
             )
             .unwrap();
@@ -1377,7 +1408,7 @@ mod tests {
         let path = Path::new(&requests[0].channels[0].path);
         let (size, modified) = crate::media_health::fingerprint(path).unwrap();
         db.lock().unwrap().execute(
-            "INSERT INTO media_health_ranges(file_path,file_size,modified_ms,start_ms,error_kind,updated_at_ms)
+            "INSERT INTO extensions.media_health_ranges(file_path,file_size,modified_ms,start_ms,error_kind,updated_at_ms)
              VALUES (?1,?2,?3,0,'decode',0)", rusqlite::params![crate::media_health::stored_path(path, db.archive_root()),size,modified]).unwrap();
         let result = run(&mut parsed);
         assert!(
@@ -1401,7 +1432,7 @@ mod tests {
                 let path_obj = Path::new(path);
                 let (size, modified) = crate::media_health::fingerprint(path_obj).unwrap();
                 conn.execute(
-                    "INSERT INTO media_health_ranges(file_path,file_size,modified_ms,start_ms,error_kind,updated_at_ms)
+                    "INSERT INTO extensions.media_health_ranges(file_path,file_size,modified_ms,start_ms,error_kind,updated_at_ms)
                      VALUES (?1,?2,?3,0,'decode',0)", rusqlite::params![crate::media_health::stored_path(path_obj, db.archive_root()),size,modified]).unwrap();
                 fake_batch(path, 1.0)
             }, |_, _| {})
@@ -1415,7 +1446,7 @@ mod tests {
             .lock()
             .unwrap()
             .query_row(
-                "SELECT payload_json FROM gps_segment_checkpoints",
+                "SELECT payload_json FROM extensions.gps_segment_checkpoints",
                 [],
                 |r| r.get(0),
             )

@@ -72,8 +72,9 @@ jobs:
           sudo apt install -y \
             libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf \
-            gstreamer1.0-libav gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
+            gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
+            gstreamer1.0-tools ffmpeg
       - run: npm ci
         if: needs.scope.outputs.frontend == 'true' || needs.scope.outputs.bundle == 'true' || needs.scope.outputs.audit == 'true'
       - name: Frontend tests
@@ -93,7 +94,17 @@ jobs:
         run: python3 scripts/prepare-release-licenses.py
       - name: Build Ubuntu packages
         if: ${{ !cancelled() && needs.scope.outputs.bundle == 'true' }}
+        env:
+          GSTREAMER_PLUGINS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer-1.0
+          GSTREAMER_HELPERS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0
         run: NO_STRIP=true npm run tauri -- build --bundles appimage,deb
+      - name: Verify bundled Ubuntu codecs and GL
+        if: ${{ !cancelled() && needs.scope.outputs.bundle == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+          bash scripts/check-appimage-codecs.sh "$SOURCE"
       - name: Validate Ubuntu installers
         if: ${{ !cancelled() && needs.scope.outputs.bundle == 'true' }}
         shell: bash

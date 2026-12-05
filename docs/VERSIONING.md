@@ -38,7 +38,13 @@ Keep these files synchronized:
 - the application package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`
 - `RELEASE_VERSION`
 
-Update `RELEASE_NOTES.md` to describe the resulting release. Run
+Update `RELEASE_NOTES.md` to describe the resulting release.
+Maintain its version scope index for every version transition: distinguish new
+capabilities, fixes/performance work and compatibility changes, identify retained
+scope and keep source/candidate/accepted/published states separate. Link existing
+evidence rather than duplicating feature specifications. Do not assign planned
+upstream adoption to a fork release or describe a later port as a new invention.
+Run
 `node scripts/check-version.mjs`; PR CI additionally checks the version against
 its target commit. GitHub branch protection must require this CI check to prevent
 merging a failed version check through the UI. Only the repository owner may merge through a PR under the active

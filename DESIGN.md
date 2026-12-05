@@ -7,6 +7,123 @@ remain upstream contributions. The [inherited design document](docs/history/inhe
 is preserved, including its original rationale and observations; its packaging,
 updater and roadmap statements do not describe this fork automatically.
 
+## Version boundaries and structural overview
+
+Reviewed 2026-11-28. Stable `main` is 0.13.0 (`b7d5fd6`), using shared archive
+schema 17. The 0.14 working candidate includes upstream `01e20d6` and separates
+fork-only persistence into an archive-local extension while retaining shared
+schema 13. The newer implementation is not yet a stable-main release. The
+[current status index](docs/PROJECT_STATE.md) distinguishes packaged, local and
+owner-validated work; uncommitted recording-context fixes are not in its latest
+downloadable package.
+
+```mermaid
+flowchart TB
+    UI["React interface: Player, Scan, Review, Timelapse, Places"]
+    STATE["Zustand application state and frontend settings"]
+    CLOCK["Shared playback clock and channel synchronization"]
+    IPC["Typed frontend IPC wrappers / Tauri commands and progress events"]
+    RUST["Rust: archives, imports, metadata, GPS, analysis, timelapse"]
+    WEB["System WebView: video and audio decoding"]
+    FFMPEG["User-configured FFmpeg: generated timelapses"]
+    FILES["Archive: recordings, SQLite data, generated outputs"]
+    UI <--> STATE
+    UI --> CLOCK
+    CLOCK --> WEB
+    STATE <--> IPC
+    IPC <--> RUST
+    RUST <--> FILES
+    RUST --> FFMPEG
+    FFMPEG --> FILES
+    FILES --> WEB
+```
+
+Playback and generation have different acceleration paths: the platform WebView
+plays videos; the optional FFmpeg executable creates timelapses. A working GPU
+encoder does not establish accelerated WebView playback. The video server serves
+media locally on Linux/macOS; Windows uses Tauri's asset protocol. It is not a
+remote footage-upload service. Map tiles and GitHub update checks are separate
+network uses.
+
+| Location | Responsibility |
+| --- | --- |
+| `src/components/` | Views, video grid, map, timeline, dialogs and settings UI |
+| `src/engine/` | Playback synchronization, media positioning and interpolation |
+| `src/state/` | Current archive/trip/view, progressive work and stale-response guards |
+| `src/ipc/` | Frontend/native command and event interfaces |
+| `src/settings/`, `src/utils/` | Local preferences/layout and shared time/curve helpers |
+| `src-tauri/src/scan/`, `metadata/` | Filename adapters, grouping, MP4 probing and evidence |
+| `src-tauri/src/gps/` | Camera-specific decoding, validation and shared preparation |
+| `src-tauri/src/db/` | Archive persistence, migrations and versioned extensions |
+| `src-tauri/src/import/` | Staged copying, verification and guarded source removal |
+| `src-tauri/src/timelapse/` | FFmpeg commands, curves, capability checks, calibration and workers |
+| `scripts/`, `.github/workflows/` | Focused checks, privacy/upstream safeguards, builds and releases |
+| `docs/`, root Markdown | Working rules, architecture, usage, evidence and release history |
+
+### Recordings, segments and trips
+
+A channel file is one camera's recording. A segment groups related channel files;
+a trip is an ordered set of segments. Manual trip merging changes that archive
+organization rather than rewriting the original MP4s. Protected/RO status and
+parking mode are different properties. Current channel association still contains
+a nearby-time heuristic: it is not proof from matching telemetry.
+
+```mermaid
+flowchart LR
+    FILE["Channel files: Front / Interior / Rear"] --> SEG["Segment: associated channel files"]
+    SEG --> TRIP["Trip: ordered segments"]
+    TRIP --> PLAY["Playback: shared trip clock"]
+    TRIP --> GPS["GPS: candidate extraction, validation, stitching"]
+    TRIP --> TL["Timelapse: per-channel output and time curves"]
+    GPS --> MAP["Map and speed timeline"]
+    GPS --> SAVE["Archive-local reuse"]
+```
+
+The shared trip clock connects seek requests from transport, timeline, map and
+bookmarks. Individual files have segment-local time; generated timelapses use
+known per-channel curves. File-level parking positions do not establish a
+frame-timed moving track. No filename marker alone proves the car stayed still.
+
+### Persistent data in the 0.14 candidate
+
+```mermaid
+flowchart TB
+    ROOT["Archive folder, including external drives"]
+    ROOT --> MEDIA["Original recordings: preserved"]
+    ROOT --> TV[".tripviewer"]
+    TV --> MAIN["tripviewer.db: shared schema 13"]
+    TV --> EXTRA["archive-extras-v1.sqlite: fork additions"]
+    TV --> BACKUP["Retained SQLite backup before known legacy conversion"]
+    MAIN --> SHARED["Trips, segments, places, manual merges, GPS, timelapse records"]
+    EXTRA --> ADDED["Bookmarks, media-health evidence, GPS checkpoints/provenance, metadata cache"]
+    LOCAL["Computer-local settings and WebView preferences"]
+```
+
+Archive databases and generated media belong with the archive; machine-local
+settings do not automatically travel to another computer. Another application
+must understand an extension to use its extra features. Schema-13 readability is
+not identical feature support. Do not delete the extension as a disposable cache:
+it also contains user bookmarks. Existing released 0.13 binaries can still apply
+their own schema-17 migrations; the new candidate cannot change those binaries.
+Known legacy layouts are backed up and converted deliberately, never by merely
+lowering the version field. See the detailed compatibility record in project state.
+
+### Documentation and development boundaries
+
+`AGENTS.md` is the binding agent entry point. `docs/PROJECT_STATE.md` is the
+current evidence/status handoff, including the feature/version index and deferred
+ideas. This file describes architecture; `docs/USER_GUIDE.md` describes use;
+`RELEASE_NOTES.md` records versioned changes. `docs/README.md` links the documents.
+Historical records preserve earlier observations rather than overriding the
+current status. This division avoids a second parallel rule or idea catalogue.
+
+Develop features as separable modules/commits, integrate through `develop`, then
+promote an accepted version to protected `main`. Upstream contributions are
+separate branches with their own scope; an accepted fork feature is not an
+upstream merge. Current main publication produces platform packages and durable
+release downloads. A test package has a unique RC identity and must not become
+a stable updater offer.
+
 ## Components
 
 | Area | Current implementation |
@@ -15,9 +132,9 @@ updater and roadmap statements do not describe this fork automatically.
 | UI and state | React 19, TypeScript, Zustand, Tailwind CSS |
 | Playback | Stable HTML video elements, canonical channel clock, channel-local failover |
 | Metadata | Pure Rust MP4 probing; no required ffprobe subprocess |
-| GPS | Wolf Box ShenShu, Miltona `gps0`, VIOFO descriptor decoder; Thinkware GPS not implemented |
+| GPS | Camera adapters include Wolf Box ShenShu, Miltona `gps0`, VIOFO descriptors and upstream 70mai support in the candidate; Thinkware GPS not implemented |
 | Map | Leaflet/react-leaflet with OpenStreetMap tiles and gesture-aware following |
-| Persistence | Per-archive SQLite, schema 17; app settings JSON and webview layout preferences |
+| Persistence | Stable 0.13: shared SQLite schema 17; 0.14 candidate: shared schema 13 plus archive-local extension v1; machine-local settings remain separate |
 | Imports | Upstream staging, SHA-256 verification and guarded source-wipe pipeline |
 | Analysis | Tag scans, places, Symphonia audio analysis, review and issues views |
 | Timelapse | Optional user-provided ffmpeg; per-channel speed curves and coverage |
@@ -26,8 +143,10 @@ updater and roadmap statements do not describe this fork automatically.
 Hardware acceleration is provided by the available platform media stack, not a
 universal guarantee. This fork’s hands-on camera validation covers VIOFO A229
 Pro 3CH on Ubuntu 24.04 LTS and Windows 11 x64. Windows 11 worked on the tested
-computer without installing another codec/plugin. Windows 10 playback with the
-paid HEVC extension and Mac real-footage playback remain untested; see the
+computer without installing another codec/plugin. Windows 10 Front-only 8x generation and finished-output playback were owner-confirmed
+after installing the required HEVC codec, for all segments of two trips in the
+full fork. This does not certify every Windows 10 workflow. Mac real-footage
+playback remains untested; see the
 [compatibility record](docs/COMPATIBILITY.md).
 
 ## Player and clocks
@@ -69,8 +188,9 @@ The Linux libva/DMABuf work from contributor `gubiq` remains in place.
 
 An `ArchiveSlot` selects the current `DbHandle`; background workers retain their
 own handle so switching archives does not redirect an existing worker’s writes.
-Archive-relative paths are resolved through `paths.rs`. Schema migrations reject
-newer archives rather than attempting an unsafe downgrade.
+Archive-relative paths are resolved through `paths.rs`. Unknown newer schemas are rejected. The 0.14 candidate explicitly recognizes
+known legacy fork layouts and preserves a SQLite-consistent backup and extension
+data before restoring the supported shared schema; this is not a generic downgrade.
 
 Bookmarks store integer milliseconds on the trip clock, scoped to the archive.
 Archive-root checks and frontend response generations prevent stale UI updates;
@@ -88,8 +208,10 @@ The current persisted curve envelope is **v1**; see
 [timelapse alignment status](TIMELAPSE_ALIGNMENT_REDESIGN.md). An inherited v2
 proposal is not a claim that this checkout writes explicit v2 fileStart/fileEnd.
 
-`RELEASE_VERSION` on protected `main` triggers native platform package builds and
-the Ubuntu publishing job.
+Every push to protected `main` triggers native platform package builds and
+publication. `RELEASE_VERSION` and the synchronized version files identify the
+release; unchanged-version pushes use immutable prereleases rather than replacing
+a stable asset.
 The upstream updater endpoint/key is not used by this fork. A bounded frontend
 check reads the fork’s latest published GitHub release and offers a same-repository
 installer download for the compiled target (Windows x64, universal Mac or Ubuntu

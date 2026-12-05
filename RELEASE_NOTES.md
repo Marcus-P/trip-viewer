@@ -1,4 +1,109 @@
-# Trip Viewer 0.13.1-rc.1
+# Trip Viewer 0.14.0-rc.1
+
+**Unreleased integration candidate.** Retains the complete 0.13 feature set;
+0.14 establishes the shared schema-13 compatibility boundary and integrates
+current upstream before further fork releases. It is not a reduced PR21 build.
+See the [version scope index](#version-scope-index) for the incremental history.
+Source implementation, packaged build and owner acceptance are separate states.
+
+## Feedback routing and completed-run duration
+
+- Resolve both feedback entry points from build-time repository configuration,
+  then CI repository identity or a recognized GitHub origin. Explicitly empty
+  configuration or no identifiable repository hides the feedback controls.
+  Installed builds retain their configured destination; moving a binary does
+  not change it. No report is sent automatically.
+- Keep the actual total timelapse run duration in its completion/cancellation
+  summary. Capture it on the completion event, stop counting afterward and
+  clear it on the next run. This is runtime state, not an archive migration or
+  persistent performance history. Unknown start time leaves duration unavailable.
+- Playback and timelapse event-speed policies are unchanged. GPU processing
+  during generation is separate from WebView/GStreamer playback decoding.
+
+## Recording-context and segment-boundary corrections (integration source)
+
+- Reuse the isolated VIOFO contribution's P/normal/RO context handling in the
+  full fork. Do not merge channels across recording modes or lose protected
+  status during grouping and sibling lookup. The existing bounded filename-time
+  heuristic remains; this is not telemetry-proven channel identity.
+- Keep active protected segments orange in the timeline, with a distinct active
+  outline. Keep selection highlighting separate.
+- Bound Original-mode per-segment GPS interpolation to that segment, excluding
+  the next segment's first position except for the final trip endpoint.
+- Retain main archive schema13 and the existing extension/backup compatibility
+  mechanism. The isolated Ubuntu package and focused owner settings, archive
+  reopening and playback/GPS checks passed. The later feedback/duration changes
+  have targeted automated evidence; they were not manually tested in that package.
+
+## Ubuntu playback and archive loading corrections
+
+- Include and verify the bundled GStreamer H.264/HEVC decoding components in
+  isolated Ubuntu packaging, matching normal Ubuntu dependency preparation.
+- Apply the same explicit plugin directories, GL dependency and actual bundled
+  H.264/HEVC/GL gate to regular PR and stable Ubuntu packaging before publication.
+- Stop treating missing codecs, load failures and aborted sources as persistent
+  recording damage. Ignore earlier runtime-only health rows without deleting
+  user data; retain actual decode-failure recovery and healthy GPS failover.
+- Reuse unchanged MP4 metadata from the optional archive-local extension cache.
+  Preserve schema13 and probe changed/unverifiable files normally.
+- Run blocking archive opens/scans outside the async IPC executor; abort
+  incomplete inventories before saved-row cleanup.
+- Report actual file/segment completion per named loading phase, with cache hits,
+  archive-session isolation and indeterminate display when totals are unknown.
+
+## Direct media positioning (local implementation, awaiting acceptance)
+
+- Position new sources at the requested timestamp as soon as metadata permits,
+  rather than waiting for a decoded frame at the segment beginning first.
+- Use known per-channel timelapse curves, wait for actual seek/current-data
+  readiness and avoid repeating an already reached seek target.
+- Retain the most recent seek requested while a source is loading and keep
+  pre-positioning frames hidden. Hardware playback acceptance is still needed.
+
+## GPS preview efficiency (local implementation)
+
+- Index cached GPS by segment once per preparation request instead of repeatedly
+  scanning the whole baseline track for each segment in every progress update.
+- Keep shared camera-independent time boundaries, progressive results and
+  archive isolation. No decoding/validation policy or database change is needed.
+
+## Central settings (local implementation, awaiting acceptance)
+
+- Group preferences in one settings dialog by application area. Apply ordinary
+  preferences immediately and remove the old Save/Cancel workflow.
+- Reuse FFmpeg configuration in the central Timelapse section. A completed path
+  is validated before persistence; Browse/Test/Clear retain their existing
+  actions. Remove the separate Timelapse gear and route setup prompts centrally.
+- Keep existing preference values, camera support and per-task scan/review
+  controls. No database migration belongs to this independently portable change.
+
+## Archive compatibility (local implementation, awaiting acceptance)
+
+- Keep the shared archive database at upstream schema 13. Preserve known fork
+  schema-14..17 additions in a versioned archive-local extension database before
+  removing them from the shared schema, with a retained SQLite recovery backup.
+- Keep places, manual trip merges, archived GPS and completed timelapses intact.
+  Existing schema-13 archives do not require media reanalysis for this change.
+- Refuse unknown layouts and newer extension schemas. Validate GPS provenance
+  against the archived payload so an older application's writes invalidate it.
+- Older released fork applications may still apply their existing schema-17
+  migration; compatible opens support conversion again without losing retained
+  extension data. Applications older than schema 13 are outside this guarantee.
+
+## Feature-branch media evidence and parking GPS
+
+- Integrate current upstream 70mai support while preserving its authorship.
+- Use the explicit VIOFO P marker for conservative file-level parking locations.
+  Keep clock/spatial validation without treating compressed playback duration
+  as the maximum GPS wall-time span. No capture-factor or frame-time mapping
+  is invented, and only affected parking analysis keys are refreshed.
+- Add separately portable, metadata-only timing/sample-table diagnostics and
+  protect zero video timescale before duration arithmetic. Other findings are
+  diagnostic and do not introduce a broad file-rejection policy.
+- Provide an explicitly isolated Windows Evidence Test build. Production
+  identifier/updater configuration and the full fork's archive schema remain
+  unchanged. PR #21 receives only its focused parking correction, retaining
+  main archive schema 13. Five-second filename/channel alignment remains open.
 
 ## Upstream-first development and reliability priorities
 
@@ -573,3 +678,42 @@ remains active. The release is built from merge commit
 
 Trip Viewer remains MIT licensed. Third-party components retain their licenses;
 see `THIRD_PARTY_NOTICES.md` and the release dependency-license inventories.
+
+
+# Version scope index
+
+This index identifies when a capability or correction entered the fork's
+versioned scope. Each row adds to the preceding scope; omitted features are not
+removed. Detailed notes above and the linked releases retain validation limits
+and contributor provenance. The original player, map, import, review, places
+and timelapse workflows were inherited from upstream.
+
+| Version | Added or changed scope | Publication / evidence |
+| --- | --- | --- |
+| 0.4.0 | Initial VIOFO A229 Pro 3CH recognition/GPS, resizable saved layout, km/h/mph, map following, fullscreen/sync/audio handling | [Published release](https://github.com/Marcus-P/trip-viewer/releases/tag/v0.4.0) |
+| 0.5.0 | Channel-local playback recovery, persistent media-health intervals, progressive/restartable GPS and healthy-camera selection | [Published release](https://github.com/Marcus-P/trip-viewer/releases/tag/v0.5.0) |
+| 0.6.0 | Route-click seeking, bookmarks, paused zoom/pan, fullscreen timeline, camera visibility/map-only view, pooled GPS reads; upstream bulk operations retained | [Detailed scope](#trip-viewer-060) |
+| 0.7.0 | Ubuntu installer/update awareness, help and interface consistency | [Detailed scope](#trip-viewer-070) |
+| 0.7.1 | Documentation, provenance and project-state maintenance; no new runtime feature | [Detailed scope](#trip-viewer-071) |
+| 0.7.2 | Version-neutral download/install guidance; no new runtime feature | [Detailed scope](#trip-viewer-072) |
+| 0.8.0 | Windows and experimental universal macOS packages, platform-specific downloads, general/display settings | [Detailed scope](#trip-viewer-080); macOS media not hardware-validated |
+| 0.8.1 | Durable release downloads for each main push, including unchanged-version commits | [Detailed scope](#trip-viewer-081) |
+| 0.8.2 | Archive refresh/session isolation and separately remembered archive/import folders | [Detailed scope](#trip-viewer-082) |
+| 0.9.0 | Optional overlay layout and persistent camera crop/move/resize editor | [Detailed scope](#trip-viewer-090) |
+| 0.9.1 | Precise Codex/owner attribution; no new runtime feature | [Detailed scope](#trip-viewer-091) |
+| 0.10.0 | On-demand public release/installer download statistics | [Versioned scope](#trip-viewer-0100); no published stable v0.10.0 release in the checked release list |
+| 0.10.1 | Windows installer download recovery; carries the download-statistics scope | [Detailed scope](#trip-viewer-0101); published stable release |
+| 0.10.2 | Runtime encoder verification, CPU fallback and VIOFO timelapse recovery | [Detailed scope](#trip-viewer-0102) |
+| 0.10.3 | Counter-free older-firmware VIOFO filenames, including mixed formats | [Detailed scope](#trip-viewer-0103) |
+| 0.11.0 | AMD AMF, Windows Intel QSV and Linux VA-API encoding paths | [Detailed scope](#trip-viewer-0110) |
+| 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
+| 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); current published stable baseline |
+| 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Candidate scope](#trip-viewer-0140-rc1); not a stable release; scoped Ubuntu checks passed, latest feedback/duration additions not yet packaged |
+
+Before every later release, update its detailed notes and this index with the
+actual incremental scope, compatibility implications and publication status.
+Use feature commits or release evidence for the first version; do not infer a
+feature's origin from when it was discussed. Do not assign future versions to
+unimplemented ideas or to upstream contributions whose acceptance/order is
+still the maintainer's decision. A future upstream PR may extract an existing
+fork capability without making it a newly invented fork feature.

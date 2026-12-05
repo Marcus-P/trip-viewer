@@ -306,10 +306,10 @@ export function Timeline({ onSeekTripTime }: Props) {
     // / "selected" cues legible.
     const baseFill = selected
       ? "#f43f5e"
-      : active
-        ? "#3b82f6"
-        : seg.isEvent
-          ? "#f59e0b"
+      : seg.isEvent
+        ? "#f59e0b"
+        : active
+          ? "#3b82f6"
           : "#374151";
     segRects.push(
       <rect
@@ -320,6 +320,8 @@ export function Timeline({ onSeekTripTime }: Props) {
         height={SEG_BAR_H}
         rx={2}
         fill={tombstone ? "url(#tombstone-hatch)" : baseFill}
+        stroke={active && seg.isEvent ? "#93c5fd" : undefined}
+        strokeWidth={active && seg.isEvent ? 1 : undefined}
         onClick={
           selectionMode
             ? (e) => {

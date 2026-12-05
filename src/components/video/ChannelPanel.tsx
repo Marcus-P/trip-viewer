@@ -92,7 +92,7 @@ interface Props {
   /** Report a terminal media failure for this source. The parent removes the
    *  failed channel from the active SyncEngine while keeping the panel mounted
    *  with its error overlay. A new source/segment gets a clean retry. */
-  onMediaError?: (label: string, message: string, cached: boolean) => void;
+  onMediaError?: (label: string, message: string, affectsGps: boolean) => void;
   onMediaRecovered?: (label: string) => void;
 }
 
@@ -186,7 +186,7 @@ export const ChannelPanel = forwardRef<HTMLVideoElement, Props>(
               failedRef.current = true;
               const message = `known media failure: ${known.errorKind}`;
               setError(message);
-              onMediaError?.(label, message, true);
+              onMediaError?.(label, message, false);
             }
             if (!known && localRef.current) localRef.current.src = src;
           }
@@ -229,15 +229,17 @@ export const ChannelPanel = forwardRef<HTMLVideoElement, Props>(
       if (!video) return;
 
       const onLoaded = () => {
-        if (failedRef.current) return;
+        if (failedRef.current || video.seeking || video.readyState < 2) return;
         setReady(true);
         setError(null);
       };
       video.addEventListener("loadeddata", onLoaded);
-      if (video.readyState >= 2) setReady(true);
+      video.addEventListener("seeked", onLoaded);
+      onLoaded();
 
       return () => {
         video.removeEventListener("loadeddata", onLoaded);
+        video.removeEventListener("seeked", onLoaded);
       };
     }, [src]);
 
@@ -252,7 +254,7 @@ export const ChannelPanel = forwardRef<HTMLVideoElement, Props>(
         localRef.current?.pause();
         setReady(false);
         setError(displayMessage);
-        onMediaError?.(label, displayMessage, !persist);
+        onMediaError?.(label, displayMessage, persist);
         if (persist) {
           void recordMediaFailure(filePath, failureTime, displayMessage).catch(
             (healthError) => {
@@ -527,7 +529,7 @@ export const ChannelPanel = forwardRef<HTMLVideoElement, Props>(
           style={cropStyle ?? { transform: zoom.view.scale > 1 ? `translate(${zoom.view.x}px, ${zoom.view.y}px) scale(${zoom.view.scale})` : undefined,
             touchAction: canZoom && zoom.view.scale > 1 ? "none" : "auto",
             cursor: canZoom && zoom.view.scale > 1 ? "grab" : undefined }}
-          className="h-full w-full object-contain"
+          className={clsx("h-full w-full object-contain", !ready && !error && "invisible")}
           muted={audioMuted}
           preload="auto"
           playsInline
@@ -560,7 +562,7 @@ export const ChannelPanel = forwardRef<HTMLVideoElement, Props>(
             markFailed(
               displayMessage,
               useStore.getState().currentTime,
-              true,
+              code === 3,
             );
           }}
         />

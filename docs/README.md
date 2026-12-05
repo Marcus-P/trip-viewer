@@ -23,8 +23,8 @@ The existing logos/icons and source/dependency license notices are retained.
 | [GPU compatibility and reports](GPU_COMPATIBILITY.md) | Tested GPU setups, evidence limits and community test channel |
 | [AMD/Intel/Linux GPU acceptance](testing/AMD_TIMELAPSE_0110.md) | Focused AMF/QSV/VA-API setup, encoding and fallback test |
 | [Timelapse acceptance](testing/TIMELAPSE_0102.md) | Focused VIOFO/encoder checks for the 0.10.2 candidate |
-| [Release notes](../RELEASE_NOTES.md) | Changes and compatibility implications; published assets are on Latest Release |
-| [Project state](PROJECT_STATE.md) | Current hand-off, accepted tests and remaining work |
+| [Release notes](../RELEASE_NOTES.md) / [Version scope index](../RELEASE_NOTES.md#version-scope-index) | Features, corrections and compatibility changes by version; candidate/acceptance/publication states remain distinct |
+| [Project state](PROJECT_STATE.md) | Top-level findings, feature/version milestones, current delivery status, deferred ideas and detailed evidence |
 | [Agent instructions](../AGENTS.md) / [Claude entry point](../CLAUDE.md) | Binding agent entry point, external collaboration/communication policy and contributor working rules |
 | [Third-party notices](../THIRD_PARTY_NOTICES.md) / [MIT license](../LICENSE) | Source, dependency and asset notices |
 

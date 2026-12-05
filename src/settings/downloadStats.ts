@@ -1,5 +1,4 @@
 export const DOWNLOADS_API = "https://api.github.com/repos/Marcus-P/trip-viewer/releases?per_page=100";
-export const FEEDBACK_URL = "https://github.com/Marcus-P/trip-viewer/issues/new";
 export type Platform = "Ubuntu/Linux" | "Windows" | "macOS";
 export interface PackageDownloads { name: string; platform: Platform; format: string; downloads: number }
 export interface ReleaseDownloads { version: string; packages: PackageDownloads[]; total: number; platforms: Record<Platform, number> }
