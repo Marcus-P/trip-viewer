@@ -6,6 +6,38 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Prepared post-PR21 performance contribution (2026-12-05)
+
+PR21 remains open at `775c05f`; current upstream main is still `01e20d6`.
+The latest owner comment already offers the compatibility follow-up branch:
+[posted update](https://github.com/chrisl8/trip-viewer/pull/21#issuecomment-7441918865).
+Do not post another feature invitation now or assume the maintainer read it.
+Any post-merge proposal must first refresh the actual merge result and discussion.
+
+A local, independently scoped first performance change is prepared on
+`perf/upstream-gps-preview`, commit `b7d2e25`, based on frozen PR21. It reuses
+the existing fork index from `bed7a86`, adapting only its preparation call site
+and multiline formatting. Three files change, +76/-13 including tests. Fourteen
+index/preparation tests and TypeScript pass; no backend, decoder, database,
+application version or packaging changes are involved. It is not yet a public
+PR or a branch rebased onto a future upstream merge. No native build was needed.
+
+Proposed performance boundaries, subject to the upstream maintainer's priorities:
+first the independent GPS-preview index; metadata reuse/loading progress can
+follow using the analysis storage already accepted upstream, if any; verified
+GPU encoding/decoding/scaling can be offered independently of optional fork UI,
+with calibration and detailed progress separable where dependencies allow.
+Resolve or account for compatibility-branch corrections before porting new work.
+
+Parallel GPS extraction and restart checkpoints are already in PR21, not new
+post-merge improvements. Preview indexing reduces repeated frontend work;
+metadata caching reduces MP4 probing, not GPS parsing itself. Existing GPU
+hardware results are successful workloads/owner time estimates, not controlled
+cross-version speedups. No new owner encoding test is requested. Existing shared
+schema13 archives do not need the legacy fork14..17 conversion for these
+performance proposals. Do not copy the full fork's storage framework, branding,
+agent rules, release configuration or optional UI into a performance PR.
+
 ## Complete-fork Ubuntu acceptance download (2026-12-05)
 
 [0.14 integration a7bcee4](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.0-a7bcee4-ubuntu)
@@ -43,7 +75,8 @@ Provide a local-only copy of those files into the existing test profile, retaini
 separate application settings/data/cache. Do not copy all production app settings,
 change global desktop configuration, upload bookmark contents or rebuild the app.
 The reported sidebar difference is not evidence that archive contents were lost.
-Desktop-location restoration still needs confirmation after that profile change.
+The owner subsequently confirmed that the desktop locations are visible again
+after copying those selected configuration files into the isolated profile.
 
 Main stays `b7d5fd6`, develop `aaaeb92`, and PR21 remains unchanged. This test
 release does not authorize merging or deleting any branches. The package workflow
