@@ -11,6 +11,7 @@
 //! archive's DB, which is fine: their `Arc<DbHandleInner>` keeps that
 //! connection alive until they drop it.
 
+mod arrangements;
 mod catalog;
 #[cfg(test)]
 mod collection_tests;

@@ -60,9 +60,16 @@ pub(crate) fn resolve_master(root: &Path, stored: &str) -> Result<PathBuf, AppEr
 
 pub(crate) fn read_trips(conn: &Connection) -> Result<Vec<StoredTrip>, AppError> {
     let transaction = conn.unchecked_transaction()?;
+    let trips = read_trip_rows(&transaction)?;
+    transaction.commit()?;
+    Ok(trips)
+}
+
+/// The caller owns the snapshot when reading membership with other saved data.
+pub(super) fn read_trip_rows(conn: &Connection) -> Result<Vec<StoredTrip>, AppError> {
     let mut trips = BTreeMap::new();
     {
-        let mut statement = transaction.prepare(
+        let mut statement = conn.prepare(
             "SELECT id, start_time_ms, end_time_ms, camera_kind, gps_supported
              FROM trips ORDER BY start_time_ms, id",
         )?;
@@ -96,7 +103,7 @@ pub(crate) fn read_trips(conn: &Connection) -> Result<Vec<StoredTrip>, AppError>
         }
     }
     {
-        let mut statement = transaction.prepare(
+        let mut statement = conn.prepare(
             "SELECT id, trip_id, start_time_ms, duration_s, is_event, camera_kind,
                     gps_supported, size_bytes, is_tombstone, master_path
              FROM segments ORDER BY start_time_ms, id",
@@ -140,7 +147,6 @@ pub(crate) fn read_trips(conn: &Connection) -> Result<Vec<StoredTrip>, AppError>
             });
         }
     }
-    transaction.commit()?;
     let mut trips: Vec<_> = trips.into_values().collect();
     trips.sort_by_key(|saved| (saved.trip.start_time, saved.trip.id));
     Ok(trips)

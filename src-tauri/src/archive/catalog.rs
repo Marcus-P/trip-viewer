@@ -2,14 +2,14 @@
 //! References retain the original owner and UUID; overlapping stores are never
 //! merged, migrated, deleted or garbage-collected while browsing.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
-use super::{discovery, stored};
+use super::{arrangements, discovery, stored};
 use crate::error::AppError;
 
 #[derive(Debug, Clone, Serialize)]
@@ -17,6 +17,17 @@ use crate::error::AppError;
 pub struct TripReference {
     pub owner_root: String,
     pub trip_id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedTripVersion {
+    #[serde(flatten)]
+    pub reference: TripReference,
+    pub segment_count: usize,
+    pub timelapse_count: usize,
+    pub tag_count: usize,
+    pub requires_full_archive: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -37,9 +48,16 @@ pub struct CatalogTrip {
     pub requires_full_archive: bool,
     pub unresolved_paths: bool,
     /// Exact equivalent membership in other stores remains selectable.
-    pub other_versions: Vec<TripReference>,
+    pub other_versions: Vec<SavedTripVersion>,
+    pub manual_merge: bool,
+    pub timelapse_count: usize,
+    pub tag_count: usize,
+    pub contained_trips: Vec<CatalogTrip>,
+    pub overlap_conflict: bool,
     #[serde(skip)]
-    membership: Vec<String>,
+    pub(super) membership: Vec<String>,
+    #[serde(skip)]
+    pub(super) recordings: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -91,7 +109,21 @@ fn read_owner(root: &Path, scope: &Path) -> Result<(i32, Vec<CatalogTrip>), AppE
             "Archive schema {version} cannot be indexed without a supported migration"
         )));
     }
-    let saved = stored::read_trips(&conn)?;
+    let snapshot = conn.unchecked_transaction()?;
+    let saved = stored::read_trip_rows(&snapshot)?;
+    let merges: HashSet<String> = crate::db::manual_trip_merges::list_merges(&snapshot)?
+        .into_values()
+        .collect();
+    let counts = |sql: &str| -> Result<HashMap<String, usize>, AppError> {
+        let mut query = snapshot.prepare(sql)?;
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    };
+    let timelapses = counts(
+        "SELECT trip_id, COUNT(*) FROM timelapse_jobs WHERE status = 'done' GROUP BY trip_id",
+    )?;
+    let annotations = counts("SELECT COALESCE(segments.trip_id, tags.trip_id), COUNT(*) FROM tags LEFT JOIN segments ON tags.segment_id = segments.id WHERE COALESCE(segments.trip_id, tags.trip_id) IS NOT NULL GROUP BY COALESCE(segments.trip_id, tags.trip_id)")?;
+    snapshot.commit()?;
     let owner_in_scope = root.starts_with(scope);
     let mut trips = Vec::new();
     for saved in saved {
@@ -156,6 +188,23 @@ fn read_owner(root: &Path, scope: &Path) -> Result<(i32, Vec<CatalogTrip>), AppE
                     .unwrap_or_else(|| path.clone())
             })
             .collect();
+        let trip_id = saved.trip.id.to_string();
+        // A tombstone or unresolved member cannot prove cross-owner containment.
+        let mut recordings: Vec<_> = if paths.len() == members.len()
+            && !members.iter().any(|segment| segment.is_tombstone)
+        {
+            paths
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        recordings.sort();
+        recordings.dedup();
+        if recordings.len() != members.len() {
+            recordings.clear();
+        }
         trips.push(CatalogTrip {
             reference: TripReference {
                 owner_root: root.to_string_lossy().into_owned(),
@@ -173,7 +222,13 @@ fn read_owner(root: &Path, scope: &Path) -> Result<(i32, Vec<CatalogTrip>), AppE
             requires_full_archive: partial || !owner_in_scope,
             unresolved_paths: unresolved,
             other_versions: Vec::new(),
+            manual_merge: merges.contains(&trip_id),
+            timelapse_count: timelapses.get(&trip_id).copied().unwrap_or(0),
+            tag_count: annotations.get(&trip_id).copied().unwrap_or(0),
+            contained_trips: Vec::new(),
+            overlap_conflict: false,
             membership,
+            recordings,
         });
     }
     Ok((version, trips))
@@ -194,7 +249,6 @@ pub fn read(scope: &Path) -> Result<CollectionCatalog, AppError> {
     });
     let mut owners = Vec::new();
     let mut trips: Vec<CatalogTrip> = Vec::new();
-    let mut equivalents: HashMap<Vec<String>, usize> = HashMap::new();
     for location in locations {
         let result = if location.state == discovery::StoreState::DatabaseFound {
             read_owner(&location.root, &discovered.scope)
@@ -205,18 +259,7 @@ pub fn read(scope: &Path) -> Result<CollectionCatalog, AppError> {
         };
         let (version, error) = match result {
             Ok((version, entries)) => {
-                for entry in entries {
-                    let mut membership = entry.membership.clone();
-                    membership.sort();
-                    if !membership.is_empty() && !entry.partial && !entry.unresolved_paths {
-                        if let Some(index) = equivalents.get(&membership) {
-                            trips[*index].other_versions.push(entry.reference);
-                            continue;
-                        }
-                        equivalents.insert(membership, trips.len());
-                    }
-                    trips.push(entry);
-                }
+                trips.extend(entries);
                 (Some(version), None)
             }
             Err(error) => (None, Some(error.to_string())),
@@ -227,6 +270,7 @@ pub fn read(scope: &Path) -> Result<CollectionCatalog, AppError> {
             error,
         });
     }
+    let mut trips = arrangements::project(trips);
     trips.sort_by(|a, b| {
         a.start_time
             .cmp(&b.start_time)
