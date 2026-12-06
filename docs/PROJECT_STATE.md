@@ -43,12 +43,27 @@ Verification: 14 native archive tests and 21 targeted frontend navigation/folder
 tests passed. A headless browser exercised two owner stores with equal trip IDs,
 both view modes, selection routing and retained playback state on a view toggle;
 no scan or parent-creation call occurred. These are synthetic fixtures and mocked
-browser IPC, not hands-on camera or packaged-app acceptance. The native package
-build and its startup/codec verification are still pending. The previous
+browser IPC, not hands-on camera or packaged-app acceptance. The isolated native release compiled and started locally. GitHub run
+[47657724881](https://github.com/Marcus-P/trip-viewer/actions/runs/47657724881)
+built exact source `80ec6fbd5ac803503c866eb9a64aa52823dfc5ae`, passed bundled
+H.264/H.265 synthetic decoding and staged a draft download. That exact downloaded
+tar passed both checksum sets and native startup via `start.sh` in the Ubuntu
+container. The separate test data directory existed; the production directory
+did not. Configured private-address checks passed without printing values.
+
+[The rc.2 Ubuntu prerelease](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.15.0-rc.2-80ec6fb-ubuntu)
+is published, not Latest. Its tar SHA-256 is
+`11ce0769a9e1b93a008ccf4796d8111b867af3b596f9295abcc84ff6bb72e66a`,
+matching GitHub's uploaded asset digest and the downloaded checksum file.
+Anonymous direct download returned HTTP200. Stable Latest remains `v0.14.0`.
+The package includes source/dependency/native notices. Close other test instances,
+run its `start.sh` against the existing disposable archive tree and check the
+previously blocked parent folder, owner selection and both sidebar modes. Later
+starts reuse the extracted AppImage without downloading or installing it again. The previous
 rc.1 download below remains an older single-owner preview. Main/develop, stable
 0.14.0 and upstream PR21 are unchanged.
 
-## First archive-management UI candidate (2026-12-06)
+## Previous rc.1 archive-management UI candidate (2026-12-06)
 
 `feat/archive-discovery-scope` now targets `0.15.0-rc.1` for isolated Ubuntu
 acceptance, retaining the 0.14 application scope. It is an initial implementation

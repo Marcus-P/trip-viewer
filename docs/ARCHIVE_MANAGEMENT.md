@@ -12,14 +12,14 @@ Requirements and workflow concepts are from @Marcus-P; Codex
 assisted with source investigation and design wording. Existing upstream code,
 authorship and MIT notices retain their own provenance.
 
-## Goal and existing behavior
+## Goal and 0.14 baseline
 
 Opening a different folder depth should change the view, not discard existing
 analysis or create competing ownership of the same recordings. Results must
 travel with an external drive, including when a recording group is copied.
 Existing upstream archives remain independently usable at their original roots.
 
-Currently `archive.rs::open_archive` opens the database under the selected root.
+In 0.14, `archive.rs::open_archive` opens the database under the selected root.
 `db/mod.rs` uses `.tripviewer/tripviewer.db` and the fork's archive-local extension.
 There is no discovery of other archive owners. Segment IDs depend on paths
 relative to that root (`scan/grouping.rs`, `model.rs`), so changing roots can
