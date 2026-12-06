@@ -11,6 +11,8 @@
 //! archive's DB, which is fine: their `Arc<DbHandleInner>` keeps that
 //! connection alive until they drop it.
 
+pub mod discovery;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
@@ -73,6 +75,16 @@ pub struct RecentArchiveInfo {
 }
 
 const RECENT_ARCHIVES_MAX: usize = 20;
+
+/// Locate existing stores without opening them or changing the active archive.
+/// This inventory does not certify schema validity or authorize a merged scan.
+#[tauri::command]
+pub async fn discover_archives(path: String) -> Result<discovery::ArchiveDiscovery, AppError> {
+    tauri::async_runtime::spawn_blocking(move || discovery::discover(Path::new(&path)))
+        .await
+        .map_err(|error| AppError::Internal(format!("archive discovery worker failed: {error}")))?
+        .map_err(AppError::from)
+}
 
 /// Open the archive at `path` and install it into the slot. Replaces
 /// any currently-open archive. Updates `last_archive` and

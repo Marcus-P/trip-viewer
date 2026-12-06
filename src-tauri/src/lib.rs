@@ -274,6 +274,7 @@ pub fn run() {
             bookmarks::list_bookmarks,
             bookmarks::set_bookmark,
             archive::open_archive,
+            archive::discover_archives,
             archive::close_archive,
             archive::current_archive,
             archive::list_recent_archives,
