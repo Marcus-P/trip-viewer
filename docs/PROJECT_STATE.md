@@ -20,6 +20,13 @@ Merged trips spanning directories appear once at their common ancestor; no
 segment or trip identity is rewritten. Switching modes does not scan, decode
 GPS or change playback state. Archive-only/unresolved trips stay visible.
 
+A source-boundary correction accompanies the hierarchy: recognized VIOFO
+containers are grouped independently before probing and during duration-based
+regrouping. Matching filenames in different user groups no longer discard
+channels or combine their trips. Movie/RO share their known container; other
+formats keep their existing grouping policy. Existing single-container IDs and
+protected-segment handling have targeted regression coverage.
+
 Folder selection now runs read-only boundary discovery. When saved child
 archives or an owning ancestor are found, a dialog offers existing archives
 instead of silently creating another database. It opens one archive at a time.

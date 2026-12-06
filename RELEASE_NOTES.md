@@ -21,6 +21,10 @@ application features. The full collection design is not implemented yet.
 
 ## Integrity and compatibility
 
+- Keep recognized VIOFO recording containers separate during both grouping
+  stages, so matching filenames/times in independent user groups cannot discard
+  channels or combine their trips. Movie/RO remain one container; existing
+  single-container IDs and protected segments are retained.
 - Reject partial inventories before archive-wide persistence/garbage collection.
   Folder presentation does not run scans or change recording membership.
 - Shared schema remains 13. Folder metadata is runtime-only; the sidebar

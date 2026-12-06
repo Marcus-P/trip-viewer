@@ -14,6 +14,7 @@ use crate::scan::grouping::{GroupingInput, DEFAULT_TRIP_GAP_SECONDS};
 use chrono::{DateTime, Duration, NaiveDateTime, Utc};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{atomic::Ordering, Mutex};
 use std::time::{Duration as StdDuration, Instant};
@@ -269,8 +270,7 @@ fn scan_folder_with_probe(
     // count (1–N) is accepted. archive_root threads through so segment
     // UUIDs can be derived from archive-relative paths — same UUID on
     // every OS for the same file inside the same archive.
-    let group_out = grouping::group(parsed_inputs, DEFAULT_TRIP_GAP_SECONDS, archive_root);
-    let mut trips = group_out.trips;
+    let mut trips = group_recording_sources(parsed_inputs, archive_root);
 
     // Stage 3: parallel probe every channel file → fill metadata + real
     // durations. The master (first channel in canonical order) provides
@@ -319,7 +319,7 @@ fn scan_folder_with_probe(
     // Stage 4: re-run trip merging with real durations. The stub 180s
     // assumption may have mis-merged short event segments.
     let all_segments: Vec<Segment> = trips.into_iter().flat_map(|t| t.segments).collect();
-    let final_trips = remerge_trips(all_segments, DEFAULT_TRIP_GAP_SECONDS);
+    let final_trips = remerge_recording_sources(all_segments, archive_root);
 
     Ok(ScanResult {
         trips: final_trips,
@@ -392,6 +392,54 @@ fn probe_segment_with(
     out
 }
 
+/// A known VIOFO recording container is a source boundary, not a camera ID.
+/// Keep independent user groups apart even when their filenames/clocks match.
+/// Other formats retain their existing grouping policy until their layouts
+/// supply equivalent evidence. Movie/RO still belong to the same container.
+fn recording_source(path: &Path, archive_root: &Path) -> Option<String> {
+    let recognized = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(viofo::is_viofo_filename);
+    if recognized {
+        directories::recording_directory(path, archive_root)
+    } else {
+        None
+    }
+}
+
+fn group_recording_sources(inputs: Vec<GroupingInput>, archive_root: &Path) -> Vec<Trip> {
+    let mut sources: BTreeMap<Option<String>, Vec<GroupingInput>> = BTreeMap::new();
+    for input in inputs {
+        sources
+            .entry(recording_source(&input.path, archive_root))
+            .or_default()
+            .push(input);
+    }
+    let mut trips: Vec<_> = sources
+        .into_values()
+        .flat_map(|inputs| grouping::group(inputs, DEFAULT_TRIP_GAP_SECONDS, archive_root).trips)
+        .collect();
+    trips.sort_by_key(|trip| trip.start_time);
+    trips
+}
+
+fn remerge_recording_sources(segments: Vec<Segment>, archive_root: &Path) -> Vec<Trip> {
+    let mut sources: BTreeMap<Option<String>, Vec<Segment>> = BTreeMap::new();
+    for segment in segments {
+        let source = segment
+            .channels
+            .first()
+            .and_then(|channel| recording_source(Path::new(&channel.file_path), archive_root));
+        sources.entry(source).or_default().push(segment);
+    }
+    let mut trips: Vec<_> = sources
+        .into_values()
+        .flat_map(|segments| remerge_trips(segments, DEFAULT_TRIP_GAP_SECONDS))
+        .collect();
+    trips.sort_by_key(|trip| trip.start_time);
+    trips
+}
 fn remerge_trips(segments: Vec<Segment>, trip_gap_s: i64) -> Vec<Trip> {
     let mut segments = segments;
     segments.sort_by_key(|s| s.start_time);
@@ -486,6 +534,69 @@ mod tests {
     use std::env::temp_dir;
     use std::fs;
 
+    #[test]
+    fn independent_viofo_groups_keep_identical_filenames_and_trip_membership() {
+        let root = Path::new("archive");
+        let inputs = ["Camera-A/Group-1", "Camera-A/Group-2", "Camera-B/Group-1"]
+            .into_iter()
+            .flat_map(|directory| {
+                ["F", "R"].into_iter().map(move |channel| {
+                    let name = format!("2026_0101_120000_{channel}.MP4");
+                    GroupingInput {
+                        path: root.join(directory).join("Movie").join(&name),
+                        parsed: naming::parse(&name).unwrap(),
+                    }
+                })
+            })
+            .collect();
+        let trips = group_recording_sources(inputs, root);
+        assert_eq!(trips.len(), 3);
+        assert!(trips
+            .iter()
+            .all(|trip| trip.segments[0].channels.len() == 2));
+        let segments = trips.into_iter().flat_map(|trip| trip.segments).collect();
+        let final_trips = remerge_recording_sources(segments, root);
+        assert_eq!(final_trips.len(), 3);
+        let ids: std::collections::HashSet<_> = final_trips.iter().map(|trip| trip.id).collect();
+        assert_eq!(ids.len(), 3);
+    }
+
+    #[test]
+    fn one_viofo_container_retains_existing_ids_and_protected_segments() {
+        let root = Path::new("archive");
+        let inputs: Vec<_> = ["Movie", "Movie/RO"]
+            .into_iter()
+            .map(|directory| {
+                let name = if directory.ends_with("/RO") {
+                    "2026_0101_120001_F.MP4"
+                } else {
+                    "2026_0101_120000_F.MP4"
+                };
+                GroupingInput {
+                    path: root.join(directory).join(name),
+                    parsed: naming::parse(name).unwrap(),
+                }
+            })
+            .collect();
+        let original = grouping::group(inputs.clone(), DEFAULT_TRIP_GAP_SECONDS, root).trips;
+        let grouped = group_recording_sources(inputs, root);
+        assert_eq!(grouped.len(), original.len());
+        assert_eq!(grouped[0].id, original[0].id);
+        assert_eq!(grouped[0].segments.len(), 2);
+        assert_eq!(
+            grouped[0]
+                .segments
+                .iter()
+                .filter(|segment| segment.is_event)
+                .count(),
+            1
+        );
+        let regrouped = remerge_recording_sources(
+            grouped.into_iter().flat_map(|trip| trip.segments).collect(),
+            root,
+        );
+        assert_eq!(regrouped[0].id, original[0].id);
+    }
     #[test]
     fn manual_viofo_model_accepts_a229_name() {
         let parsed = parse_filename(
