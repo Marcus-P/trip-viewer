@@ -39,7 +39,28 @@ frontend tests passed. A synthetic browser check exercised one merged row with
 two selectable components, preselection summaries, preserved collection scope,
 view/playback state and no scan or redundant catalog-refresh calls. These do not
 prove the contents of any private archive; actual owner data is not available in
-this workspace. Native package verification/publication is still pending.
+this workspace.
+
+[The rc.3 Ubuntu prerelease](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.15.0-rc.3-ef5494a-ubuntu)
+is published, not Latest. GitHub run
+[47675282192](https://github.com/Marcus-P/trip-viewer/actions/runs/47675282192)
+built exact source `ef5494ac12e4274ee383c7c301e15ca24e20f474` and passed bundled
+H.264/H.265 synthetic decoding. The exact downloaded CI tar passed both checksum
+sets and native startup through `start.sh` in the reused Ubuntu container. Its
+separate Test data directory existed and the production directory was absent.
+The tar SHA-256 is
+`c106224034c19a87fd3a452ff0de3fc983d35a2155cf48333aa7eabda2d30827`,
+matching GitHub's uploaded asset digest. Anonymous download returned HTTP200.
+Source/dependency/native notices are included. Configured private-address checks
+passed for new source/identities, release text, packaged notices and the actual
+CI application binary without printing marker values. Latest remains `v0.14.0`.
+
+For the remaining real-data check, close the previous test instance, run rc.3's
+`start.sh`, reopen the same parent folder and inspect a saved manual merge with
+its retained component trips. Check preselection render counts and both sidebar
+views. No manual re-merge or new timelapse encoding is required for this check.
+Later starts reuse the extraction. This validates private-archive behavior only
+when the owner supplies that result; the synthetic tests do not establish it.
 
 The owner uses actual archives. Do not assume a disposable copy exists. The
 separate Test application identity protects application settings, not the selected
