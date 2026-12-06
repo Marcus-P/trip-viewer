@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { currentArchive, openArchive } from "../ipc/archive";
+import { currentArchive, openArchive, openArchiveCollection, openStoredArchive, readArchiveCollection } from "../ipc/archive";
 import { scanFolder } from "../ipc/scanner";
 import * as tripsIpc from "../ipc/trips";
 import type { ScanResult, Trip } from "../types/model";
-import { reloadArchive, restoreArchive, selectArchive } from "./archiveNavigation";
+import { reloadArchive, restoreArchive, selectArchive, selectCollection, selectCollectionTrip, refreshCollection } from "./archiveNavigation";
 import { useStore } from "./store";
 
-vi.mock("../ipc/archive", () => ({ currentArchive: vi.fn(), openArchive: vi.fn() }));
+vi.mock("../ipc/archive", () => ({ currentArchive: vi.fn(), openArchive: vi.fn(), openArchiveCollection: vi.fn(), openStoredArchive: vi.fn(), readArchiveCollection: vi.fn() }));
 vi.mock("../ipc/scanner", async (original) => ({
   ...await original<typeof import("../ipc/scanner")>(), scanFolder: vi.fn(),
 }));
@@ -21,6 +21,9 @@ function deferred<T>() {
 }
 beforeEach(() => {
   vi.mocked(openArchive).mockReset();
+  vi.mocked(openArchiveCollection).mockReset();
+  vi.mocked(openStoredArchive).mockReset();
+  vi.mocked(readArchiveCollection).mockReset();
   vi.mocked(currentArchive).mockReset();
   vi.mocked(scanFolder).mockReset();
   useStore.setState(useStore.getInitialState(), true);
@@ -181,4 +184,55 @@ it("ignores late progress from a previous archive and never moves a file counter
   expect(useStore.getState().archiveLoadProgress).toBeNull();
   old.resolve(result("old"));
   expect(await request).toBe(false);
+});
+
+const catalog = (root: string) => ({
+  root, label: "Collection", owners: [{ root: a.root, schemaVersion: 13, error: null }], trips: [],
+});
+
+it("opens nested archives as a collection without creating or scanning a parent archive", async () => {
+  vi.mocked(openArchiveCollection).mockResolvedValue(catalog("/archive"));
+  await selectCollection("/archive");
+  expect(openArchive).not.toHaveBeenCalled();
+  expect(scanFolder).not.toHaveBeenCalled();
+  expect(useStore.getState()).toMatchObject({ collection: { root: "/archive" }, currentArchive: null, status: "ready" });
+});
+
+it("uses the existing creation flow only when there are no saved owners", async () => {
+  vi.mocked(openArchiveCollection).mockResolvedValue({ ...catalog(b.root), owners: [] });
+  vi.mocked(openArchive).mockResolvedValue(b);
+  await selectCollection(b.root);
+  expect(openArchive).toHaveBeenCalledExactlyOnceWith(b.root);
+  expect(useStore.getState().collection).toBeNull();
+});
+
+it("activates the saved owner and trip ID without scanning or dropping the collection", async () => {
+  useStore.setState({ collection: catalog("/archive") });
+  vi.mocked(openStoredArchive).mockResolvedValue({ archive: a, result: result("saved") });
+  await selectCollectionTrip({ ownerRoot: a.root, tripId: "saved" });
+  expect(openStoredArchive).toHaveBeenCalledExactlyOnceWith({ ownerRoot: a.root, tripId: "saved" }, "/archive");
+  expect(useStore.getState()).toMatchObject({ currentArchive: a, selectedTripId: "saved", collection: { root: "/archive" } });
+  expect(scanFolder).not.toHaveBeenCalled();
+});
+
+it("does not confuse equal UUIDs from different owners", async () => {
+  useStore.getState().setCurrentArchive(a);
+  useStore.setState({ collection: catalog("/archive"), trips: result("same-id").trips });
+  vi.mocked(openStoredArchive).mockResolvedValue({ archive: b, result: result("same-id") });
+  await selectCollectionTrip({ ownerRoot: b.root, tripId: "same-id" });
+  expect(openStoredArchive).toHaveBeenCalledOnce();
+  expect(useStore.getState().currentArchive).toEqual(b);
+});
+
+it("discards a late catalog refresh after a different folder is selected", async () => {
+  useStore.setState({ collection: catalog("/archive") });
+  const old = deferred<ReturnType<typeof catalog>>();
+  vi.mocked(readArchiveCollection).mockReturnValue(old.promise);
+  const refresh = refreshCollection();
+  vi.mocked(openArchive).mockResolvedValue(b);
+  await selectArchive(b.root);
+  old.resolve(catalog("/archive"));
+  await refresh;
+  expect(useStore.getState().collection).toBeNull();
+  expect(useStore.getState().currentArchive).toEqual(b);
 });

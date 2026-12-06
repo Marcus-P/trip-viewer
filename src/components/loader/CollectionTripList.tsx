@@ -1,0 +1,151 @@
+import { useEffect, useState, type ReactNode } from "react";
+import type { CatalogTrip } from "../../ipc/archive";
+import { savePreferences, usePreferences } from "../../settings/preferences";
+import { refreshCollection, selectCollection, selectCollectionTrip } from "../../state/archiveNavigation";
+import { prepareTripGps } from "../../state/gpsPreparation";
+import { useStore } from "../../state/store";
+import type { Trip } from "../../types/model";
+import { formatBytes, formatTripStart } from "../../utils/format";
+
+interface Folder {
+  name: string;
+  path: string;
+  trips: CatalogTrip[];
+  children: Map<string, Folder>;
+}
+
+/** A view over references, never fabricated runtime trips or cross-store IDs. */
+export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) => ReactNode }) {
+  const collection = useStore((s) => s.collection)!;
+  const archive = useStore((s) => s.currentArchive);
+  const trips = useStore((s) => s.trips);
+  const status = useStore((s) => s.status);
+  const preferences = usePreferences();
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Mutations publish a new trip array after their native operation completes.
+  // Refresh only the saved index; a view toggle never triggers media analysis.
+  useEffect(() => {
+    if (archive && trips.length > 0) void refreshCollection().catch(report);
+  }, [archive, trips]);
+
+  async function activate(trip: CatalogTrip) {
+    if (trip.requiresFullArchive) {
+      await selectCollection(trip.ownerRoot);
+    }
+    await selectCollectionTrip(trip);
+    const state = useStore.getState();
+    const selected = state.trips.find((candidate) => candidate.id === trip.tripId);
+    if (state.currentArchive?.root === trip.ownerRoot && selected) {
+      await prepareTripGps(selected);
+    }
+  }
+
+  function report(error: unknown) {
+    useStore.getState().setError(error instanceof Error ? error.message : String(error));
+  }
+
+  function row(trip: CatalogTrip) {
+    const key = JSON.stringify([trip.ownerRoot, trip.tripId]);
+    const active = archive?.root === trip.ownerRoot
+      ? trips.find((candidate) => candidate.id === trip.tripId)
+      : undefined;
+    return (
+      <li key={key}>
+        {active ? <ul>{renderTrip(active)}</ul> : (
+          <button
+            disabled={status === "loading" || trip.unresolvedPaths}
+            onClick={() => void activate(trip).catch(report)}
+            className="w-full rounded-md px-3 py-2 text-left text-sm text-neutral-300 hover:bg-neutral-800 disabled:opacity-50"
+          >
+            <div className="font-medium">{formatTripStart(trip.startTime)}</div>
+            <div className="text-xs text-neutral-500">
+              {trip.segmentCount} segments · {Math.round(trip.durationS / 60)}m · {formatBytes(trip.sizeBytes)}
+              {trip.eventCount > 0 && <span className="ml-1 text-amber-400">· {trip.eventCount} protected</span>}
+            </div>
+            {trip.requiresFullArchive && <div className="text-xs text-amber-300">Open original archive to view this trip</div>}
+            {trip.unresolvedPaths && <div className="text-xs text-amber-300">Stored source paths need reconciliation</div>}
+          </button>
+        )}
+        {trip.otherVersions.length > 0 && (
+          <details className="px-3 text-xs text-neutral-500">
+            <summary className="cursor-pointer">Other saved versions ({trip.otherVersions.length})</summary>
+            {trip.otherVersions.map((reference) => (
+              <button
+                key={JSON.stringify(reference)}
+                disabled={status === "loading"}
+                className="block w-full truncate py-1 text-left hover:text-white"
+                title={reference.ownerRoot}
+                onClick={() => void (async () => {
+                  await selectCollection(reference.ownerRoot);
+                  await selectCollectionTrip(reference);
+                })().catch(report)}
+              >
+                Open original archive: {reference.ownerRoot}
+              </button>
+            ))}
+          </details>
+        )}
+      </li>
+    );
+  }
+
+  const root: Folder = { name: "", path: "", trips: [], children: new Map() };
+  for (const trip of collection.trips) {
+    let folder = root;
+    for (const name of trip.folder.split("/").filter(Boolean)) {
+      let child = folder.children.get(name);
+      if (!child) {
+        child = { name, path: `${folder.path}/${name}`, trips: [], children: new Map() };
+        folder.children.set(name, child);
+      }
+      folder = child;
+    }
+    folder.trips.push(trip);
+  }
+
+  function folders(folder: Folder): ReactNode {
+    return <ul className="flex flex-col gap-1">
+      {folder.trips.map(row)}
+      {[...folder.children.values()].sort((a, b) => a.name.localeCompare(b.name)).map((child) => (
+        <li key={child.path}>
+          <details open>
+            <summary className="cursor-pointer rounded px-2 py-2 text-sm text-neutral-300 hover:bg-neutral-800">📁 {child.name}</summary>
+            <div className="ml-3 border-l border-neutral-800 pl-1">{folders(child)}</div>
+          </details>
+        </li>
+      ))}
+    </ul>;
+  }
+
+  return <>
+    <div className="mx-2 mt-2 text-xs text-neutral-500">
+      {collection.trips.length} trips · {collection.owners.length} existing archives
+      <button
+        className="ml-2 text-blue-400 disabled:opacity-50"
+        disabled={refreshing || status === "loading"}
+        onClick={() => {
+          setRefreshing(true);
+          void refreshCollection().catch(report).finally(() => setRefreshing(false));
+        }}
+      >{refreshing ? "Refreshing…" : "Refresh"}</button>
+    </div>
+    {collection.owners.filter((owner) => owner.error).map((owner) => (
+      <div key={owner.root} className="mx-2 mt-2 rounded bg-amber-950 p-2 text-xs text-amber-300">
+        <div className="truncate" title={owner.root}>{owner.root}</div>{owner.error}
+      </div>
+    ))}
+    <div className="mx-2 mt-2 flex rounded-md border border-neutral-800 p-0.5" role="group" aria-label="Library view">
+      {(["trips", "folders"] as const).map((view) => (
+        <button key={view} aria-pressed={preferences.sidebarView === view}
+          onClick={() => savePreferences({ ...preferences, sidebarView: view })}
+          className={`flex-1 rounded px-2 py-1 text-xs ${preferences.sidebarView === view ? "bg-neutral-700 text-white" : "text-neutral-400 hover:bg-neutral-800"}`}
+        >{view === "trips" ? "Trips" : "Folders"}</button>
+      ))}
+    </div>
+    <div className="overflow-y-auto py-2 pl-2 pr-4">
+      {preferences.sidebarView === "folders" ? folders(root) : <ul className="flex flex-col gap-1">{collection.trips.map(row)}</ul>}
+      {collection.trips.length === 0 && <p className="px-3 py-4 text-sm text-neutral-500">No saved trips found. Existing stores were left unchanged.</p>}
+    </div>
+  </>;
+}

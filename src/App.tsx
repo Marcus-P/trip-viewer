@@ -63,6 +63,7 @@ function App() {
   const reclaimableFilter = useStore((s) => s.reclaimableFilter);
   const setReclaimableFilter = useStore((s) => s.setReclaimableFilter);
   const currentArchive = useStore((s) => s.currentArchive);
+  const collection = useStore((s) => s.collection);
   const libraryFirstLoadDone = useStore((s) => s.libraryFirstLoadDone);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [version, setVersion] = useState("");
@@ -333,7 +334,7 @@ function App() {
                   </button>
                 </div>
               )}
-              {status === "ready" && trips.length > 0 && (
+              {status === "ready" && !collection && trips.length > 0 && (
                 <div className="flex flex-col gap-0.5 text-xs text-neutral-500">
                   <div>
                     {trips.length} trips ·{" "}
@@ -374,7 +375,7 @@ function App() {
                   )}
                 </div>
               )}
-              {status === "ready" && trips.length === 0 && (
+              {status === "ready" && !collection && trips.length === 0 && (
                 <div className="rounded-md bg-yellow-950 px-2 py-1 text-xs text-yellow-300">
                   No supported recordings found in this folder. Check the selected
                   folder and the camera model in Settings.

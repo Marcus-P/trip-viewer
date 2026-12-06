@@ -1,6 +1,6 @@
-# Trip Viewer 0.15.0-rc.1
+# Trip Viewer 0.15.0-rc.2
 
-**Ubuntu acceptance candidate, not a stable release.** First visible stage of
+**Ubuntu acceptance candidate, not a stable release.** Existing-archive collection stage of
 [portable archive management](docs/ARCHIVE_MANAGEMENT.md), retaining the 0.14
 application features. The full collection design is not implemented yet.
 
@@ -13,11 +13,15 @@ application features. The full collection design is not implemented yet.
   the frontend. Unknown camera layouts retain their actual directories.
 - Show a merged trip spanning several folders once at their common ancestor.
   Keep archive-only or unresolved trips visible at the selected root.
-- Discover existing ancestor/nested archive locations without opening databases.
-  When a selected folder contains saved archives, offer an existing archive
-  rather than silently creating a parent database. This candidate opens one
-  archive at a time; combined cross-archive views and overlap reconciliation are
-  still pending. Missing or unsafe stores are not treated as empty archives.
+- Browse persisted trips from existing ancestor/nested stores as one collection,
+  without creating another parent database or broadly rescanning recordings.
+- Route playback and existing owner-local actions by owner plus saved trip ID.
+  Preserve manual merges, annotations, tombstones and cached analyses.
+- Keep overlapping saved versions accessible. Identical membership appears once
+  with explicit links to the other originals; no annotations are merged or lost.
+- Show incomplete/unsupported stores individually while retaining healthy ones.
+  Unresolved paths and partial merged views require explicit reconciliation or
+  opening the original archive. They do not trigger destructive fallback.
 
 ## Integrity and compatibility
 

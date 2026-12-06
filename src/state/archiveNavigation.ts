@@ -1,10 +1,19 @@
-import { currentArchive, openArchive, type CurrentArchive } from "../ipc/archive";
+import { currentArchive, openArchive, openArchiveCollection, openStoredArchive, readArchiveCollection, type TripReference, type CurrentArchive } from "../ipc/archive";
 import { scanFolder } from "../ipc/scanner";
 import { useStore } from "./store";
 
 let selection = 0;
 let opening = false;
 let openQueue: Promise<unknown> = Promise.resolve();
+const COLLECTION_KEY = "tripviewer.libraryRoot.v1";
+function rememberCollection(root: string | null) {
+  try {
+    if (root) window.localStorage.setItem(COLLECTION_KEY, root);
+    else window.localStorage.removeItem(COLLECTION_KEY);
+  } catch {
+    // An unavailable browser preference must not prevent archive access.
+  }
+}
 const scans = new WeakMap<CurrentArchive, Promise<boolean>>();
 
 /** Serialize native opens so the last choice also wins in settings.json. */
@@ -18,6 +27,8 @@ export async function selectArchive(path: string): Promise<CurrentArchive | null
     const info = await task;
     if (request !== selection) return null;
     opening = false;
+    rememberCollection(null);
+    useStore.setState({ collection: null });
     useStore.getState().setCurrentArchive(info);
     return info;
   } catch (error) {
@@ -33,6 +44,12 @@ export async function restoreArchive(): Promise<void> {
   const request = selection;
   const initial = useStore.getState().currentArchive;
   try {
+    let root: string | null = null;
+    try { root = window.localStorage.getItem(COLLECTION_KEY); } catch { /* No browser storage. */ }
+    if (root && !opening) {
+      await selectCollection(root);
+      return;
+    }
     const info = await currentArchive();
     if (request === selection && !opening && useStore.getState().currentArchive === initial) {
       useStore.getState().setCurrentArchive(info);
@@ -74,4 +91,67 @@ export function reloadArchive(options: { fresh?: boolean } = {}): Promise<boolea
   scans.set(archive, task);
   void task.then(() => scans.delete(archive));
   return task;
+}
+
+/** Existing stores remain authoritative; choosing a collection never scans it. */
+export async function selectCollection(path: string): Promise<void> {
+  const request = ++selection;
+  opening = true;
+  useStore.setState({ error: null, status: "loading" });
+  const task = openQueue.then(() => request === selection ? openArchiveCollection(path) : null);
+  openQueue = task.catch(() => undefined);
+  try {
+    const collection = await task;
+    if (!collection || request !== selection) return;
+    opening = false;
+    if (collection.owners.length === 0) {
+      await selectArchive(path);
+      return;
+    }
+    rememberCollection(collection.root);
+    useStore.getState().setCurrentArchive(null);
+    useStore.setState({ collection, status: "ready", libraryFirstLoadDone: true });
+  } catch (error) {
+    if (request === selection) {
+      opening = false;
+      useStore.getState().setError(error instanceof Error ? error.message : String(error));
+    }
+  }
+}
+
+/** Activate exactly one owner before invoking existing owner-local commands. */
+export async function selectCollectionTrip(reference: TripReference): Promise<void> {
+  const collection = useStore.getState().collection;
+  if (!collection) return;
+  const state = useStore.getState();
+  if (state.currentArchive?.root === reference.ownerRoot && state.selectedTripId === reference.tripId) {
+    return;
+  }
+  const request = ++selection;
+  opening = true;
+  useStore.setState({ error: null, status: "loading" });
+  const task = openQueue.then(() => request === selection ? openStoredArchive(reference, collection.root) : null);
+  openQueue = task.catch(() => undefined);
+  try {
+    const opened = await task;
+    if (!opened || request !== selection) return;
+    opening = false;
+    useStore.getState().setCurrentArchive(opened.archive);
+    useStore.getState().setScanResult(opened.result);
+    useStore.getState().selectTrip(reference.tripId);
+  } catch (error) {
+    if (request === selection) {
+      opening = false;
+      useStore.getState().setError(error instanceof Error ? error.message : String(error));
+    }
+  }
+}
+
+export async function refreshCollection(): Promise<void> {
+  const collection = useStore.getState().collection;
+  if (!collection || opening) return;
+  const refreshed = await readArchiveCollection(collection.root);
+  if (useStore.getState().collection === collection) {
+    useStore.setState({ collection: refreshed });
+  }
 }

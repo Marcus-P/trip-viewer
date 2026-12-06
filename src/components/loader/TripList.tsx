@@ -1,3 +1,5 @@
+import { selectCollectionTrip } from "../../state/archiveNavigation";
+import { CollectionTripList } from "./CollectionTripList";
 import { useMemo, useState } from "react";
 import { savePreferences, usePreferences } from "../../settings/preferences";
 import { TripFolderList } from "./TripFolderList";
@@ -70,6 +72,7 @@ function tripTimelapseCoverage(
 
 export function TripList() {
   const trips = useStore((s) => s.trips);
+  const collection = useStore((s) => s.collection);
   const directories = useStore((s) => s.recordingDirectories);
   const preferences = usePreferences();
   const selectedTripId = useStore((s) => s.selectedTripId);
@@ -114,7 +117,13 @@ export function TripList() {
     : visibleTrips.map((trip) => trip.id);
 
   async function onSelectTrip(tripId: string) {
-    selectTrip(tripId);
+    if (collection) {
+      const owner = useStore.getState().currentArchive;
+      if (!owner) return;
+      await selectCollectionTrip({ ownerRoot: owner.root, tripId });
+    } else {
+      selectTrip(tripId);
+    }
     const trip = useStore.getState().trips.find((t) => t.id === tripId);
     if (!trip) return;
 
@@ -253,7 +262,7 @@ export function TripList() {
 
   }
 
-  if (!libraryFirstLoadDone) {
+  if (!libraryFirstLoadDone && !collection) {
     return (
       <div className="flex items-center gap-2 px-3 py-4 text-sm text-neutral-500">
         <span
@@ -265,7 +274,7 @@ export function TripList() {
     );
   }
 
-  if (trips.length === 0) {
+  if (trips.length === 0 && !collection) {
     return (
       <p className="px-3 py-4 text-sm text-neutral-500">
         No trips loaded. Open a folder to begin.
@@ -275,7 +284,7 @@ export function TripList() {
 
   return (
     <>
-      <div className="mx-2 mt-2 flex rounded-md border border-neutral-800 p-0.5" role="group" aria-label="Library view">
+      {!collection && <div className="mx-2 mt-2 flex rounded-md border border-neutral-800 p-0.5" role="group" aria-label="Library view">
         {(["trips", "folders"] as const).map((view) => (
           <button
             key={view}
@@ -291,8 +300,8 @@ export function TripList() {
             {view === "trips" ? "Trips" : "Folders"}
           </button>
         ))}
-      </div>
-      {reclaimableFilter && (
+      </div>}
+      {!collection && reclaimableFilter && (
         <div className="mx-2 mt-2 flex items-center gap-2 rounded-md border border-emerald-800 bg-emerald-950/60 px-2 py-1.5 text-xs text-emerald-200">
           <span className="flex-1">
             Showing {visibleTrips.length}{" "}
@@ -380,13 +389,13 @@ export function TripList() {
       {/* Extra right padding reserves a gutter for the scroll container's
           scrollbar so the per-row kebab (right-1) sits clear of the
           scrollbar track and can't be clicked through it by accident. */}
-      <div className="overflow-y-auto py-2 pl-2 pr-4 [scrollbar-gutter:stable]">
+      {collection ? <CollectionTripList renderTrip={renderTrip} /> : <div className="overflow-y-auto py-2 pl-2 pr-4 [scrollbar-gutter:stable]">
         {preferences.sidebarView === "folders" ? (
           <TripFolderList folder={folders} renderTrip={renderTrip} />
         ) : (
           <ul className="flex flex-col gap-1">{visibleTrips.map(renderTrip)}</ul>
         )}
-      </div>
+      </div>}
 
       {showMergeDialog && canMerge && (
         <MergeTripsDialog

@@ -6,6 +6,48 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Combined existing-archive view (local rc.2, 2026-12-06)
+
+The `feat/archive-discovery-scope` candidate now targets `0.15.0-rc.2`.
+Selecting a parent containing existing stores reads their saved trips into one
+catalog, with a Trips/Folders toggle. It does not create a parent database or run
+`persist_and_gc`. The previous overlap-blocking dialog is no longer the picker
+path. Missing/unsupported stores produce individual errors without replacing
+them or preventing healthy owners from appearing.
+
+References contain the original owner plus trip UUID. Equal UUIDs in independent
+owners cannot collide. Exact equal source membership is shown once, preferring
+the more specific owner, with links to the other saved versions. Those versions
+and their annotations are not copied, combined or removed. Different memberships
+remain separate, including manual merges. Unresolved old absolute paths stay
+explicitly unavailable rather than being guessed or rewritten.
+
+Opening a catalog trip reads the saved owner membership and reconstructs channels
+through existing filename adapters. It preserves saved IDs, merges, tombstones
+and durations. Metadata probing is limited to the selected trip and reuses the
+owner's fingerprint cache. Cache additions remain beside that owner's database;
+GPS, tags and timelapse commands continue using the active owner. Existing
+same-owner trip menus and multi-selection remain available. No cross-owner merge
+is introduced. The collection root is a local application preference, not an
+absolute path persisted into a portable archive.
+
+A child view reads only the ancestor's in-scope segment references. A trip whose
+original owner is above that view requires an explicit **Open original archive**
+action before playback/editing. Partial merged timelines need a proper clock and
+annotation projection; this candidate does not silently widen that scope or
+pretend that this part of the design is finished. New media not yet indexed by
+existing owners, copy-back reconciliation, photo browsing, priority background
+GPS and safe merge undo remain outstanding.
+
+Verification: 14 native archive tests and 21 targeted frontend navigation/folder
+tests passed. A headless browser exercised two owner stores with equal trip IDs,
+both view modes, selection routing and retained playback state on a view toggle;
+no scan or parent-creation call occurred. These are synthetic fixtures and mocked
+browser IPC, not hands-on camera or packaged-app acceptance. The native package
+build and its startup/codec verification are still pending. The previous
+rc.1 download below remains an older single-owner preview. Main/develop, stable
+0.14.0 and upstream PR21 are unchanged.
+
 ## First archive-management UI candidate (2026-12-06)
 
 `feat/archive-discovery-scope` now targets `0.15.0-rc.1` for isolated Ubuntu

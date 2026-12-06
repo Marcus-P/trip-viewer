@@ -1,11 +1,13 @@
 # Portable archive views and safe trip separation
 
-Status: design for the next feature release, provisionally 0.15. Not implemented
-in the published 0.14.0. The first local 0.15.0-rc.1 candidate implements read-only
-boundary discovery, a complete-scan guard and Trips/Folders views of one active
-archive. Combined collection routing, scoped playback projections and safe undo
-remain unimplemented. See [project state](PROJECT_STATE.md) for verification
-and outstanding integration. No shared database schema change is proposed.
+Status: next feature release, provisionally 0.15; not in published 0.14.0.
+The local rc.2 implementation indexes persisted trips across existing owners,
+including overlapping stores, and routes selected trips to their original owner.
+Trips/Folders are collection views, not another database. Exact equivalent
+memberships retain selectable references to every original saved version.
+Scoped playback projections, unindexed-media reconciliation, copy-back conflict
+handling and safe undo remain outstanding. See [project state](PROJECT_STATE.md)
+for verification. No shared database schema change is proposed.
 Requirements and workflow concepts are from @Marcus-P; Codex
 assisted with source investigation and design wording. Existing upstream code,
 authorship and MIT notices retain their own provenance.

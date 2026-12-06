@@ -53,3 +53,49 @@ export function listRecentArchives(): Promise<RecentArchive[]> {
 export function forgetArchive(path: string): Promise<void> {
   return invoke<void>("forget_archive", { path });
 }
+
+export interface TripReference {
+  ownerRoot: string;
+  tripId: string;
+}
+
+export interface CatalogTrip extends TripReference {
+  startTime: string;
+  endTime: string;
+  durationS: number;
+  segmentCount: number;
+  eventCount: number;
+  sizeBytes: number | null;
+  folder: string;
+  archiveOnly: boolean;
+  partial: boolean;
+  requiresFullArchive: boolean;
+  unresolvedPaths: boolean;
+  otherVersions: TripReference[];
+}
+
+export interface CollectionCatalog {
+  root: string;
+  label: string;
+  owners: { root: string; schemaVersion: number | null; error: string | null }[];
+  trips: CatalogTrip[];
+}
+
+export function openArchiveCollection(path: string): Promise<CollectionCatalog> {
+  return invoke("open_archive_collection", { path });
+}
+
+export function readArchiveCollection(path: string): Promise<CollectionCatalog> {
+  return invoke("read_archive_collection", { path });
+}
+
+export function openStoredArchive(reference: TripReference, scope: string): Promise<{
+  archive: CurrentArchive;
+  result: import("../types/model").ScanResult;
+}> {
+  return invoke("open_stored_archive", {
+    path: reference.ownerRoot,
+    scope,
+    tripId: reference.tripId,
+  });
+}
