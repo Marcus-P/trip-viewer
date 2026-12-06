@@ -11,15 +11,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      SOURCE_SHA: 80ec6fbd5ac803503c866eb9a64aa52823dfc5ae
-      RELEASE_TAG: test-0.15.0-rc.2-80ec6fb-ubuntu
+      SOURCE_SHA: ef5494ac12e4274ee383c7c301e15ca24e20f474
+      RELEASE_TAG: test-0.15.0-rc.3-ef5494a-ubuntu
       CARGO_BUILD_JOBS: '2'
       NO_STRIP: 'true'
       APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 80ec6fbd5ac803503c866eb9a64aa52823dfc5ae
+          ref: ef5494ac12e4274ee383c7c301e15ca24e20f474
           fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
@@ -51,7 +51,7 @@ jobs:
           chmod -R a+rX "$APPDIR"
           curl --fail --location --show-error https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o "$RUNNER_TEMP/runtime-x86_64"
           export LDAI_RUNTIME_FILE="$RUNNER_TEMP/runtime-x86_64"
-          export LDAI_OUTPUT="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.2_amd64.AppImage"
+          export LDAI_OUTPUT="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.3_amd64.AppImage"
           "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir "$APPDIR"
       - name: Verify bundled codecs and prepare the portable download
         env:
@@ -59,7 +59,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          IMAGE="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.2_amd64.AppImage"
+          IMAGE="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.3_amd64.AppImage"
           report_failure() {
             status=$?
             if [ "$status" != 0 ]; then
@@ -96,24 +96,24 @@ jobs:
           START
           chmod 755 "$OUT/start.sh"
           cat > "$OUT/README.md" <<'README'
-          # Trip Viewer archive sidebar preview 0.15.0-rc.2
+          # Trip Viewer archive sidebar preview 0.15.0-rc.3
 
           Ubuntu 24.04 x86_64. Run `./start.sh`; later starts need no download or extraction.
           Uses separate Evidence Test settings, without installing over stable 0.14.0.
-          Separate settings do not duplicate selected archive databases. Use an existing disposable acceptance archive.
+          Separate settings do not duplicate or isolate selected archive databases. The collection projection does not rewrite saved grouping.
 
           Check the sidebar Trips/Folders switch. Meaningful groups remain; recognized VIOFO Movie/RO levels are suppressed.
           A trip spanning groups appears once at their common ancestor. Selection and playback position must survive switching.
           If the selected archive root is already Movie, both views may naturally show the same root-level trips.
           A parent containing saved archives displays their saved trips together without creating another database. Select a trip to activate its original owning archive.
 
-          Identical saved memberships retain links to their other original versions. Partial ancestor-owned views require explicitly opening the original archive. New unindexed media reconciliation, partial timeline projection, copy-return reconciliation and safe trip-merge undo remain pending.
+          A saved manual-merge directive plus exact assigned source paths can retain component trips under the merged trip instead of counting them again. Components and equivalent saved versions remain selectable with their original data. Timelapse/annotation counts are visible before selection. Partial ancestor-owned views require explicitly opening the original archive. New unindexed media reconciliation, partial timeline projection, copy-return reconciliation and safe trip-merge undo remain pending.
           Source and dependency notices are included. Shared schema remains 13. No original video is modified.
           Codex assisted with development and verification; no owner media acceptance is implied.
           README
-          printf 'Trip Viewer archive preview\nVersion: 0.15.0-rc.2\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared schema: 13\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
+          printf 'Trip Viewer archive preview\nVersion: 0.15.0-rc.3\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared schema: 13\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
           (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-Archive-Preview-0.15.0-rc.2-80ec6fb-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-Archive-Preview
+          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-Archive-Preview-0.15.0-rc.3-ef5494a-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-Archive-Preview
           (cd "$RUNNER_TEMP/archive-download" && sha256sum *.tar.gz > SHA256SUMS.txt)
       - name: Upload to the draft for exact-binary startup verification
         env:
@@ -122,5 +122,5 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-Archive-Preview-0.15.0-rc.2-80ec6fb-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-Archive-Preview-0.15.0-rc.3-ef5494a-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v0.14.0
