@@ -1,8 +1,11 @@
 # Portable archive views and safe trip separation
 
 Status: design for the next feature release, provisionally 0.15. Not implemented
-in 0.14.0. No application version or shared database schema changes accompany
-this document. Requirements and workflow concepts are from @Marcus-P; Codex
+in the published 0.14.0. Local development has started with read-only boundary
+discovery and a complete-scan guard; collection routing, sidebar views and safe
+undo remain unimplemented. See [project state](PROJECT_STATE.md) for verification
+and outstanding integration. No shared database schema change is proposed.
+Requirements and workflow concepts are from @Marcus-P; Codex
 assisted with source investigation and design wording. Existing upstream code,
 authorship and MIT notices retain their own provenance.
 

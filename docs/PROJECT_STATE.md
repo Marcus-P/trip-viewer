@@ -6,6 +6,42 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Archive-management implementation started (2026-12-06)
+
+Branch `feat/archive-discovery-scope` continues from the concept branch, which
+is based on released main plus its documentation handoff. Upstream freshness
+passed against `01e20d6` before application work. No permanent branch or upstream
+PR was changed. Application version remains 0.14.0 during this initial local
+development; this is not a new installer or release-ready PR.
+
+The first implementation provides read-only archive-boundary discovery through
+`archive/discovery.rs` and the `discover_archives` IPC. It finds the nearest
+ancestor store and nested stores, preserves unavailable/incomplete boundaries,
+ignores internal outputs and does not follow linked stores or recording folders.
+It does not open SQLite, validate schemas, create extensions, choose write owners
+or resolve overlapping inventories. A discovered database path is not a claim
+that the database is valid. The sidebar is not yet connected to this inventory.
+
+The scan command now rejects subfolder inventory replacement before metadata
+probing or persistence. Existing navigation already scans the active archive
+root, so normal loading is retained. Future folder views must use scoped reads
+and explicit inventory completeness, not bypass this guard or feed a filtered
+trip list into archive-wide `persist_and_gc`.
+
+Verification: ten focused Rust tests compile the actual discovery/scope source
+modules in an isolated harness with direct dependency versions pinned from the
+project lockfile; twelve existing archive-navigation tests and TypeScript
+checking pass. New Rust modules are formatted and the diff passes whitespace
+checks. The current Cloud runtime lacks GTK/WebKit development packages, so this
+does not establish native Tauri compilation or a validated desktop package.
+Do not request a user archive/playback retest for this internal foundation.
+
+Next integration work remains schema-aware read-only owner loading and overlap
+resolution, scoped data/write routing, then both required sidebar views. Safe
+merge undo and its operation receipts remain a separable implementation. Keep
+the full design and acceptance gates in [the concept](ARCHIVE_MANAGEMENT.md);
+do not describe discovery alone as completed archive management.
+
 ## Next-version archive-management concept (2026-12-06)
 
 The owner requested completion of the
