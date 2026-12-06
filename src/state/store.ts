@@ -176,6 +176,7 @@ export interface AppState
    *  on a stale issues list. */
   mainView: MainView;
   currentArchive: CurrentArchive | null;
+  recordingDirectories: Record<string, string>;
 
   setStatus: (s: AppStatus) => void;
   setError: (e: string | null) => void;
@@ -185,6 +186,7 @@ export interface AppState
   setScanResult: (args: {
     trips: Trip[];
     errors: ScanError[];
+    recordingDirectories?: Record<string, string>;
   }) => void;
   /** Remove scan errors whose paths are in the given set. Used to reflect
    *  successful deletions in the UI without re-running scan_folder. */
@@ -385,6 +387,7 @@ export const useStore = create<AppState>((set) => ({
   videoPort: null,
   mainView: "player",
   currentArchive: null,
+  recordingDirectories: {},
 
   setImportStatus: (importStatus) => set({ importStatus }),
   setImportSources: (importSources) => set({ importSources }),
@@ -430,6 +433,7 @@ export const useStore = create<AppState>((set) => ({
     libraryFirstLoadDone: currentArchive === null,
     archiveLoadProgress: null,
     trips: [], scanErrors: [], selectedTripId: null, loadedTripId: null,
+    recordingDirectories: {},
     activeSegmentId: null, currentTime: 0, isPlaying: false, primaryChannel: null,
     sourceMode: "original", activeSpeedCurve: null, gappedChannels: {}, drift: [],
     gpsByFile: {}, tripGpsByTrip: {}, gpsPreparationByTrip: {}, gpsProgressByTrip: {},
@@ -440,11 +444,12 @@ export const useStore = create<AppState>((set) => ({
     places: [], placesById: {}, timelapseJobs: [], orphanTimelapseCount: 0,
     scanCoverage: [], mainView: "player",
   }),
-  setScanResult: ({ trips, errors }) => {
+  setScanResult: ({ trips, errors, recordingDirectories }) => {
     const archive = useStore.getState().currentArchive;
     set({
       trips,
       scanErrors: errors,
+      recordingDirectories: recordingDirectories ?? {},
       status: "ready",
       selectedTripId: trips[trips.length - 1]?.id ?? null,
       mainView: "player",

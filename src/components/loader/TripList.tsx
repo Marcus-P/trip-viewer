@@ -1,4 +1,7 @@
 import { useMemo, useState } from "react";
+import { savePreferences, usePreferences } from "../../settings/preferences";
+import { TripFolderList } from "./TripFolderList";
+import { buildTripFolders, folderTripOrder } from "./tripFolders";
 import clsx from "clsx";
 import { prepareTripGps } from "../../state/gpsPreparation";
 import { useStore } from "../../state/store";
@@ -67,6 +70,8 @@ function tripTimelapseCoverage(
 
 export function TripList() {
   const trips = useStore((s) => s.trips);
+  const directories = useStore((s) => s.recordingDirectories);
+  const preferences = usePreferences();
   const selectedTripId = useStore((s) => s.selectedTripId);
   const selectTrip = useStore((s) => s.selectTrip);
   const selectedTripIds = useStore((s) => s.selectedTripIds);
@@ -100,6 +105,14 @@ export function TripList() {
     return trips.filter((t) => allow.has(t.id));
   }, [trips, reclaimableFilter, reclaimableIds]);
 
+  const folders = useMemo(
+    () => buildTripFolders(visibleTrips, directories),
+    [visibleTrips, directories],
+  );
+  const rowOrder = preferences.sidebarView === "folders"
+    ? folderTripOrder(folders)
+    : visibleTrips.map((trip) => trip.id);
+
   async function onSelectTrip(tripId: string) {
     selectTrip(tripId);
     const trip = useStore.getState().trips.find((t) => t.id === tripId);
@@ -124,7 +137,7 @@ export function TripList() {
       e.preventDefault();
       toggleTripSelection(tripId, {
         range: true,
-        order: visibleTrips.map((t) => t.id),
+        order: rowOrder,
       });
       return;
     }
@@ -169,6 +182,77 @@ export function TripList() {
     }
   }
 
+  function renderTrip(trip: Trip) {
+    const active = trip.id === selectedTripId;
+    const archive = trip.archiveOnly === true;
+    const selected = selectedTripIds.has(trip.id);
+    const archiveBytes = archive
+      ? tripTimelapseBytes(trip.id, timelapseJobs)
+      : null;
+    const originalsBytes = archive ? null : tripOriginalsBytes(trip);
+    const timelapseCoverage = archive
+      ? null
+      : tripTimelapseCoverage(trip.id, timelapseJobs);
+    return (
+      <li key={trip.id}>
+        <div
+          className={clsx(
+            "group relative flex items-start rounded-md transition-colors",
+            active
+              ? "bg-neutral-700 text-white"
+              : "text-neutral-300 hover:bg-neutral-800",
+            // Multi-selected trips get a sky-blue ring so the user
+            // can see the group selection at a glance while scrolling.
+            selected && "ring-1 ring-inset ring-sky-500",
+          )}
+        >
+          <button
+            onClick={(e) => onRowClick(e, trip.id)}
+            className="flex-1 select-none px-3 py-2 text-left text-sm"
+          >
+            <div className="flex items-center gap-2 pr-7 font-medium">
+              <span>{formatTripStart(trip.startTime)}</span>
+              {archive && (
+                <span
+                  className="rounded-sm bg-amber-900/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200"
+                  title="Original files have been deleted; only the timelapse archive remains."
+                >
+                  Archive
+                </span>
+              )}
+              {timelapseCoverage != null && timelapseCoverage > 0 && (
+                <span
+                  className="rounded-sm bg-sky-900/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200"
+                  title={`${timelapseCoverage} of ${TOTAL_TIMELAPSE_TUPLES} possible timelapse renders done. Merging this trip with another may delete finished renders if their coverage doesn't match.`}
+                >
+                  Timelapse {timelapseCoverage}/{TOTAL_TIMELAPSE_TUPLES}
+                </span>
+              )}
+              {selected && (
+                <span
+                  className="rounded-sm bg-sky-900/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200"
+                  title="Selected"
+                >
+                  ✓
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-neutral-500">
+              {archive
+                ? `Timelapse only · ${formatBytes(archiveBytes)}`
+                : `${trip.segments.length} ${trip.segments.length === 1 ? "segment" : "segments"} · ${formatDuration(trip)} · ${formatBytes(originalsBytes)}`}
+            </div>
+            <TripBadges tripId={trip.id} />
+          </button>
+          <div className="absolute right-1 top-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <TripActionsMenu trip={trip} />
+          </div>
+        </div>
+      </li>
+    );
+
+  }
+
   if (!libraryFirstLoadDone) {
     return (
       <div className="flex items-center gap-2 px-3 py-4 text-sm text-neutral-500">
@@ -191,6 +275,23 @@ export function TripList() {
 
   return (
     <>
+      <div className="mx-2 mt-2 flex rounded-md border border-neutral-800 p-0.5" role="group" aria-label="Library view">
+        {(["trips", "folders"] as const).map((view) => (
+          <button
+            key={view}
+            aria-pressed={preferences.sidebarView === view}
+            onClick={() => savePreferences({ ...preferences, sidebarView: view })}
+            className={clsx(
+              "flex-1 rounded px-2 py-1 text-xs",
+              preferences.sidebarView === view
+                ? "bg-neutral-700 text-white"
+                : "text-neutral-400 hover:bg-neutral-800",
+            )}
+          >
+            {view === "trips" ? "Trips" : "Folders"}
+          </button>
+        ))}
+      </div>
       {reclaimableFilter && (
         <div className="mx-2 mt-2 flex items-center gap-2 rounded-md border border-emerald-800 bg-emerald-950/60 px-2 py-1.5 text-xs text-emerald-200">
           <span className="flex-1">
@@ -279,77 +380,13 @@ export function TripList() {
       {/* Extra right padding reserves a gutter for the scroll container's
           scrollbar so the per-row kebab (right-1) sits clear of the
           scrollbar track and can't be clicked through it by accident. */}
-      <ul className="flex flex-col gap-1 overflow-y-auto py-2 pl-2 pr-4 [scrollbar-gutter:stable]">
-        {visibleTrips.map((trip) => {
-          const active = trip.id === selectedTripId;
-          const archive = trip.archiveOnly === true;
-          const selected = selectedTripIds.has(trip.id);
-          const archiveBytes = archive
-            ? tripTimelapseBytes(trip.id, timelapseJobs)
-            : null;
-          const originalsBytes = archive ? null : tripOriginalsBytes(trip);
-          const timelapseCoverage = archive
-            ? null
-            : tripTimelapseCoverage(trip.id, timelapseJobs);
-          return (
-            <li key={trip.id}>
-              <div
-                className={clsx(
-                  "group relative flex items-start rounded-md transition-colors",
-                  active
-                    ? "bg-neutral-700 text-white"
-                    : "text-neutral-300 hover:bg-neutral-800",
-                  // Multi-selected trips get a sky-blue ring so the user
-                  // can see the group selection at a glance while scrolling.
-                  selected && "ring-1 ring-inset ring-sky-500",
-                )}
-              >
-                <button
-                  onClick={(e) => onRowClick(e, trip.id)}
-                  className="flex-1 select-none px-3 py-2 text-left text-sm"
-                >
-                  <div className="flex items-center gap-2 pr-7 font-medium">
-                    <span>{formatTripStart(trip.startTime)}</span>
-                    {archive && (
-                      <span
-                        className="rounded-sm bg-amber-900/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200"
-                        title="Original files have been deleted; only the timelapse archive remains."
-                      >
-                        Archive
-                      </span>
-                    )}
-                    {timelapseCoverage != null && timelapseCoverage > 0 && (
-                      <span
-                        className="rounded-sm bg-sky-900/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200"
-                        title={`${timelapseCoverage} of ${TOTAL_TIMELAPSE_TUPLES} possible timelapse renders done. Merging this trip with another may delete finished renders if their coverage doesn't match.`}
-                      >
-                        Timelapse {timelapseCoverage}/{TOTAL_TIMELAPSE_TUPLES}
-                      </span>
-                    )}
-                    {selected && (
-                      <span
-                        className="rounded-sm bg-sky-900/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200"
-                        title="Selected"
-                      >
-                        ✓
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs text-neutral-500">
-                    {archive
-                      ? `Timelapse only · ${formatBytes(archiveBytes)}`
-                      : `${trip.segments.length} ${trip.segments.length === 1 ? "segment" : "segments"} · ${formatDuration(trip)} · ${formatBytes(originalsBytes)}`}
-                  </div>
-                  <TripBadges tripId={trip.id} />
-                </button>
-                <div className="absolute right-1 top-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                  <TripActionsMenu trip={trip} />
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="overflow-y-auto py-2 pl-2 pr-4 [scrollbar-gutter:stable]">
+        {preferences.sidebarView === "folders" ? (
+          <TripFolderList folder={folders} renderTrip={renderTrip} />
+        ) : (
+          <ul className="flex flex-col gap-1">{visibleTrips.map(renderTrip)}</ul>
+        )}
+      </div>
 
       {showMergeDialog && canMerge && (
         <MergeTripsDialog

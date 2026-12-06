@@ -136,6 +136,7 @@ export interface ScanError {
 export interface ScanResult {
   trips: Trip[];
   errors: ScanError[];
+  recordingDirectories?: Record<string, string>;
 }
 
 export interface ChannelMeta {

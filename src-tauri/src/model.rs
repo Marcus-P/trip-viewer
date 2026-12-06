@@ -182,6 +182,9 @@ pub struct ScanError {
 pub struct ScanResult {
     pub trips: Vec<Trip>,
     pub errors: Vec<ScanError>,
+    /// Runtime-only folder projection, keyed by recognized channel path.
+    #[serde(default)]
+    pub recording_directories: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

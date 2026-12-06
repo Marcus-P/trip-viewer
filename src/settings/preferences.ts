@@ -7,6 +7,7 @@ export interface UserPreferences {
   speedUnit: SpeedUnit;
   cameraModel: CameraModelPreference;
   showMap: boolean;
+  sidebarView: "trips" | "folders";
 }
 
 const STORAGE_KEY = "tripviewer.userPreferences.v1";
@@ -15,6 +16,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   speedUnit: "kmh",
   cameraModel: "auto",
   showMap: true,
+  sidebarView: "trips",
 };
 
 function normalize(value: Partial<UserPreferences> | null | undefined): UserPreferences {
@@ -23,6 +25,7 @@ function normalize(value: Partial<UserPreferences> | null | undefined): UserPref
     cameraModel:
       value?.cameraModel === "viofoA229Pro" ? "viofoA229Pro" : "auto",
     showMap: value?.showMap !== false,
+    sidebarView: value?.sidebarView === "folders" ? "folders" : "trips",
   };
 }
 

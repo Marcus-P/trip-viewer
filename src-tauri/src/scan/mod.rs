@@ -1,4 +1,5 @@
 pub mod errors;
+mod directories;
 pub mod grouping;
 pub mod naming;
 mod scope;
@@ -257,6 +258,13 @@ fn scan_folder_with_probe(
     }
 
     report("grouping", 0, None);
+    let recording_directories = parsed_inputs
+        .iter()
+        .filter_map(|input| {
+            directories::recording_directory(&input.path, archive_root)
+                .map(|directory| (input.path.to_string_lossy().into_owned(), directory))
+        })
+        .collect();
     // Stage 2: group parsed files into segments and trips. Any channel
     // count (1–N) is accepted. archive_root threads through so segment
     // UUIDs can be derived from archive-relative paths — same UUID on
@@ -316,6 +324,7 @@ fn scan_folder_with_probe(
     Ok(ScanResult {
         trips: final_trips,
         errors,
+        recording_directories,
     })
 }
 
