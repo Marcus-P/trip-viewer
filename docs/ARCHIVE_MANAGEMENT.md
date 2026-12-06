@@ -151,6 +151,87 @@ first implementation: a collection view does not authorize rewriting several
 independent archives as one. Existing older readers remain usable, but do not
 gain our new UI or operation receipts.
 
+## Sidebar: directory hierarchy or flat trips
+
+Both presentations are required for the planned archive-management feature.
+Provide a visible switch between **Folders** and **Trips** in the sidebar.
+These are two views of the same selected scope and existing trip identities,
+not different scans, archive layouts or grouping algorithms. Switching views
+preserves the selected trip, playback position and available analysis. Remember
+the presentation preference without modifying the shared archive schema.
+
+**Trips** shows the flat list of recognized trips within the opened scope.
+**Folders** retains meaningful user-created hierarchy, then shows recognized
+trips directly at the recording-group level. It is not a raw filesystem browser:
+technical media subfolders, individual video files and internal `.tripviewer`
+directories are not additional navigation levels.
+
+For example, this hypothetical source layout:
+
+```text
+Archive/
+  Camera-A/
+    Recording-group-1/
+      Movie/
+        front.mp4
+        RO/
+          protected.mp4
+      Photo/
+        snapshot.jpg
+    Recording-group-2/
+      Movie/
+        front.mp4
+```
+
+is presented as:
+
+```text
+Folders                         Trips (same opened Archive scope)
+Camera-A/                       Trip A
+  Recording-group-1/            Trip B
+    Trip A                      Trip C
+    Trip B
+  Recording-group-2/
+    Trip C
+```
+
+The letters are illustrative labels for already recognized trips, not a rule
+that each file, folder or channel becomes a trip. In particular, Movie, RO and
+Photo do not appear as extra branches below Recording-group-1. Photos may later
+be accessible through their separate association/viewer feature. Suppressing
+their directory level does not assert an unverified photo-to-trip relationship.
+
+Determine the boundary from the discovered hierarchy and recording inventory:
+
+- Retain branches that distinguish independent recording groups or archive
+  owners. At a node whose remaining children are only media containers and
+  their technical descendants, display its recognized trips directly. The
+  number of child folders is not the criterion; two folders do not necessarily
+  mean Movie and Photo.
+- Use verified camera profiles, existing ownership and explicit user scope to
+  distinguish media containers from meaningful grouping folders. Do not rely
+  only on hardcoded names, depth, time proximity or the fact that both folders
+  contain videos. With unresolved independent groups, retain the meaningful
+  branches rather than combining them speculatively.
+- For a mixed node containing direct recordings and additional recording groups,
+  show its own trips alongside the retained child groups. Ignore PDFs and other
+  unrelated documents in this media navigation; they do not prevent compression
+  of an otherwise recognized media-container structure.
+- Selecting a folder filters to its subtree. If a previously merged trip spans
+  several branches, show its in-scope segment projection under the same trip
+  identity. Never display out-of-scope footage or persist that projection as a
+  split, a new merge or a complete archive inventory. A flat view deduplicates
+  the trip; tree branches may reference that same trip with different scopes.
+- Opening a media subfolder explicitly still respects that exact scope even
+  when the broader view normally suppresses that folder level. Reuse its resolved
+  archive owner and existing results. Compression never moves media or storage.
+
+Discovery supplies stable ownership, hierarchy and inventory facts to a small
+sidebar projection layer. That layer implements compression, scoped trip
+references and the view toggle using existing UI patterns. It must not perform
+GPS decoding or create archives while expanding a tree. Use completed inventory
+and actual discovery progress; do not infer missing branches from a timeout.
+
 ## Related modules, kept separable
 
 | Module / proposed contribution | Responsibility and dependency |
@@ -160,7 +241,7 @@ gain our new UI or operation receipts.
 | Merge capability and receipts | Safe single-owner undo, independently reviewable; no dependency on a folder-tree UI. |
 | GPS scheduling | Prioritize selected segment, then selected trip, then missing work in permitted scope. Background preparation defaults on, is configurable and bounded; selection/cancellation/completion events control work. Existing signatures and GPS validation remain authoritative. |
 | Photo associations and viewer | Separate optional feature using verified camera/time evidence. Do not guess links from nearest timestamps or treat every photo as a protected-video event. |
-| Folder-tree presentation | Optional alternative to the trip list over the same ownership model; no storage migration solely for presentation. |
+| Sidebar views | Required switch between flat trips and a hierarchy compressed at media-container boundaries. Separately reviewable presentation over the same owner/scope model; no storage migration solely for presentation. |
 
 Movie/RO and adjacent Photo folders may belong to one recording set, but the
 names are profile evidence, not a universal camera rule. Preserve manufacturer
@@ -188,10 +269,14 @@ to review this design.
 | Old reader → new reader → old reader | Shared schema 13 and existing supported upstream data readable; extension and recovery data retained. Test at actual owner roots. |
 | Undo with complete receipt / historical insufficient data / later edits | Action shown only when safe; transaction failure rolls back; no annotation or output loss. |
 | Selection changes during background GPS | Selected work takes priority at bounded cancellation points; results cannot leak into another archive/session. |
+| Folder/flat toggle and compressed media containers | Meaningful groups retained; Movie/RO/Photo levels suppressed where verified; same trip identities, selection and playback position without new analysis. |
+| Mixed folders, arbitrary names and trips spanning branches | No guessed group merge or lost content; subtree projections remain scoped, flat trips deduplicated and unrelated documents ignored. |
 
 First deliver discovery/resolution evidence, then writable scoped views and
-single-owner undo as separable changes. Photo UI and broader presentation work
-can follow without blocking storage correctness. Implementation still needs
+single-owner undo as separable changes. The required sidebar views can be
+developed independently once the owner/scope contract is established, and must
+be included before calling this archive-management feature complete. Optional
+photo UI can follow without blocking storage correctness. Implementation still needs
 format details, focused tests and a locally testable prerelease before release.
 Version metadata and release notes are updated in the implementation/promotion
 PR according to the existing versioning policy, not by calling this concept a

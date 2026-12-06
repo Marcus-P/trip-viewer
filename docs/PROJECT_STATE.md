@@ -14,7 +14,10 @@ implementation. It specifies collection references to authoritative child
 archives, additional results beside each discovered database, explicit scan
 scope/completeness, overlap and copy-return handling, schema-13 compatibility
 limits and safe merge-undo availability. Existing merge directives alone do
-not establish a lossless undo. GPS scheduling and photo associations remain
+not establish a lossless undo. The required sidebar switch offers flat trips or
+a directory hierarchy compressed at verified media-container boundaries, so
+Movie/RO/Photo do not become unnecessary navigation levels. This is a scoped
+projection of existing trips, not new grouping or recalculation. GPS scheduling and photo associations remain
 separable contributions. The provisional next feature version is 0.15; this
 documentation does not change application versions or implement those features.
 
