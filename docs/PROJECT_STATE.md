@@ -36,14 +36,23 @@ not the final multi-archive collection UI or a scoped playback projection.
 
 The initial host had no GTK/WebKit development libraries. A reusable local
 Ubuntu 24.04 Docker image now supplies the project's native dependencies, using
-the existing Rust toolchain/cache. Actual native compilation passed with eight
-discovery and 78 scan tests. TypeScript, 19 targeted frontend tests, IPC/version/
+the existing Rust toolchain/cache. Reuse image `tripviewer-ubuntu-24.04-build`
+rather than reinstalling the same dependencies. Slim build images also need
+`xdg-utils`; retain trusted CA configuration for packaging downloads and readable
+distribution permissions. Actual native compilation passed with eight
+discovery and 80 scan tests. TypeScript, 19 targeted frontend tests, IPC/version/
 documentation checks and headless browser checks passed. Browser checks use
 synthetic data and mocked native calls: both modes, saved preference, selected
 trip/playback position, compression, cancelled selection and existing-archive
 selection were checked without creating a parent database. They do not replace
-hands-on desktop or archive tests. Ubuntu package verification/publication is
-recorded separately after completion.
+hands-on desktop or archive tests. The local portable package also passed bundled
+H.264/H.265 synthetic decoding and startup under Xvfb with separate Test app data.
+Direct release-asset upload from Cloud failed at the upload host despite working
+repository/API access. Dedicated Ubuntu-only publication run
+`47645050393` uses the exact tested source `ab1a58d` through a separate
+`build/archive-sidebar-015-ubuntu` workflow carrier. It does not merge that
+workflow override into application branches or repeat the accepted unit suites.
+Publication remains pending until that job and its package checks succeed.
 
 The candidate uses the existing Evidence Test identifier/settings and a
 prerelease-only download. Shared schema remains 13, with existing extension and

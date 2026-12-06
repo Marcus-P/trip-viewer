@@ -440,6 +440,7 @@ fn remerge_recording_sources(segments: Vec<Segment>, archive_root: &Path) -> Vec
     trips.sort_by_key(|trip| trip.start_time);
     trips
 }
+
 fn remerge_trips(segments: Vec<Segment>, trip_gap_s: i64) -> Vec<Trip> {
     let mut segments = segments;
     segments.sort_by_key(|s| s.start_time);

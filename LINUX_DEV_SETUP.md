@@ -16,9 +16,9 @@ and the native packages:
 sudo apt update
 sudo apt install -y \
   libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev \
-  libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf \
-  gstreamer1.0-libav gstreamer1.0-plugins-good \
-  gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
+  libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf xdg-utils \
+  gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-plugins-good \
+  gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-tools ffmpeg
 ```
 
 Use the project lockfiles:
