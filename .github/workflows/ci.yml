@@ -54,11 +54,28 @@ jobs:
           export LDAI_OUTPUT="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.1_amd64.AppImage"
           "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir "$APPDIR"
       - name: Verify bundled codecs and prepare the portable download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           IMAGE="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.1_amd64.AppImage"
-          bash scripts/check-appimage-codecs.sh "$IMAGE"
+          report_failure() {
+            status=$?
+            if [ "$status" != 0 ]; then
+              for log in "$RUNNER_TEMP/codec-check.log" "$RUNNER_TEMP/archive-smoke.log"; do
+                if [ -f "$log" ]; then
+                  tail -n 25 "$log"
+                  echo "::error::$(tail -n 5 "$log" | tr '\n' ' ')"
+                fi
+              done
+              echo "::error::Archive verification failed with status $status"
+            fi
+            exit "$status"
+          }
+          trap report_failure EXIT
+          bash scripts/check-appimage-codecs.sh "$IMAGE" > "$RUNNER_TEMP/codec-check.log" 2>&1
+          cat "$RUNNER_TEMP/codec-check.log"
           OUT="$RUNNER_TEMP/archive-download/TripViewer-Archive-Preview"
           mkdir -p "$OUT"
           cp "$IMAGE" "$OUT/TripViewer-Archive-Preview.AppImage"
@@ -98,11 +115,14 @@ jobs:
           (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           mkdir -p "$RUNNER_TEMP/archive-smoke/data" "$RUNNER_TEMP/archive-smoke/config" "$RUNNER_TEMP/archive-smoke/cache"
           set +e
-          XDG_DATA_HOME="$RUNNER_TEMP/archive-smoke/data" XDG_CONFIG_HOME="$RUNNER_TEMP/archive-smoke/config" XDG_CACHE_HOME="$RUNNER_TEMP/archive-smoke/cache" timeout 20s xvfb-run -a "$OUT/start.sh" > "$RUNNER_TEMP/archive-smoke.log" 2>&1
+          XDG_DATA_HOME="$RUNNER_TEMP/archive-smoke/data" XDG_CONFIG_HOME="$RUNNER_TEMP/archive-smoke/config" XDG_CACHE_HOME="$RUNNER_TEMP/archive-smoke/cache" LIBGL_ALWAYS_SOFTWARE=true timeout 20s xvfb-run -a "$OUT/start.sh" > "$RUNNER_TEMP/archive-smoke.log" 2>&1
           START_STATUS=$?
           set -e
           cat "$RUNNER_TEMP/archive-smoke.log"
-          test "$START_STATUS" = 124
+          if [ "$START_STATUS" != 124 ]; then
+            echo "::error::Native startup exited with status $START_STATUS: $(tail -n 8 "$RUNNER_TEMP/archive-smoke.log" | tr '\n' ' ')"
+            exit 1
+          fi
           test -d "$RUNNER_TEMP/archive-smoke/data/com.tripviewer.evidencetest"
           test ! -e "$RUNNER_TEMP/archive-smoke/data/com.tripviewer.app"
           # Keep only the portable payload, not the extracted startup-test copy.
