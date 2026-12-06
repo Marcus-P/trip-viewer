@@ -6,6 +6,24 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Next-version archive-management concept (2026-12-06)
+
+The owner requested completion of the
+[portable archive-management concept](ARCHIVE_MANAGEMENT.md) before application
+implementation. It specifies collection references to authoritative child
+archives, additional results beside each discovered database, explicit scan
+scope/completeness, overlap and copy-return handling, schema-13 compatibility
+limits and safe merge-undo availability. Existing merge directives alone do
+not establish a lossless undo. GPS scheduling and photo associations remain
+separable contributions. The provisional next feature version is 0.15; this
+documentation does not change application versions or implement those features.
+
+Work is isolated on `design/portable-archive-views`, based on released main plus
+the existing publication handoff. Main, develop and upstream PR21 are unchanged.
+Upstream freshness checked against `01e20d6`: no missing upstream commits at
+concept preparation. Documentation-only checks apply; no builds, archive
+modifications, external comments or new release are required for this step.
+
 ## Stable0.14.0 published; main and develop synchronized (2026-12-05)
 
 [Release v0.14.0](https://github.com/Marcus-P/trip-viewer/releases/tag/v0.14.0)

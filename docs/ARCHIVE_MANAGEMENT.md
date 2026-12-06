@@ -1,0 +1,198 @@
+# Portable archive views and safe trip separation
+
+Status: design for the next feature release, provisionally 0.15. Not implemented
+in 0.14.0. No application version or shared database schema changes accompany
+this document. Requirements and workflow concepts are from @Marcus-P; Codex
+assisted with source investigation and design wording. Existing upstream code,
+authorship and MIT notices retain their own provenance.
+
+## Goal and existing behavior
+
+Opening a different folder depth should change the view, not discard existing
+analysis or create competing ownership of the same recordings. Results must
+travel with an external drive, including when a recording group is copied.
+Existing upstream archives remain independently usable at their original roots.
+
+Currently `archive.rs::open_archive` opens the database under the selected root.
+`db/mod.rs` uses `.tripviewer/tripviewer.db` and the fork's archive-local extension.
+There is no discovery of other archive owners. Segment IDs depend on paths
+relative to that root (`scan/grouping.rs`, `model.rs`), so changing roots can
+produce different IDs. `scan/walker.rs` recursively finds MP4/MOV files; it does
+not establish nested archive boundaries. PDF documents are not video inputs.
+`db/segments.rs::persist_and_gc` performs archive-wide inventory reconciliation.
+These are implementation constraints, not evidence that federation exists.
+
+## Ownership and views
+
+An **archive owner** is an existing archive root with its authoritative shared
+database and local extension. A **collection** indexes owners below a selected
+folder. A **view** restricts displayed recordings to the selected subtree.
+A **recording set** identifies related camera channels and modes using verified
+camera information; an arbitrary user folder alone does not prove that identity.
+
+```mermaid
+flowchart TD
+    R[Selected parent folder] --> C[Collection index: relative references]
+    C --> A[Existing archive A]
+    C --> B[Existing archive B]
+    A --> AC[Shared database: schema 13]
+    A --> AE[Local extension: additional results and provenance]
+    B --> BC[Shared database: schema 13]
+    B --> BE[Local extension: additional results and provenance]
+    V[Selected subfolder view] --> A
+```
+
+The collection is not a replacement database for all child content. In
+particular, **new analysis and other additional information for a discovered
+upstream archive are stored in that archive's own `.tripviewer` directory**.
+Use the existing versioned extension for fork-only data and shared tables only
+where their established schema and meaning apply. The collection may retain a
+rebuildable summary; it must not become the only copy of child results.
+
+### Discovery and newly encountered recordings
+
+1. Enumerate the requested subtree, finding conventional archive stores and
+   supported media. Do not follow symbolic links or inspect arbitrary database
+   files as archives. Ignore internal output/cache trees as media inputs.
+2. Read supported stores consistently. Unknown schemas or inaccessible stores
+   remain visible as unavailable boundaries; do not silently replace them.
+3. Keep existing ownership and IDs. A collection reference combines an owner
+   namespace with the owner's local ID, rather than rewriting shared IDs.
+4. For unowned recordings, reuse the nearest unambiguous owning ancestor when
+   it belongs to the same archive scope. If none exists, create one normal
+   archive at the explicitly selected root. Do not create a database in every
+   video folder. A nested owner remains a boundary even inside a new root.
+5. On explicit refresh or reopening, discover newly created child archives and
+   reconcile changed inventories before accepting affected writes. Filesystem
+   notifications may invalidate observations but do not prove a scan complete.
+
+For overlapping legacy parent/child inventories, retain both stores and their
+user data. Show each confirmed physical recording once, preserving alternate
+provenance and conflicting annotations. Prefer the most specific existing owner
+for new local results only after identity and coverage are verified. Ambiguity
+blocks consolidation, not unrelated playback. Do not delete parent records or
+interpret different IDs as proof of different footage. This overlap resolver
+must precede writable collection integration.
+
+Collection paths are relative to the collection root; media paths remain relative
+to their owner. Owner identity is persisted in the local extension without
+changing upstream IDs. A copied owner can share provenance with its source:
+equal identity alone is not proof of equal current contents. Never persist a
+machine's home path or mount point as the portable locator. Do not bypass
+`paths.rs` containment checks with unchecked parent traversal.
+
+### Scope, updates and compatibility
+
+| Situation | Required behavior |
+| --- | --- |
+| Open parent containing existing archives | Discover owners, reuse their results and show their union within the selected scope. |
+| Open a child | Display only that subtree; read its owning ancestor or child store without assigning new recording IDs. |
+| Upstream creates a new child archive later | Discover on refresh; preserve its database and store additional local results beside it. Reconcile any overlap explicitly. |
+| Upstream modifies an existing archive | Inspect actual relevant database state and source signatures; do not trust our extension revision or modification time alone. |
+| Open an empty archive hierarchy for the first time | Create the normal selected-root archive; later child views reuse it in this application. |
+| Owner is offline or unreadable | Mark unavailable; do not treat its recordings or references as deleted. |
+| Cancel a partial scan or select a smaller scope | Preserve out-of-scope records and completed work. Never pass a partial inventory to global garbage collection as complete. |
+
+Inventory results carry explicit owner, observed scope and completion status.
+Only a completed scan of an owner's authoritative scope may authorize its
+ordinary inventory reconciliation. Browsing is never such authorization.
+
+The shared baseline remains schema 13. Extensions are durable user/analysis data,
+not disposable caches. Existing verified legacy conversion and backups remain
+unchanged. An unmodified upstream binary can use a supported shared database at
+its real root; it cannot discover our collections, extension-only features or
+ancestor ownership automatically. If it opens another folder and creates a new
+archive, our next discovery must accommodate that store without changing it
+merely to add it to the collection. This is not universal old-version support.
+
+### Copying a subtree and returning it
+
+If the owning `.tripviewer` travels with the copied subtree, reuse its portable
+records after checking source availability. If ownership stayed above the copy,
+recover only information actually present locally. Recompute missing derived
+data as necessary; do not invent lost bookmarks or manual decisions. An explicit
+future export can package dependent metadata for a self-contained subset, but
+ordinary filesystem copying cannot copy metadata it did not include.
+
+On return, compare provenance and changed records. Reuse unchanged results,
+invalidate only affected analyses, retain independent user changes and surface
+real conflicts. Do not use blanket newest-file-wins or overwrite a newer store
+with the returning copy. Missing referenced folders are not deletion requests.
+Potential redundant stores may be reported only after verifying that all user
+data and references are retained elsewhere. Deletion or relocation requires a
+separate explicit action and recoverable plan; it is not part of discovery.
+
+## Safe separation of manually merged trips
+
+Both implementations already persist directives in `manual_trip_merges`
+(`0008_manual_trip_merges.sql`). `db/manual_trip_merges.rs::delete_merge` can
+remove a directive, but merge chains are flattened. The merge operation also
+rebases bookmarks, reassigns segments/tags/jobs and can remove superseded output
+files (`trips/merge.rs`). The helper alone is not a safe full undo operation.
+
+Expose **Undo trip merge** only when a read-only capability check proves it can
+restore the affected grouping and associated user data without loss. Recheck
+that capability inside the write operation. Hide the action when unavailable.
+Do not present a partial reconstruction as an exact undo.
+
+For future merges, record a small operation receipt in the owning extension:
+affected member IDs, previous merge directives, segment membership and clock
+mapping, affected annotation before-images and output references. Record only
+the affected data, not full database or video copies. Preserve subsequent edits;
+if their safe mapping cannot be established, undo is unavailable. Already deleted
+media cannot be restored by a receipt. Do not promise to undo every historical
+merge: reconstructed natural groups are useful only if all related data can
+also be mapped safely. Existing recordings must not be re-encoded merely to
+make an undo button available.
+
+Apply the change transactionally with the existing cross-file integrity
+requirements and rollback on failure. Cross-owner merges are excluded from the
+first implementation: a collection view does not authorize rewriting several
+independent archives as one. Existing older readers remain usable, but do not
+gain our new UI or operation receipts.
+
+## Related modules, kept separable
+
+| Module / proposed contribution | Responsibility and dependency |
+| --- | --- |
+| Discovery and ownership resolver | Read supported owners, scopes, overlaps and portable references. First establish this without relocation or deletion. |
+| Collection views and scoped persistence | Route writes to the resolved owner; protect partial/offline inventories from global GC. Depends on the resolver. |
+| Merge capability and receipts | Safe single-owner undo, independently reviewable; no dependency on a folder-tree UI. |
+| GPS scheduling | Prioritize selected segment, then selected trip, then missing work in permitted scope. Background preparation defaults on, is configurable and bounded; selection/cancellation/completion events control work. Existing signatures and GPS validation remain authoritative. |
+| Photo associations and viewer | Separate optional feature using verified camera/time evidence. Do not guess links from nearest timestamps or treat every photo as a protected-video event. |
+| Folder-tree presentation | Optional alternative to the trip list over the same ownership model; no storage migration solely for presentation. |
+
+Movie/RO and adjacent Photo folders may belong to one recording set, but the
+names are profile evidence, not a universal camera rule. Preserve manufacturer
+adapters, allow explicit scope correction and keep unknown associations unknown.
+GPS scheduling must neither infer standstill nor change parking validation.
+
+Implement through existing archive, database, scan and GPS boundaries, extracting
+small cohesive helpers where needed. Do not introduce a parallel storage
+framework. Refresh then-current upstream before each implementation contribution.
+These are fork design decisions and proposed separable contributions; upstream
+architecture, order and acceptance remain the upstream maintainer's decision.
+
+## Acceptance and delivery gates
+
+Use small synthetic trees/databases first. Reuse accepted playback evidence for
+unchanged behavior; no full archive re-encoding or new hardware test is required
+to review this design.
+
+| Check | Required evidence before the relevant implementation is accepted |
+| --- | --- |
+| Parent first / child first / new upstream child | Same recordings and retained annotations/results; additions beside each resolved owner. |
+| Overlapping IDs, duplicate filenames and independent cameras | No false channel grouping or discarded annotations; conflicts surfaced. |
+| Partial scan, cancellation, offline owner and read-only media | No out-of-scope GC, destructive fallback or lost completed work; precise unavailable state. |
+| Mount change, copy-only subset and copy back with edits | Portable references resolved where possible; minimal missing work; independent changes retained. |
+| Old reader → new reader → old reader | Shared schema 13 and existing supported upstream data readable; extension and recovery data retained. Test at actual owner roots. |
+| Undo with complete receipt / historical insufficient data / later edits | Action shown only when safe; transaction failure rolls back; no annotation or output loss. |
+| Selection changes during background GPS | Selected work takes priority at bounded cancellation points; results cannot leak into another archive/session. |
+
+First deliver discovery/resolution evidence, then writable scoped views and
+single-owner undo as separable changes. Photo UI and broader presentation work
+can follow without blocking storage correctness. Implementation still needs
+format details, focused tests and a locally testable prerelease before release.
+Version metadata and release notes are updated in the implementation/promotion
+PR according to the existing versioning policy, not by calling this concept a
+finished 0.15 release.

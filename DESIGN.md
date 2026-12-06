@@ -227,6 +227,11 @@ Flatpak is not an implemented delivery channel. See [releasing](RELEASING.md).
 
 ## Future work
 
+The next archive-management design is specified in
+[portable archive views and safe trip separation](docs/ARCHIVE_MANAGEMENT.md).
+It defines owner-local persistence, nested discovery, partial-scan safety and
+conditional merge undo. This is a design target, not implemented 0.14 behavior.
+
 Unimplemented ideas remain proposals: alternative audio source, mirrored video,
 clip/snapshot/GPX exports and broader hardware/platform validation. Camera
 visibility, bookmarks and route seeking were released in 0.6.0;
