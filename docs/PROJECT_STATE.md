@@ -6,6 +6,44 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## First archive-management UI candidate (2026-12-06)
+
+`feat/archive-discovery-scope` now targets `0.15.0-rc.1` for isolated Ubuntu
+acceptance, retaining the 0.14 application scope. It is an initial implementation
+stage, not completion of the full collection design. Main, develop and upstream
+PR21 remain unchanged.
+
+The sidebar has a saved Trips/Folders switch. A runtime-only directory map uses
+the existing VIOFO parser and known Movie/RO layout to suppress media-container
+levels while preserving user groups. Unknown layouts retain actual folders.
+Merged trips spanning directories appear once at their common ancestor; no
+segment or trip identity is rewritten. Switching modes does not scan, decode
+GPS or change playback state. Archive-only/unresolved trips stay visible.
+
+Folder selection now runs read-only boundary discovery. When saved child
+archives or an owning ancestor are found, a dialog offers existing archives
+instead of silently creating another database. It opens one archive at a time.
+Overlapping parent stores are not offered for ordinary broad reconciliation;
+combined ownership and safe reconciliation still need implementation. This is
+not the final multi-archive collection UI or a scoped playback projection.
+
+The initial host had no GTK/WebKit development libraries. A reusable local
+Ubuntu 24.04 Docker image now supplies the project's native dependencies, using
+the existing Rust toolchain/cache. Actual native compilation passed with eight
+discovery and 78 scan tests. TypeScript, 19 targeted frontend tests, IPC/version/
+documentation checks and headless browser checks passed. Browser checks use
+synthetic data and mocked native calls: both modes, saved preference, selected
+trip/playback position, compression, cancelled selection and existing-archive
+selection were checked without creating a parent database. They do not replace
+hands-on desktop or archive tests. Ubuntu package verification/publication is
+recorded separately after completion.
+
+The candidate uses the existing Evidence Test identifier/settings and a
+prerelease-only download. Shared schema remains 13, with existing extension and
+backup handling retained. Do not install over the stable app or claim that
+separate settings make selected archive databases separate copies. Use the
+owner's existing disposable acceptance archive for the focused UI test.
+
 ## Archive-management implementation started (2026-12-06)
 
 Branch `feat/archive-discovery-scope` continues from the concept branch, which

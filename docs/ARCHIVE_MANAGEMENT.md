@@ -1,9 +1,10 @@
 # Portable archive views and safe trip separation
 
 Status: design for the next feature release, provisionally 0.15. Not implemented
-in the published 0.14.0. Local development has started with read-only boundary
-discovery and a complete-scan guard; collection routing, sidebar views and safe
-undo remain unimplemented. See [project state](PROJECT_STATE.md) for verification
+in the published 0.14.0. The first local 0.15.0-rc.1 candidate implements read-only
+boundary discovery, a complete-scan guard and Trips/Folders views of one active
+archive. Combined collection routing, scoped playback projections and safe undo
+remain unimplemented. See [project state](PROJECT_STATE.md) for verification
 and outstanding integration. No shared database schema change is proposed.
 Requirements and workflow concepts are from @Marcus-P; Codex
 assisted with source investigation and design wording. Existing upstream code,

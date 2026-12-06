@@ -1,3 +1,43 @@
+# Trip Viewer 0.15.0-rc.1
+
+**Local acceptance candidate, not a stable release.** First visible stage of
+[portable archive management](docs/ARCHIVE_MANAGEMENT.md), retaining the 0.14
+application features. The full collection design is not implemented yet.
+
+## Archive navigation preview
+
+- Switch the sidebar between flat **Trips** and **Folders**, remembering the
+  preference. Keep trip identity, selected trip and playback position unchanged.
+- Preserve meaningful folder groups. Use the existing VIOFO parser to suppress
+  known Movie/RO media-container levels, without duplicating filename rules in
+  the frontend. Unknown camera layouts retain their actual directories.
+- Show a merged trip spanning several folders once at their common ancestor.
+  Keep archive-only or unresolved trips visible at the selected root.
+- Discover existing ancestor/nested archive locations without opening databases.
+  When a selected folder contains saved archives, offer an existing archive
+  rather than silently creating a parent database. This candidate opens one
+  archive at a time; combined cross-archive views and overlap reconciliation are
+  still pending. Missing or unsafe stores are not treated as empty archives.
+
+## Integrity and compatibility
+
+- Reject partial inventories before archive-wide persistence/garbage collection.
+  Folder presentation does not run scans or change recording membership.
+- Shared schema remains 13. Folder metadata is runtime-only; the sidebar
+  preference is local application state. Original videos are unchanged.
+- The acceptance AppImage uses the existing separate Evidence Test application
+  identity/settings. It is not a production installer or automatic stable update.
+- Scope-aware cross-archive writes, subset-copy reconciliation and safe trip
+  merge undo remain outstanding. This candidate does not certify those features.
+
+## Verification
+
+Native Ubuntu 24.04 compilation and focused archive/scan tests, frontend folder
+projection/navigation tests, TypeScript and a headless browser UI check cover the
+implemented stage. Browser checks use synthetic data and mocked native calls;
+real archive/media acceptance remains a separate user test. Package completion
+and publication are recorded in project state after verification.
+
 # Trip Viewer 0.14.0
 
 **Published stable release.** Retains the complete 0.13 feature set;
@@ -713,6 +753,7 @@ and timelapse workflows were inherited from upstream.
 | 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
 | 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); current published stable baseline |
 | 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Release scope](#trip-viewer-0140); published stable; scoped Ubuntu owner checks and required all-platform CI passed; feedback/duration additions are included |
+| 0.15.0-rc.1 | First archive-management preview: Trips/Folders sidebar, known media-container compression, read-only archive discovery and complete-inventory protection | [Candidate scope](#trip-viewer-0150-rc1); not the completed collection design or a stable release |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.
