@@ -1,6 +1,6 @@
 # Trip Viewer 0.15.0-rc.1
 
-**Local acceptance candidate, not a stable release.** First visible stage of
+**Ubuntu acceptance candidate, not a stable release.** First visible stage of
 [portable archive management](docs/ARCHIVE_MANAGEMENT.md), retaining the 0.14
 application features. The full collection design is not implemented yet.
 
@@ -40,7 +40,8 @@ Native Ubuntu 24.04 compilation and focused archive/scan tests, frontend folder
 projection/navigation tests, TypeScript and a headless browser UI check cover the
 implemented stage. Browser checks use synthetic data and mocked native calls;
 real archive/media acceptance remains a separate user test. Package completion
-and publication are recorded in project state after verification.
+and publication are recorded in project state, including verification of the
+exact downloaded CI artifact before its prerelease publication.
 
 # Trip Viewer 0.14.0
 

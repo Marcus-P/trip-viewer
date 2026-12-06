@@ -48,11 +48,36 @@ selection were checked without creating a parent database. They do not replace
 hands-on desktop or archive tests. The local portable package also passed bundled
 H.264/H.265 synthetic decoding and startup under Xvfb with separate Test app data.
 Direct release-asset upload from Cloud failed at the upload host despite working
-repository/API access. Dedicated Ubuntu-only publication run
-`47645050393` uses the exact tested source `ab1a58d` through a separate
-`build/archive-sidebar-015-ubuntu` workflow carrier. It does not merge that
-workflow override into application branches or repeat the accepted unit suites.
-Publication remains pending until that job and its package checks succeed.
+repository/API access. Ubuntu-only staging run `47647437984` succeeded for exact
+source `ab1a58d` through the separate `build/archive-sidebar-015-ubuntu` workflow
+carrier. Two earlier attempts built and decoded successfully but did not satisfy
+the runner's graphical-start directory assertion. The final job therefore staged
+the package as a private draft, and that exact downloaded CI artifact was then
+started and verified in the working local Ubuntu container before publication.
+Its separate `com.tripviewer.evidencetest` data directory was confirmed and the
+production identifier's data directory was absent. The codec and startup checks
+cover different facts; neither is a real-footage acceptance claim. The carrier
+does not merge workflow overrides into application branches or repeat the unit
+suites.
+
+[The immutable Ubuntu prerelease](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.15.0-rc.1-ab1a58d-ubuntu)
+is now published, `prerelease=true`, and not Latest. Its archive SHA-256 is
+`1fed55c8977d3252c4b9146a3c707c7b15ff0fa9d429a4025244e2612d02fc44`,
+matching GitHub's uploaded asset digest and the downloaded checksum file. The
+anonymous direct download returns HTTP200. The tag targets exact source
+`ab1a58d99767db15c3f7930486e57c57c0a7f263`; later documentation/spacing-only
+commits do not require another binary. All internal payload checksums pass and
+the package includes source/dependency/native copyright material. Configured
+private-email marker checks passed without printing their values. Latest remains
+stable `v0.14.0`; main/develop and upstream PR21 were not changed by this work.
+
+For acceptance, close other Trip Viewer instances, extract the download and run
+its `start.sh` against the existing disposable test archive. It extracts the
+AppImage only once, needs no FUSE or installation, and reuses that extraction on
+later starts. Check both sidebar views and retained selection/playback position.
+At a root already opened directly at Movie, there may be no meaningful group
+folders to show. The pending cross-archive collection is not certified by this
+single-owner UI preview.
 
 The candidate uses the existing Evidence Test identifier/settings and a
 prerelease-only download. Shared schema remains 13, with existing extension and
