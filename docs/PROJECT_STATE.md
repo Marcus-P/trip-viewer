@@ -6,6 +6,51 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Saved manual merges in collections (rc.3, 2026-12-06)
+
+The `feat/archive-discovery-scope` candidate targets `0.15.0-rc.3`. A persisted
+`manual_trip_merges` directive plus exact assigned source paths now identifies a
+saved user merge in the read-only collection projection. Complete component
+trips from other owners appear beneath it as **Saved component trips**, retaining
+their original owner, IDs, annotations and rendered-output references. They are
+not counted again as independent top-level trips. Equivalent memberships retain
+links to every original saved version. No stored grouping is rewritten.
+
+A larger trip, equal date, similar duration or directory depth is insufficient
+proof of a user merge. Crossing/ambiguous merges remain visible with an explicit
+overlap message; missing/tombstoned members do not authorize containment. Nested
+compatible merges form a finite hierarchy by strict source-set containment, not
+by an assumed version order or timer. Directory specificity remains only the
+existing presentation fallback for equal memberships without a manual directive.
+
+The catalog now reads merge directives, membership, saved completed-render counts
+and annotation counts in one SQLite read snapshot per owner. The sidebar can show
+stored timelapses/annotations before owner activation. Counts remain specific to
+their saved owner; alternative annotations or outputs are not represented as
+though they were copied to the preferred trip. Selecting a saved component or an
+equivalent version retains the collection scope when that complete trip fits it.
+Switching owners no longer triggers another whole-collection refresh merely
+because runtime metadata or a loaded array changed.
+
+Verification: 21 native archive tests passed, including compatible and crossing
+merges, missing proof, incomplete membership, saved-result counts and byte-for-byte
+unchanged source databases after collection reading. The 21 existing targeted
+frontend tests passed. A synthetic browser check exercised one merged row with
+two selectable components, preselection summaries, preserved collection scope,
+view/playback state and no scan or redundant catalog-refresh calls. These do not
+prove the contents of any private archive; actual owner data is not available in
+this workspace. Native package verification/publication is still pending.
+
+The owner uses actual archives. Do not assume a disposable copy exists. The
+separate Test application identity protects application settings, not the selected
+archive databases. Collection discovery/projection is read-only; opening playback
+can still use the existing owner's local analysis/cache mechanisms. Shared schema
+remains 13. Main, develop, stable 0.14.0 and upstream PR21 are unchanged.
+
+Partial merged-trip projections, unindexed-media reconciliation, copy-back conflict
+handling and safe undo remain separate unfinished parts of the overall design.
+Do not call this corrective candidate the completed archive-management release.
+
 ## Combined existing-archive view (local rc.2, 2026-12-06)
 
 The `feat/archive-discovery-scope` candidate now targets `0.15.0-rc.2`.

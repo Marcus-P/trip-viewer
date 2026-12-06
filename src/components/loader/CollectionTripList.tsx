@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import type { CatalogTrip } from "../../ipc/archive";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { CatalogTrip, SavedTripVersion } from "../../ipc/archive";
 import { savePreferences, usePreferences } from "../../settings/preferences";
 import { refreshCollection, selectCollection, selectCollectionTrip } from "../../state/archiveNavigation";
 import { prepareTripGps } from "../../state/gpsPreparation";
@@ -23,13 +23,27 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
   const preferences = usePreferences();
   const [refreshing, setRefreshing] = useState(false);
 
-  // Mutations publish a new trip array after their native operation completes.
-  // Refresh only the saved index; a view toggle never triggers media analysis.
+  const previousMembership = useRef<{ owner: string; signature: string } | null>(null);
+
+  // Compare saved membership, not channel metadata or a new array from loading.
+  // Activating a different owner must not re-index the whole collection again.
   useEffect(() => {
-    if (archive && trips.length > 0) void refreshCollection().catch(report);
+    if (!archive || trips.length === 0) {
+      previousMembership.current = null;
+      return;
+    }
+    const signature = JSON.stringify(trips.map((trip) => [
+      trip.id,
+      trip.segments.map((segment) => [segment.id, segment.durationS, segment.isTombstone, segment.isEvent]),
+    ]));
+    const previous = previousMembership.current;
+    previousMembership.current = { owner: archive.root, signature };
+    if (previous?.owner === archive.root && previous.signature !== signature) {
+      void refreshCollection().catch(report);
+    }
   }, [archive, trips]);
 
-  async function activate(trip: CatalogTrip) {
+  async function activate(trip: CatalogTrip | SavedTripVersion) {
     if (trip.requiresFullArchive) {
       await selectCollection(trip.ownerRoot);
     }
@@ -45,10 +59,14 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
     useStore.getState().setError(error instanceof Error ? error.message : String(error));
   }
 
-  function row(trip: CatalogTrip) {
+  function row(trip: CatalogTrip): ReactNode {
     const key = JSON.stringify([trip.ownerRoot, trip.tripId]);
-    const active = archive?.root === trip.ownerRoot
-      ? trips.find((candidate) => candidate.id === trip.tripId)
+    const selectedVersion = trip.otherVersions.find((version) =>
+      version.ownerRoot === archive?.root && version.tripId === useStore.getState().selectedTripId,
+    );
+    const displayed = selectedVersion ?? trip;
+    const active = archive?.root === displayed.ownerRoot
+      ? trips.find((candidate) => candidate.id === displayed.tripId)
       : undefined;
     return (
       <li key={key}>
@@ -60,28 +78,40 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
           >
             <div className="font-medium">{formatTripStart(trip.startTime)}</div>
             <div className="text-xs text-neutral-500">
-              {trip.segmentCount} segments · {Math.round(trip.durationS / 60)}m · {formatBytes(trip.sizeBytes)}
+              {trip.segmentCount} {trip.segmentCount === 1 ? "segment" : "segments"} · {Math.floor(trip.durationS / 60)}m {Math.round(trip.durationS % 60)}s · {formatBytes(trip.sizeBytes)}
               {trip.eventCount > 0 && <span className="ml-1 text-amber-400">· {trip.eventCount} protected</span>}
+            </div>
+            <div className="mt-1 flex flex-wrap gap-2 text-[10px]">
+              {trip.timelapseCount > 0 && <span className="rounded bg-sky-900/60 px-1.5 py-0.5 text-sky-200">Timelapse {trip.timelapseCount}/9</span>}
+              {trip.tagCount > 0 && <span className="text-neutral-400">{trip.tagCount} saved annotations</span>}
             </div>
             {trip.requiresFullArchive && <div className="text-xs text-amber-300">Open original archive to view this trip</div>}
             {trip.unresolvedPaths && <div className="text-xs text-amber-300">Stored source paths need reconciliation</div>}
           </button>
         )}
+        {trip.manualMerge && <div className="px-3 text-xs text-neutral-500">Manually merged</div>}
+        {trip.overlapConflict && <div className="px-3 text-xs text-amber-300">Overlapping saved grouping; no automatic choice</div>}
+        {trip.containedTrips.length > 0 && (
+          <details className="px-3 text-xs text-neutral-500">
+            <summary className="cursor-pointer">Saved component trips ({trip.containedTrips.length})</summary>
+            <p className="py-1">Annotations and rendered videos remain in each original archive.</p>
+            <ul className="border-l border-neutral-800 pl-1">{trip.containedTrips.map(row)}</ul>
+          </details>
+        )}
         {trip.otherVersions.length > 0 && (
           <details className="px-3 text-xs text-neutral-500">
-            <summary className="cursor-pointer">Other saved versions ({trip.otherVersions.length})</summary>
+            <summary className="cursor-pointer">Same recordings in other archives ({trip.otherVersions.length})</summary>
             {trip.otherVersions.map((reference) => (
               <button
-                key={JSON.stringify(reference)}
+                key={JSON.stringify([reference.ownerRoot, reference.tripId])}
                 disabled={status === "loading"}
                 className="block w-full truncate py-1 text-left hover:text-white"
                 title={reference.ownerRoot}
-                onClick={() => void (async () => {
-                  await selectCollection(reference.ownerRoot);
-                  await selectCollectionTrip(reference);
-                })().catch(report)}
+                onClick={() => void activate(reference).catch(report)}
               >
-                Open original archive: {reference.ownerRoot}
+                {reference.requiresFullArchive && <span className="block text-amber-300">Open original archive</span>}
+                <span className="block truncate">{reference.ownerRoot}</span>
+                <span>{reference.timelapseCount} timelapses · {reference.tagCount} saved annotations</span>
               </button>
             ))}
           </details>
@@ -120,7 +150,7 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
 
   return <>
     <div className="mx-2 mt-2 text-xs text-neutral-500">
-      {collection.trips.length} trips · {collection.owners.length} existing archives
+      {collection.trips.length} saved trips · {collection.owners.length} existing archives
       <button
         className="ml-2 text-blue-400 disabled:opacity-50"
         disabled={refreshing || status === "loading"}

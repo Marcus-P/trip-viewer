@@ -1,7 +1,7 @@
 # Portable archive views and safe trip separation
 
 Status: next feature release, provisionally 0.15; not in published 0.14.0.
-The local rc.2 implementation indexes persisted trips across existing owners,
+The local rc.3 implementation indexes persisted trips across existing owners,
 including overlapping stores, and routes selected trips to their original owner.
 Trips/Folders are collection views, not another database. Exact equivalent
 memberships retain selectable references to every original saved version.
@@ -27,6 +27,27 @@ produce different IDs. `scan/walker.rs` recursively finds MP4/MOV files; it does
 not establish nested archive boundaries. PDF documents are not video inputs.
 `db/segments.rs::persist_and_gc` performs archive-wide inventory reconciliation.
 These are implementation constraints, not evidence that federation exists.
+
+## Recognizing saved manual grouping
+
+The collection reads the existing schema-8 `manual_trip_merges` directives with
+its trip snapshot. A complete saved manual merge may contain component trips
+from another owner only when all their assigned source paths belong to its
+actual source set. Keep those component entries and their own data accessible
+beneath the merged entry; never delete or remap them. Do not select a grouping
+merely because it is larger, newer-looking or stored deeper in the tree.
+
+Equivalent versions retain original owner references and separate saved render/
+annotation counts. Prefer a recorded manual merge for equivalent membership;
+otherwise the existing directory-specific presentation fallback does not claim
+that one version is authoritative. Incomparable competing merges, unresolved
+paths and tombstones cannot establish a unique grouping. Show those cases rather
+than inventing an outcome. No cache or annotation is transferred between owners
+by this view projection.
+
+Never assume the selected archive is a test copy. Separate application identity
+isolates settings, not archive contents; browsing must stay read-only and existing
+owner-local persistence must retain all original user data.
 
 ## Ownership and views
 

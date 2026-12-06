@@ -1,8 +1,22 @@
-# Trip Viewer 0.15.0-rc.2
+# Trip Viewer 0.15.0-rc.3
 
 **Ubuntu acceptance candidate, not a stable release.** Existing-archive collection stage of
 [portable archive management](docs/ARCHIVE_MANAGEMENT.md), retaining the 0.14
 application features. The full collection design is not implemented yet.
+
+## Saved manual grouping and visible results
+
+- Recognize saved manual merges from existing directives and exact source
+  membership. Show contained trips as selectable saved components instead of
+  counting the same recordings as independent top-level trips again.
+- Retain all original databases and their annotations/timelapses. Keep competing
+  groupings explicit when the saved evidence has no unique answer.
+- Show saved timelapse coverage and annotation counts before selecting an archive.
+  Preserve separate counts for alternate versions instead of implying a transfer.
+- Keep the collection scope when selecting a component/version that fits it.
+  Avoid re-indexing all owners merely because another owner was activated.
+- The new collection projection is read-only and uses a consistent snapshot per
+  owner. Selected archive data is not isolated by the separate Test application.
 
 ## Archive navigation preview
 

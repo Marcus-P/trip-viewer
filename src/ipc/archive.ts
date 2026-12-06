@@ -59,6 +59,13 @@ export interface TripReference {
   tripId: string;
 }
 
+export interface SavedTripVersion extends TripReference {
+  segmentCount: number;
+  timelapseCount: number;
+  tagCount: number;
+  requiresFullArchive: boolean;
+}
+
 export interface CatalogTrip extends TripReference {
   startTime: string;
   endTime: string;
@@ -71,7 +78,12 @@ export interface CatalogTrip extends TripReference {
   partial: boolean;
   requiresFullArchive: boolean;
   unresolvedPaths: boolean;
-  otherVersions: TripReference[];
+  otherVersions: SavedTripVersion[];
+  manualMerge: boolean;
+  timelapseCount: number;
+  tagCount: number;
+  containedTrips: CatalogTrip[];
+  overlapConflict: boolean;
 }
 
 export interface CollectionCatalog {
