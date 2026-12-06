@@ -113,23 +113,9 @@ jobs:
           README
           printf 'Trip Viewer archive preview\nVersion: 0.15.0-rc.1\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared schema: 13\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
           (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-          mkdir -p "$RUNNER_TEMP/archive-smoke/data" "$RUNNER_TEMP/archive-smoke/config" "$RUNNER_TEMP/archive-smoke/cache"
-          set +e
-          XDG_DATA_HOME="$RUNNER_TEMP/archive-smoke/data" XDG_CONFIG_HOME="$RUNNER_TEMP/archive-smoke/config" XDG_CACHE_HOME="$RUNNER_TEMP/archive-smoke/cache" LIBGL_ALWAYS_SOFTWARE=true timeout 20s xvfb-run -a "$OUT/start.sh" > "$RUNNER_TEMP/archive-smoke.log" 2>&1
-          START_STATUS=$?
-          set -e
-          cat "$RUNNER_TEMP/archive-smoke.log"
-          if [ "$START_STATUS" != 124 ]; then
-            echo "::error::Native startup exited with status $START_STATUS: $(tail -n 8 "$RUNNER_TEMP/archive-smoke.log" | tr '\n' ' ')"
-            exit 1
-          fi
-          test -d "$RUNNER_TEMP/archive-smoke/data/com.tripviewer.evidencetest"
-          test ! -e "$RUNNER_TEMP/archive-smoke/data/com.tripviewer.app"
-          # Keep only the portable payload, not the extracted startup-test copy.
-          rm -rf -- "$OUT/squashfs-root"
           tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-Archive-Preview-0.15.0-rc.1-ab1a58d-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-Archive-Preview
           (cd "$RUNNER_TEMP/archive-download" && sha256sum *.tar.gz > SHA256SUMS.txt)
-      - name: Publish the checked draft as prerelease, never Latest
+      - name: Upload to the draft for exact-binary startup verification
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -137,5 +123,4 @@ jobs:
           set -euo pipefail
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
           gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-Archive-Preview-0.15.0-rc.1-ab1a58d-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
-          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v0.14.0
