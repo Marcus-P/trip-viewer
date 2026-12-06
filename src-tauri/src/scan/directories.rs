@@ -5,7 +5,7 @@ use std::path::Path;
 
 /// Suppress VIOFO's technical Movie/RO levels only for a recognized filename
 /// in that layout. Other camera/user layouts retain their actual directories.
-pub(super) fn recording_directory(path: &Path, archive_root: &Path) -> Option<String> {
+pub(crate) fn recording_directory(path: &Path, archive_root: &Path) -> Option<String> {
     let mut directory = path.parent()?;
     let viofo = path
         .file_name()

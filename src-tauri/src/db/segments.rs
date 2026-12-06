@@ -28,7 +28,7 @@ pub struct SegmentRecord {
     pub is_tombstone: bool,
 }
 
-fn camera_kind_from_str(s: &str) -> CameraKind {
+pub(crate) fn camera_kind_from_str(s: &str) -> CameraKind {
     match s {
         "wolfBox" => CameraKind::WolfBox,
         "thinkware" => CameraKind::Thinkware,

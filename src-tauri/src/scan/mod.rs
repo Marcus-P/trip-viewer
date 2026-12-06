@@ -1,5 +1,5 @@
 pub mod errors;
-mod directories;
+pub(crate) mod directories;
 pub mod grouping;
 pub mod naming;
 mod scope;
@@ -47,7 +47,7 @@ fn file_stats(path: &Path) -> (Option<u64>, Option<i64>) {
     (size, modified)
 }
 
-fn make_scan_error(path: &Path, err: &AppError) -> ScanError {
+pub(crate) fn make_scan_error(path: &Path, err: &AppError) -> ScanError {
     let (size_bytes, modified_ms) = file_stats(path);
     let c = classify(err);
     ScanError {
@@ -408,7 +408,7 @@ fn recording_source(path: &Path, archive_root: &Path) -> Option<String> {
     }
 }
 
-fn group_recording_sources(inputs: Vec<GroupingInput>, archive_root: &Path) -> Vec<Trip> {
+pub(crate) fn group_recording_sources(inputs: Vec<GroupingInput>, archive_root: &Path) -> Vec<Trip> {
     let mut sources: BTreeMap<Option<String>, Vec<GroupingInput>> = BTreeMap::new();
     for input in inputs {
         sources

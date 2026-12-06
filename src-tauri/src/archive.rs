@@ -11,7 +11,11 @@
 //! archive's DB, which is fine: their `Arc<DbHandleInner>` keeps that
 //! connection alive until they drop it.
 
+mod catalog;
+#[cfg(test)]
+mod collection_tests;
 pub mod discovery;
+mod stored;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -75,6 +79,79 @@ pub struct RecentArchiveInfo {
 }
 
 const RECENT_ARCHIVES_MAX: usize = 20;
+
+/// Refreshing a collection never changes the active playback owner.
+#[tauri::command]
+pub async fn read_archive_collection(path: String) -> Result<catalog::CollectionCatalog, AppError> {
+    tauri::async_runtime::spawn_blocking(move || catalog::read(Path::new(&path)))
+        .await
+        .map_err(|error| AppError::Internal(format!("collection reader failed: {error}")))?
+}
+
+/// Commit a successful collection selection without creating a database at
+/// its root. Existing workers retain their original owner handle.
+#[tauri::command]
+pub async fn open_archive_collection(
+    path: String,
+    slot: State<'_, ArchiveSlot>,
+    settings: State<'_, AppSettingsHandle>,
+) -> Result<catalog::CollectionCatalog, AppError> {
+    let result = read_archive_collection(path).await?;
+    if !result.owners.is_empty() {
+        settings.update(|settings| settings.last_archive = None)?;
+        replace_slot(&slot, None)?;
+    }
+    Ok(result)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredArchiveResult {
+    pub archive: CurrentArchiveInfo,
+    pub result: crate::model::ScanResult,
+}
+
+/// Reuse the owner's persisted IDs/membership and analyses. This open path
+/// intentionally avoids a rescan, cross-OS regrouping and inventory GC.
+#[tauri::command]
+pub async fn open_stored_archive(
+    path: String,
+    scope: String,
+    trip_id: String,
+    slot: State<'_, ArchiveSlot>,
+    app: tauri::AppHandle,
+) -> Result<StoredArchiveResult, AppError> {
+    let slot = slot.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        catalog::validate_reference(
+            Path::new(&scope),
+            &catalog::TripReference {
+                owner_root: path.clone(),
+                trip_id: trip_id.clone(),
+            },
+        )?;
+        let root = dunce::canonicalize(&path)?;
+        let handle = db::open(&root)?;
+        let result = stored::hydrate(&handle, &trip_id)?;
+        if !result
+            .trips
+            .iter()
+            .any(|trip| trip.id.to_string() == trip_id)
+        {
+            return Err(AppError::Db(
+                "The selected trip changed while opening its archive".into(),
+            ));
+        }
+        let archive = build_current_info(&root);
+        let settings = app.state::<AppSettingsHandle>();
+        settings.update(|settings| settings.last_archive = Some(archive.root.clone()))?;
+        replace_slot(&slot, Some(handle))?;
+        Ok(StoredArchiveResult { archive, result })
+    })
+    .await
+    .map_err(|error| AppError::Internal(format!("saved archive reader failed: {error}")))?
+}
 
 /// Locate existing stores without opening them or changing the active archive.
 /// This inventory does not certify schema validity or authorize a merged scan.

@@ -8,7 +8,7 @@ use crate::error::AppError;
 mod extensions;
 pub mod gps_segment_checkpoints;
 pub mod manual_trip_merges;
-mod migrations;
+pub(crate) mod migrations;
 pub mod places;
 pub mod segments;
 pub mod settings;
