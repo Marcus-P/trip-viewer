@@ -1,12 +1,41 @@
-# Trip Viewer 0.14.0
+# Trip Viewer 0.14.1-rc.1
 
-**Stable promotion prepared.** Retains the complete 0.13 feature set;
-0.14 establishes the shared schema-13 compatibility boundary and integrates
-current upstream before further fork releases. It is not a reduced PR21 build.
-See the [version scope index](#version-scope-index) for the incremental history.
-Source implementation, packaged build and owner acceptance are separate states.
-Develop integration PR #28 passed Linux, Windows and universal macOS CI and
-was merged. Stable publication remains pending the checked main promotion.
+**Release candidate for 0.14.1; stable publication requires acceptance.**
+Based on published 0.14.0, independently of the 0.15 archive-management previews.
+
+## Shared timelapse preparation and local working cache
+
+- Prepare each unchanged, ordered set of camera files once per active trip and
+  share the completed source between 8×, 16×, 60× and encoder fallback attempts.
+  This removes repeated full-source remuxes; each output still needs encoding.
+- Add **Settings → Timelapse → Local working cache** with a folder picker and
+  system default. Prefer an internal SSD when originals are on an external drive.
+  The default is the application's local cache directory. Final timelapses stay
+  in the archive and replacement outputs retain the existing atomic-write path.
+- Use the operating system file cache on Windows and Linux. Do not allocate a
+  second full-video RAM buffer, pin memory or rely on swap being faster. Existing
+  live RAM checks and encoder-concurrency limits remain active.
+- Serialize preparation writes; publish only successful, nonempty sources whose
+  input size/modification fingerprints remain unchanged. Preserve source order,
+  camera gaps, per-tier curves and existing GPU/CPU fallback behavior.
+- Keep work files only for the current trip and remove them after completion or
+  cancellation. Identify abandoned cache directories by a format marker and an
+  available OS file lock, never an age guess; retain active caches and unrelated
+  user files. Check free disk space with overhead and a 4-GiB safety reserve.
+- Keep cache preferences machine-local. Shared archive schema stays 13; no
+  archive migration or new GPS parsing is introduced.
+
+Validation: native preparation/concurrency/cleanup tests and the existing
+settings-dialog checks passed. A real, small FFmpeg test encoded all three
+channels and all three tiers and observed preparation only for the first tier
+per channel. Windows packaging and real-data acceptance are pending; no measured
+full-archive speedup is claimed. Codex assisted with implementation and checks.
+
+## Trip Viewer 0.14.0
+
+Published stable baseline, retaining the complete 0.13 feature set and restoring
+the upstream-compatible shared schema-13 boundary. The details below record its
+incremental implementation history.
 
 ## Feedback routing and completed-run duration
 
@@ -710,8 +739,10 @@ and timelapse workflows were inherited from upstream.
 | 0.10.3 | Counter-free older-firmware VIOFO filenames, including mixed formats | [Detailed scope](#trip-viewer-0103) |
 | 0.11.0 | AMD AMF, Windows Intel QSV and Linux VA-API encoding paths | [Detailed scope](#trip-viewer-0110) |
 | 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
-| 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); current published stable baseline |
-| 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Candidate scope](#trip-viewer-0140-rc1); not a stable release; scoped Ubuntu checks passed, latest feedback/duration additions not yet packaged |
+| 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); earlier stable release |
+| 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Detailed scope](#trip-viewer-0140); published stable baseline |
+
+| 0.14.1 | Shared timelapse source preparation, configurable local working cache, bounded storage and OS-managed RAM use | [Candidate scope](#trip-viewer-0141-rc1); not yet a stable release |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.

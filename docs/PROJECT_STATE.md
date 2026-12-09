@@ -6,6 +6,40 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## 0.14.1 local timelapse source reuse (2026-12-09)
+
+`perf/reuse-timelapse-source` starts at stable 0.14.0 (`fa47849`), independently
+of the 0.15 archive-collection branch. The candidate is `0.14.1-rc.1`.
+The 0.14 source was verified to remux and delete a full video-sized input for
+every tier/channel job, including separate single- and multi-window paths.
+
+A trip-lifetime `PreparedSources` cache now shares ordered, fingerprinted source
+sets across tiers and CPU fallback. A per-key mutex exposes only completed
+sources; a separate preparation mutex prevents competing large writes. The worker
+uses the configured machine-local folder or Tauri's per-user app cache directory.
+Final-output atomic replacement remains on the original archive volume. Shared
+schema 13, GPS interpretation, event curves and channel coverage stay unchanged.
+The settings panel explains source size, ownership and current-run lifetime.
+
+The implementation is identical in function on Windows/Linux: seekable temporary
+files with OS-managed page caching. There is no full-video heap allocation,
+forced swapping, Windows-only RAM-disk driver or Linux-only tmpfs dependency.
+Existing live-memory concurrency guards remain. Space checks retain 4 GiB plus
+10% mux overhead. Unique private work directories carry an OS-held file lock;
+cleanup reclaims only marked unlocked caches after actual process termination,
+not after a guessed delay. Other files and active caches are preserved.
+
+Validation: the relevant pre-lease native timelapse set passed 142 tests with
+three existing ignored integration cases. Targeted source-cache tests then passed
+with OS-lock cleanup. The real synthetic FFmpeg test generated F/I/R at all three
+tiers, verified playable outputs and asserted preparing only for the first tier
+per channel. Settings rendering, TypeScript and interface checks passed. Focused
+Windows tests, installer builds and owner acceptance remain pending. A workflow
+filter permits the new Windows cache tests without re-running unrelated cases.
+No installed 0.14 application has been updated and no stable merge is authorized
+by these check results alone. A later source-preparation cache across separate
+runs would require an explicit bounded-retention policy; it is not implemented.
+
 ## Develop integrated; stable main promotion prepared (2026-12-05)
 
 [PR28](https://github.com/Marcus-P/trip-viewer/pull/28) merged as `e69afe1` after
