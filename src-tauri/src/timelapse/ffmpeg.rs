@@ -515,6 +515,8 @@ fn apply_decode_flags_tuned(cmd: &mut Command, encoder: Encoder, device: Option<
 /// share identical `(windows, total_duration_s)` so they stay synced.
 #[derive(Clone)]
 pub struct EncodeArgs<'a> {
+    /// Shared completed stream-copy inputs; independent of tier/encoder choice.
+    pub prepared_sources: Option<&'a super::prepared_source::PreparedSources>,
     pub ffmpeg_path: &'a str,
     pub vaapi_device: Option<&'a str>,
     pub decoder_device: Option<&'a str>,
@@ -608,6 +610,7 @@ pub fn encode_trip_channel(
     }
 
     let tmp_args = EncodeArgs {
+        prepared_sources: args.prepared_sources,
         ffmpeg_path: args.ffmpeg_path,
         vaapi_device: args.vaapi_device,
         decoder_device: args.decoder_device,
@@ -757,15 +760,8 @@ fn encode_single_shot(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Path
     // re-encode. Wolf Box recordings + matched-parameter black
     // placeholders share codec/resolution/fps/pix_fmt by construction,
     // so the demuxer accepts them without normalization.
-    let source_path = args.scratch_dir.join("__single_source.mp4");
-    if let Err(e) = prepare_concat_source(args.source_paths, &source_path, args.ffmpeg_path, cancel,
-        reporter(args, "preparing", source_seconds(args)))
-    {
-        if source_path.exists() {
-            let _ = fs::remove_file(&source_path);
-        }
-        return Err(e);
-    }
+    let source = prepared_input(args, cancel, "__single_source.mp4")?;
+    let source_path = &source.path;
 
     // Phase 2: one ffmpeg, one input, one decoder context. Filter
     // is the same simple `scale + setpts` shape used for per-window
@@ -795,7 +791,6 @@ fn encode_single_shot(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Path
     cmd.arg(args.output_path);
 
     let result = run_ffmpeg_with_cancel(cmd, cancel, reporter(args, "encoding", output_seconds(args)));
-    let _ = fs::remove_file(&source_path);
 
     match result {
         Ok(()) => Ok(args.output_path.to_path_buf()),
@@ -818,20 +813,8 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
         AppError::Internal(format!("scratch dir create failed: {e}"))
     })?;
 
-    let source_path = args.scratch_dir.join("__multi_source.mp4");
-    let prep_result = prepare_concat_source(
-        args.source_paths,
-        &source_path,
-        args.ffmpeg_path,
-        cancel,
-        reporter(args, "preparing", source_seconds(args)),
-    );
-    if let Err(e) = prep_result {
-        if source_path.exists() {
-            let _ = fs::remove_file(&source_path);
-        }
-        return Err(e);
-    }
+    let source = prepared_input(args, cancel, "__multi_source.mp4")?;
+    let source_path = &source.path;
 
     // Probe the prepared source's real duration. The curve is derived
     // from front-segment durations; if a channel's real footage is even
@@ -902,9 +885,7 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
         }
     }
 
-    // Source MP4 is no longer needed once the per-window encodes have
-    // finished (or aborted). Free the disk regardless of outcome.
-    let _ = fs::remove_file(&source_path);
+    // A shared source remains available to other tiers until the trip ends.
 
     if let Some(e) = window_err {
         for w in &window_paths {
@@ -942,6 +923,25 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
     }
 }
 
+fn prepared_input(
+    args: &EncodeArgs<'_>, cancel: &CancelFlag, name: &str,
+) -> Result<super::prepared_source::PrivateSource, AppError> {
+    let prepare = |path: &Path| prepare_concat_source(
+        args.source_paths, path, args.ffmpeg_path, cancel,
+        reporter(args, "preparing", source_seconds(args)),
+    );
+    if let Some(cache) = args.prepared_sources {
+        return Ok(super::prepared_source::PrivateSource {
+            path: cache.acquire(args.source_paths, cancel, prepare)?, remove: false,
+        });
+    }
+    let source = super::prepared_source::PrivateSource {
+        path: args.scratch_dir.join(name), remove: true,
+    };
+    prepare(&source.path)?;
+    Ok(source)
+}
+
 /// Phase 1 of the multi-window pipeline: stream-copy the input
 /// segments into a single MP4 via the concat demuxer. No re-encode
 /// — ffmpeg runs in pure mux mode so memory and CPU are trivial.
@@ -953,10 +953,10 @@ fn prepare_concat_source(
     cancel: &CancelFlag,
     progress: Option<Reporter>,
 ) -> Result<(), AppError> {
-    let parent = output.parent().ok_or_else(|| {
+    output.parent().ok_or_else(|| {
         AppError::Internal("multi-window source output has no parent dir".into())
     })?;
-    let list_path = parent.join("__multi_source_list.txt");
+    let list_path = output.with_extension("concat.txt");
     write_concat_list(sources, &list_path)?;
 
     let mut cmd = ffmpeg_command(ffmpeg_path);
@@ -1392,7 +1392,7 @@ mod tests {
         let missing = dir.path().join("missing-ffmpeg");
         let sources = vec![dir.path().join("source.mp4").to_string_lossy().into_owned()];
         let scratch = dir.path().join("scratch");
-        let args = EncodeArgs { ffmpeg_path: missing.to_str().unwrap(), vaapi_device: Some("/dev/dri/renderD128"),
+        let args = EncodeArgs { prepared_sources: None, ffmpeg_path: missing.to_str().unwrap(), vaapi_device: Some("/dev/dri/renderD128"),
             decoder_device: None, filter_threads: 2, processing: ProcessingProfile { decoder: Decoder::Vaapi, software_scale: false, gpu_scale: None },
             source_paths: &sources, output_path: &output, tier: Tier::Tier8x, channel: Channel::Front,
             encoder: Encoder::HevcVaapi, curve: &[], scratch_dir: &scratch, cpu_pool_threads: Some(1),

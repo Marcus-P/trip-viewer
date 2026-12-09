@@ -179,6 +179,10 @@ fn run_inner(
     let chunks = group_work_by_trip(&work);
     let mut calibration_remaining = calibration::BATCH_BUDGET;
     let settings = app.state::<AppSettingsHandle>();
+    let source_cache_root = match settings.read().timelapse_cache_dir {
+        Some(path) => PathBuf::from(path),
+        None => app.path().app_cache_dir().map_err(|error| AppError::Internal(format!("local cache directory unavailable: {error}")))?.join("timelapse"),
+    };
     let gpu_failed = FallbackState::default();
 
     for chunk in &chunks {
@@ -265,6 +269,8 @@ fn run_inner(
         // chunk drains or cancel fires. `thread::scope` joins all
         // spawns before the outer for-loop advances, so the per-trip
         // `ctx` borrow stays live for every reader.
+        let prepared_sources = super::prepared_source::PreparedSources::new(&source_cache_root);
+        let prepared_sources = &prepared_sources;
         let next_index = AtomicUsize::new(0);
         let ctx_ref: &TripEncodeContext = &ctx;
         thread::scope(|s| {
@@ -306,6 +312,7 @@ fn run_inner(
                             cancel,
                             item,
                             ctx_ref,
+                            prepared_sources,
                             choice.encoder,
                             caps,
                             choice,
@@ -450,6 +457,7 @@ fn process_item(
     cancel: &CancelFlag,
     item: &WorkItem,
     ctx: &TripEncodeContext,
+    prepared_sources: &super::prepared_source::PreparedSources,
     encoder: Encoder,
     caps: &FfmpegCapabilities,
     choice: &Choice,
@@ -582,6 +590,7 @@ fn process_item(
     });
 
     let args = EncodeArgs {
+        prepared_sources: Some(prepared_sources),
         ffmpeg_path,
         vaapi_device: choice.device.as_deref(),
         decoder_device: choice.decoder_device.as_deref(),
@@ -1531,6 +1540,7 @@ mod tests {
         let binary = std::env::var("TRIPVIEWER_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
         let caps = ffmpeg::probe_ffmpeg(&binary).unwrap();
         let dir = tempfile::tempdir().unwrap();
+        let prepared = super::super::prepared_source::PreparedSources::new(dir.path());
         let mut masters = Vec::new();
         for (stamp, sequence) in [("120000", 1), ("120002", 4)] {
             for (offset, channel) in [(0, "F"), (1, "I"), (2, "R")] {
@@ -1567,6 +1577,7 @@ mod tests {
                 let output = dir.path().join(format!("{}-{}.mp4", tier.as_str(), channel.as_str()));
                 let scratch = dir.path().join(format!("scratch-{}-{}", tier.as_str(), channel.as_str()));
                 let args = EncodeArgs {
+                    prepared_sources: Some(&prepared),
                     ffmpeg_path: &binary, vaapi_device: caps.vaapi_device.as_deref(),
                     decoder_device: caps.decoder_device.as_deref(),
                     filter_threads: 2,
@@ -1579,7 +1590,7 @@ mod tests {
                 let meta = crate::metadata::mp4_probe::probe(&path).unwrap();
                 assert!(meta.duration_s > 0.0, "empty output for {} {}", tier.as_str(), channel.as_str());
                 let reports = reports.lock().unwrap();
-                assert!(reports.iter().any(|p| p.phase == "preparing"));
+                assert_eq!(reports.iter().any(|p| p.phase == "preparing"), matches!(tier, Tier::Tier8x));
                 assert!(reports.iter().any(|p| p.phase == "encoding" && p.processed_seconds > 0.0));
                 assert!(reports.iter().all(|p| p.processed_seconds.is_finite() && p.processed_seconds <= p.total_seconds));
             }

@@ -311,6 +311,7 @@ pub fn run() {
             scans::commands::start_scan,
             scans::commands::cancel_scan,
             timelapse::commands::get_timelapse_settings,
+            timelapse::commands::set_timelapse_cache_dir,
             timelapse::commands::clear_timelapse_settings,
             timelapse::commands::test_ffmpeg,
             timelapse::commands::is_ffmpeg_quarantined,

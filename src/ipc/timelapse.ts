@@ -20,6 +20,7 @@ export interface FfmpegCapabilities {
 
 export interface TimelapseSettings {
   ffmpegPath: string | null;
+  cacheDir?: string | null;
   capabilities: FfmpegCapabilities | null;
 }
 
@@ -225,4 +226,9 @@ export function onTimelapseScanning(
 export interface CalibrationStatus { state: "measuring" | "cached" | "selected" | "safe"; message: string }
 export function onTimelapseCalibration(cb: (status: CalibrationStatus) => void): Promise<UnlistenFn> {
   return listen<CalibrationStatus>("timelapse:calibration", (e) => cb(e.payload));
+}
+
+/** Applies to the next run; active source files keep their original location. */
+export function setTimelapseCacheDirectory(path: string | null): Promise<void> {
+  return invoke("set_timelapse_cache_dir", { path });
 }
