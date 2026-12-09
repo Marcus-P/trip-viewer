@@ -28,8 +28,11 @@ Based on published 0.14.0, independently of the 0.15 archive-management previews
 Validation: native preparation/concurrency/cleanup tests and the existing
 settings-dialog checks passed. A real, small FFmpeg test encoded all three
 channels and all three tiers and observed preparation only for the first tier
-per channel. Windows packaging and real-data acceptance are pending; no measured
-full-archive speedup is claimed. Codex assisted with implementation and checks.
+per channel. The seven focused cache tests also passed on Windows; its installer
+built and passed silent-install verification. The downloaded Ubuntu package
+passed checksums and started with separate Test application data. Real-data
+acceptance remains pending; no measured full-archive speedup is claimed.
+Codex assisted with implementation and checks.
 
 ## Trip Viewer 0.14.0
 

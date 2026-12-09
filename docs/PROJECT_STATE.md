@@ -34,8 +34,19 @@ three existing ignored integration cases. Targeted source-cache tests then passe
 with OS-lock cleanup. The real synthetic FFmpeg test generated F/I/R at all three
 tiers, verified playable outputs and asserted preparing only for the first tier
 per channel. Settings rendering, TypeScript and interface checks passed. Focused
-Windows tests, installer builds and owner acceptance remain pending. A workflow
-filter permits the new Windows cache tests without re-running unrelated cases.
+Windows source-cache tests passed (seven cases), with a built and verified
+installer in [run 48390420626](https://github.com/Marcus-P/trip-viewer/actions/runs/48390420626).
+[Run 48390936343](https://github.com/Marcus-P/trip-viewer/actions/runs/48390936343)
+built the Ubuntu package, passed its codec gate and staged both packages at
+source `7689841`. The downloaded Ubuntu tar passed external/internal checksums
+and started with separate Test application data. Settings UI checks cover folder
+selection, reset and failed-write handling. Owner real-data acceptance remains
+pending. A workflow filter permits the new Windows cache tests without
+re-running unrelated cases.
+The [downloadable acceptance prerelease](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.1-cache-7689841)
+is published with separate Test installation/settings. Both direct asset links
+returned HTTP 200 without authentication. Stable Latest remains `v0.14.0`; main
+and develop remain `fa47849`. Upstream freshness passed against `01e20d6`.
 No installed 0.14 application has been updated and no stable merge is authorized
 by these check results alone. A later source-preparation cache across separate
 runs would require an explicit bounded-retention policy; it is not implemented.
