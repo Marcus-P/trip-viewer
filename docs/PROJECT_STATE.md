@@ -34,8 +34,17 @@ Validation: five focused event/ordering/cancellation tests and the relevant nati
 timelapse set passed (150 passed, three existing ignored cases). The real small
 FFmpeg test passed all nine channel/tier outputs, preparing Interior and Rear
 while the preceding encoder's progress reader remained open. Each was prepared
-once and reused for all tiers. Updated installer validation and owner acceptance
-of this pipeline are pending.
+once and reused for all tiers. The final missing-channel case passed its focused
+test without repeating the unchanged real-media encode. All five focused tests
+also passed on Windows; [run 48498926777](https://github.com/Marcus-P/trip-viewer/actions/runs/48498926777)
+built and silently installed the updated installer. [Run 48499061498](https://github.com/Marcus-P/trip-viewer/actions/runs/48499061498)
+built Ubuntu, passed its codec gate and staged both packages at source `c8b64ea`.
+Both downloaded packages passed checksums; the exact Ubuntu package started with
+separate Test data. The [acceptance prerelease](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.1-prefetch-c8b64ea)
+is published and both direct links returned anonymous HTTP 200. Stable Latest
+remains `v0.14.0`; main/develop remain `fa47849`. Owner acceptance of the new
+pipeline is pending. The initial package runs were cancelled for the final
+missing-channel adjustment rather than finishing superseded installers.
 
 ## 0.14.1 local timelapse source reuse (2026-12-09)
 

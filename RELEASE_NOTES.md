@@ -34,9 +34,12 @@ source-cache candidate. This extension passed five event/ordering/cancellation
 checks and the relevant native timelapse set (150 passed, three existing ignored
 cases). A real small FFmpeg test produced all nine channel/tier outputs and
 prepared Interior/Rear before the preceding encode returned, reusing each source
-for all tiers. Updated installer validation and owner acceptance of this pipeline
-are pending. No measured full-archive speedup is claimed. Codex assisted with
-implementation and checks.
+for all tiers. The final missing-channel case passed its focused test. Windows
+also passed all five focused tests, installer build and silent installation;
+Ubuntu passed its build, codec gate, download checksums and exact-package start.
+The [updated acceptance download](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.1-prefetch-c8b64ea)
+is available. Owner acceptance of this new pipeline remains pending; no measured
+full-archive speedup is claimed. Codex assisted with implementation and checks.
 
 ## Trip Viewer 0.14.0
 
