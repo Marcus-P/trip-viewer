@@ -12,15 +12,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      SOURCE_SHA: 53e22a6b0ccbca67e213873c898eddd9be8913f9
-      RELEASE_TAG: test-0.14.1-prefetch-53e22a6
+      SOURCE_SHA: c8b64ea007be793774b42e5be00d823df8d1c5f1
+      RELEASE_TAG: test-0.14.1-prefetch-c8b64ea
       CARGO_BUILD_JOBS: '2'
       NO_STRIP: 'true'
       APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 53e22a6b0ccbca67e213873c898eddd9be8913f9
+          ref: c8b64ea007be793774b42e5be00d823df8d1c5f1
           fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
@@ -121,7 +121,7 @@ jobs:
           README
           printf 'Trip Viewer timelapse cache test\nVersion: 0.14.1-rc.2\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared schema: 13\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
           (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-Cache-Test-0.14.1-rc.2-53e22a6-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-Cache-Test
+          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-Cache-Test-0.14.1-rc.2-c8b64ea-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-Cache-Test
           (cd "$RUNNER_TEMP/archive-download" && sha256sum *.tar.gz > SHA256SUMS.txt)
       - name: Upload to the draft for exact-binary startup verification
         env:
@@ -130,10 +130,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-Cache-Test-0.14.1-rc.2-53e22a6-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
-          gh run watch 48498499829 --repo "$GITHUB_REPOSITORY" --exit-status --interval 30
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-Cache-Test-0.14.1-rc.2-c8b64ea-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
+          gh run watch 48498926777 --repo "$GITHUB_REPOSITORY" --exit-status --interval 30
           WIN="$RUNNER_TEMP/windows-cache-test"
-          gh run download 48498499829 --repo "$GITHUB_REPOSITORY" --name "test-desktop-Windows-x64-$SOURCE_SHA" --dir "$WIN"
+          gh run download 48498926777 --repo "$GITHUB_REPOSITORY" --name "test-desktop-Windows-x64-$SOURCE_SHA" --dir "$WIN"
           grep -F "Commit: $SOURCE_SHA" "$WIN/BUILD_INFO.txt"
           (cd "$WIN" && sha256sum --check SHA256SUMS-Windows-x64.txt)
           mv "$WIN/BUILD_INFO.txt" "$WIN/BUILD_INFO-Windows.txt"
