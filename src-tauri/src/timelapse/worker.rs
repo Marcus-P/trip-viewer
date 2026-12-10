@@ -291,10 +291,10 @@ fn run_inner(
                         &ctx_ref.front_durations,
                         channel,
                     ) else {
-                        return;
+                        return false;
                     };
                     if resolution.sources.is_empty() {
-                        return;
+                        return false;
                     }
                     let result = prepared_sources.acquire(&resolution.sources, cancel, |path| {
                         ffmpeg::prepare_concat_source(
@@ -309,6 +309,7 @@ fn run_inner(
                             channel.as_str(),
                         );
                     }
+                    true
                 });
             });
             for worker_id in 0..pool_size {
@@ -1635,6 +1636,7 @@ mod tests {
                             ffmpeg::prepare_concat_source(&resolved.sources, path, binary, cancel, None)
                         }).unwrap();
                         prefetched.send(channel).unwrap();
+                        true
                     },
                 );
             });

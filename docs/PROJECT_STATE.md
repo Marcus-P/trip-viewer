@@ -19,7 +19,8 @@ Repeated tier/window/fallback events do not advance it again. It uses the same
 completed-source cache, writer lock, cancellation and free-space checks. Consumers
 still wait for completion when preparation is not finished; no timer predicts
 readiness. The worker joins before cache cleanup. Unselected channels and later
-trips are not prefetched. Failed speculative work leaves no successful job record;
+trips are not prefetched. Missing channels are skipped, so a two-channel camera
+can prepare Rear even if Interior was included in the requested selection. Failed speculative work leaves no successful job record;
 the normal job retries and reports its own outcome. Background preparation does
 not overwrite the current job's progress display.
 
@@ -29,7 +30,7 @@ on source/cache/output drive contention. Final outputs retain their existing
 archive-local atomic replacement, avoiding a new cross-volume commit/recovery
 protocol. Shared schema 13 and source media are unchanged.
 
-Validation: four focused event/ordering/cancellation tests and the relevant native
+Validation: five focused event/ordering/cancellation tests and the relevant native
 timelapse set passed (150 passed, three existing ignored cases). The real small
 FFmpeg test passed all nine channel/tier outputs, preparing Interior and Rear
 while the preceding encoder's progress reader remained open. Each was prepared

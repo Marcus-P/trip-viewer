@@ -30,7 +30,7 @@ Based on published 0.14.0, independently of the 0.15 archive-management previews
   archive migration or new GPS parsing is introduced.
 
 Validation: the owner confirmed Windows encoding and playback of the first
-source-cache candidate. This extension passed four event/ordering/cancellation
+source-cache candidate. This extension passed five event/ordering/cancellation
 checks and the relevant native timelapse set (150 passed, three existing ignored
 cases). A real small FFmpeg test produced all nine channel/tier outputs and
 prepared Interior/Rear before the preceding encode returned, reusing each source

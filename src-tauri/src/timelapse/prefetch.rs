@@ -27,7 +27,8 @@ pub(super) fn run(
     starts: Receiver<Channel>,
     channels: &[Channel],
     cancel: &CancelFlag,
-    mut prepare: impl FnMut(Channel),
+    // False means no source exists for this channel: try the next selection.
+    mut prepare: impl FnMut(Channel) -> bool,
 ) {
     let mut started = Vec::new();
     let mut attempted = Vec::new();
@@ -39,15 +40,17 @@ pub(super) fn run(
             continue;
         }
         started.push(channel);
-        let next = channels
-            .iter()
-            .position(|candidate| *candidate == channel)
-            .and_then(|index| channels.get(index + 1))
-            .copied();
-        if let Some(next) = next {
-            if !started.contains(&next) && !attempted.contains(&next) {
-                attempted.push(next);
-                prepare(next);
+        if let Some(index) = channels.iter().position(|candidate| *candidate == channel) {
+            for next in channels.iter().skip(index + 1).copied() {
+                if cancel.load(Ordering::Relaxed) {
+                    return;
+                }
+                if !started.contains(&next) && !attempted.contains(&next) {
+                    attempted.push(next);
+                    if prepare(next) {
+                        break;
+                    }
+                }
             }
         }
     }
@@ -91,7 +94,10 @@ mod tests {
                     receive,
                     &[Channel::Front, Channel::Interior, Channel::Rear],
                     cancel,
-                    |channel| prepared.send(channel).unwrap(),
+                    |channel| {
+                        prepared.send(channel).unwrap();
+                        true
+                    },
                 );
             });
             assert!(ready.try_recv().is_err());
@@ -121,6 +127,7 @@ mod tests {
             |channel| {
                 prepared.push(channel);
                 cancel.store(true, Ordering::Relaxed);
+                true
             },
         );
         assert_eq!(prepared, vec![Channel::Rear]);
@@ -150,8 +157,29 @@ mod tests {
             receive,
             &[Channel::Front, Channel::Interior, Channel::Rear],
             &new_cancel_flag(),
-            |channel| attempts.push(channel),
+            |channel| {
+                attempts.push(channel);
+                true
+            },
         );
         assert_eq!(attempts, vec![Channel::Interior, Channel::Rear]);
+    }
+
+    #[test]
+    fn skips_absent_channels_without_waiting_for_an_encode_that_cannot_start() {
+        let (send, receive) = mpsc::channel();
+        send.send(Channel::Front).unwrap();
+        drop(send);
+        let mut checked = Vec::new();
+        run(
+            receive,
+            &[Channel::Front, Channel::Interior, Channel::Rear],
+            &new_cancel_flag(),
+            |channel| {
+                checked.push(channel);
+                channel != Channel::Interior
+            },
+        );
+        assert_eq!(checked, vec![Channel::Interior, Channel::Rear]);
     }
 }
