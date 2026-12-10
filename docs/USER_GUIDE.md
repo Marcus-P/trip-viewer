@@ -272,6 +272,14 @@ per channel without re-encoding it. It is not just GPS or metadata extraction.
 hardware-to-CPU retry. Different source files/order or changed input fingerprints
 require a new preparation. Each tier still performs its own encoding.
 
+When a channel starts encoding, one background worker can prepare the next
+selected channel. It does not wait for all current outputs to finish. At most
+one preparation writes at a time; the existing encoder limits still apply.
+Background preparation does not replace the current encoding progress display.
+If the next source is not yet ready, its consumer waits for actual completion.
+The benefit depends on drive contention; an internal cache avoids putting both
+source reads and cache writes on the external archive disk.
+
 Plan for temporary video-sized storage, potentially one source per camera channel
 of the active trip. Preparation requires the estimated source size plus 10%
 overhead and 4 GiB remaining free. The OS can use free RAM for the file cache and

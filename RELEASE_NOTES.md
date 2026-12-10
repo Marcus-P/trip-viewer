@@ -1,4 +1,4 @@
-# Trip Viewer 0.14.1-rc.1
+# Trip Viewer 0.14.1-rc.2
 
 **Release candidate for 0.14.1; stable publication requires acceptance.**
 Based on published 0.14.0, independently of the 0.15 archive-management previews.
@@ -8,6 +8,10 @@ Based on published 0.14.0, independently of the 0.15 archive-management previews
 - Prepare each unchanged, ordered set of camera files once per active trip and
   share the completed source between 8×, 16×, 60× and encoder fallback attempts.
   This removes repeated full-source remuxes; each output still needs encoding.
+- Overlap the next selected camera's source preparation with current encoding.
+  A single prefetch worker starts from actual encoder-start events, shares the
+  completed-source cache, obeys cancellation and joins before cleanup. Repeated
+  tiers do not trigger extra preparations. Encoding concurrency is unchanged.
 - Add **Settings → Timelapse → Local working cache** with a folder picker and
   system default. Prefer an internal SSD when originals are on an external drive.
   The default is the application's local cache directory. Final timelapses stay
@@ -25,14 +29,14 @@ Based on published 0.14.0, independently of the 0.15 archive-management previews
 - Keep cache preferences machine-local. Shared archive schema stays 13; no
   archive migration or new GPS parsing is introduced.
 
-Validation: native preparation/concurrency/cleanup tests and the existing
-settings-dialog checks passed. A real, small FFmpeg test encoded all three
-channels and all three tiers and observed preparation only for the first tier
-per channel. The seven focused cache tests also passed on Windows; its installer
-built and passed silent-install verification. The downloaded Ubuntu package
-passed checksums and started with separate Test application data. Real-data
-acceptance remains pending; no measured full-archive speedup is claimed.
-Codex assisted with implementation and checks.
+Validation: the owner confirmed Windows encoding and playback of the first
+source-cache candidate. This extension passed four event/ordering/cancellation
+checks and the relevant native timelapse set (150 passed, three existing ignored
+cases). A real small FFmpeg test produced all nine channel/tier outputs and
+prepared Interior/Rear before the preceding encode returned, reusing each source
+for all tiers. Updated installer validation and owner acceptance of this pipeline
+are pending. No measured full-archive speedup is claimed. Codex assisted with
+implementation and checks.
 
 ## Trip Viewer 0.14.0
 

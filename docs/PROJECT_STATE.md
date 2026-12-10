@@ -6,6 +6,36 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## 0.14.1 channel-preparation overlap (2026-12-10)
+
+The owner confirmed that the Windows `7689841` cache candidate encoded and played
+successfully. This confirms that candidate on the tested machine, not every
+hardware/codec combination. The next candidate is `0.14.1-rc.2` on the same
+`perf/reuse-timelapse-source` branch.
+
+A single per-trip prefetch worker now prepares the next requested camera channel
+when the current channel emits its first actual encoding-start progress event.
+Repeated tier/window/fallback events do not advance it again. It uses the same
+completed-source cache, writer lock, cancellation and free-space checks. Consumers
+still wait for completion when preparation is not finished; no timer predicts
+readiness. The worker joins before cache cleanup. Unselected channels and later
+trips are not prefetched. Failed speculative work leaves no successful job record;
+the normal job retries and reports its own outcome. Background preparation does
+not overwrite the current job's progress display.
+
+This policy is identical on Windows and Linux and adds no encoding concurrency.
+One stream-copy preparation may overlap existing encoding; actual speed depends
+on source/cache/output drive contention. Final outputs retain their existing
+archive-local atomic replacement, avoiding a new cross-volume commit/recovery
+protocol. Shared schema 13 and source media are unchanged.
+
+Validation: four focused event/ordering/cancellation tests and the relevant native
+timelapse set passed (150 passed, three existing ignored cases). The real small
+FFmpeg test passed all nine channel/tier outputs, preparing Interior and Rear
+while the preceding encoder's progress reader remained open. Each was prepared
+once and reused for all tiers. Updated installer validation and owner acceptance
+of this pipeline are pending.
+
 ## 0.14.1 local timelapse source reuse (2026-12-09)
 
 `perf/reuse-timelapse-source` starts at stable 0.14.0 (`fa47849`), independently

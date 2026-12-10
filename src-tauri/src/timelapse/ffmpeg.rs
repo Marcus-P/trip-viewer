@@ -946,7 +946,7 @@ fn prepared_input(
 /// segments into a single MP4 via the concat demuxer. No re-encode
 /// — ffmpeg runs in pure mux mode so memory and CPU are trivial.
 /// Output is the same total bitrate as the inputs combined.
-fn prepare_concat_source(
+pub(super) fn prepare_concat_source(
     sources: &[String],
     output: &Path,
     ffmpeg_path: &str,
