@@ -12,15 +12,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      SOURCE_SHA: 7689841c07b2a87a4c67068cc385f65f0cd48397
-      RELEASE_TAG: test-0.14.1-cache-7689841
+      SOURCE_SHA: 53e22a6b0ccbca67e213873c898eddd9be8913f9
+      RELEASE_TAG: test-0.14.1-prefetch-53e22a6
       CARGO_BUILD_JOBS: '2'
       NO_STRIP: 'true'
       APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 7689841c07b2a87a4c67068cc385f65f0cd48397
+          ref: 53e22a6b0ccbca67e213873c898eddd9be8913f9
           fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
@@ -52,7 +52,7 @@ jobs:
           chmod -R a+rX "$APPDIR"
           curl --fail --location --show-error https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o "$RUNNER_TEMP/runtime-x86_64"
           export LDAI_RUNTIME_FILE="$RUNNER_TEMP/runtime-x86_64"
-          export LDAI_OUTPUT="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.14.1-rc.1_amd64.AppImage"
+          export LDAI_OUTPUT="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.14.1-rc.2_amd64.AppImage"
           "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir "$APPDIR"
       - name: Verify bundled codecs and prepare the portable download
         env:
@@ -60,7 +60,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          IMAGE="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.14.1-rc.1_amd64.AppImage"
+          IMAGE="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.14.1-rc.2_amd64.AppImage"
           report_failure() {
             status=$?
             if [ "$status" != 0 ]; then
@@ -105,8 +105,9 @@ jobs:
 
           In Settings > Timelapse choose the existing FFmpeg binary if needed, then
           choose Local working cache on an internal drive. Run 8x, 16x and 60x for
-          a small trip and one camera together. Preparing source should occur once;
-          each tier still encodes separately. Finished videos stay in the archive.
+          a short trip with two channels at 8x together. The next channel source
+          is prepared during current encoding. Each tier still encodes separately.
+          Finished videos stay in the archive.
 
           The compressed source can be as large as the originals. The OS may keep
           pages in RAM; no video-sized heap buffer or forced swapping is used.
@@ -114,11 +115,13 @@ jobs:
           Cancel/completion remove owned trip work; OS file locks protect active
           caches during recovery cleanup. Cache data is not retained for later runs.
           No footage is uploaded. Source and dependency notices are included.
-          Codex assisted with development; no owner hardware acceptance is implied.
+          The owner accepted encoding/playback of the previous cache candidate;
+          this pipeline extension still needs focused owner acceptance.
+          Codex assisted with development.
           README
-          printf 'Trip Viewer timelapse cache test\nVersion: 0.14.1-rc.1\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared schema: 13\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
+          printf 'Trip Viewer timelapse cache test\nVersion: 0.14.1-rc.2\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared schema: 13\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
           (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-Cache-Test-0.14.1-rc.1-7689841-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-Cache-Test
+          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-Cache-Test-0.14.1-rc.2-53e22a6-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-Cache-Test
           (cd "$RUNNER_TEMP/archive-download" && sha256sum *.tar.gz > SHA256SUMS.txt)
       - name: Upload to the draft for exact-binary startup verification
         env:
@@ -127,10 +130,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-Cache-Test-0.14.1-rc.1-7689841-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
-          gh run watch 48390420626 --repo "$GITHUB_REPOSITORY" --exit-status --interval 30
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-Cache-Test-0.14.1-rc.2-53e22a6-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
+          gh run watch 48498499829 --repo "$GITHUB_REPOSITORY" --exit-status --interval 30
           WIN="$RUNNER_TEMP/windows-cache-test"
-          gh run download 48390420626 --repo "$GITHUB_REPOSITORY" --name "test-desktop-Windows-x64-$SOURCE_SHA" --dir "$WIN"
+          gh run download 48498499829 --repo "$GITHUB_REPOSITORY" --name "test-desktop-Windows-x64-$SOURCE_SHA" --dir "$WIN"
           grep -F "Commit: $SOURCE_SHA" "$WIN/BUILD_INFO.txt"
           (cd "$WIN" && sha256sum --check SHA256SUMS-Windows-x64.txt)
           mv "$WIN/BUILD_INFO.txt" "$WIN/BUILD_INFO-Windows.txt"
