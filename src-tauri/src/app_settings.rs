@@ -36,6 +36,9 @@ pub struct AppSettings {
     pub schema_version: u32,
     #[serde(default)]
     pub ffmpeg_path: Option<String>,
+    /// Machine-local temporary footage location, never stored in an archive.
+    #[serde(default)]
+    pub timelapse_cache_dir: Option<String>,
     #[serde(default)]
     pub ffmpeg_version: Option<String>,
     #[serde(default)]
