@@ -73,7 +73,7 @@ exact downloaded CI artifact before its prerelease publication.
 
 # Trip Viewer 0.14.1
 
-**Stable 0.14.1 promotion authorized after Windows/Ubuntu candidate acceptance.**
+**Published stable 0.14.1, following Windows/Ubuntu candidate acceptance and all-platform checks.**
 Based on published 0.14.0, independently of the 0.15 archive-management previews.
 
 ## Shared timelapse preparation and local working cache
@@ -835,7 +835,7 @@ and timelapse workflows were inherited from upstream.
 | 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
 | 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); current published stable baseline |
 | 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Release scope](#trip-viewer-0140); published stable; scoped Ubuntu owner checks and required all-platform CI passed; feedback/duration additions are included |
-| 0.14.1 | Shared timelapse sources, continuous channel preparation, configurable local cache, storage-stop UI and bounded OS-managed RAM use | [Detailed scope](#trip-viewer-0141); stable promotion after accepted candidates and checked develop integration |
+| 0.14.1 | Shared timelapse sources, continuous channel preparation, configurable local cache, storage-stop UI and bounded OS-managed RAM use | [Detailed scope](#trip-viewer-0141); published stable baseline after accepted candidates and checked develop/main integration |
 | 0.15.0-rc.1 | First archive-management preview: Trips/Folders sidebar, known media-container compression, read-only archive discovery and complete-inventory protection | [Preview scope](#archive-navigation-preview); not the completed collection design or a stable release |
 | 0.15.0-rc.2 | Combined saved-trip catalogs across original owners, retained equivalent versions and selection routing | [Archive navigation](#archive-navigation-preview); existing preview stage |
 | 0.15.0-rc.3 | Saved manual-merge/component hierarchy and per-owner saved-result summaries | [Saved grouping](#saved-manual-grouping-and-visible-results); existing preview stage |

@@ -19,9 +19,15 @@ An initial macOS test exposed a pre-existing noisy calibration-test assumption;
 its test-only correction is included. A separate queued ARM-Mac job was never
 assigned a runner and succeeded after a failed-job retry, reusing successful
 Linux/Windows checks. No protection was bypassed; explicit verified no-reply
-merge identities were checked. Stable packages are being built in
-[run 48867875480](https://github.com/Marcus-P/trip-viewer/actions/runs/48867875480);
-source integration is not evidence that publication is finished.
+merge identities were checked. [Stable 0.14.1](https://github.com/Marcus-P/trip-viewer/releases/tag/v0.14.1)
+was published successfully in [run 48867875480](https://github.com/Marcus-P/trip-viewer/actions/runs/48867875480).
+Windows NSIS, experimental universal macOS DMG, Ubuntu AppImage/DEB and portable
+bundle downloads all returned anonymous HTTP 200. Downloaded Windows and DEB
+checksums matched the release manifest/digests; the DEB reports version 0.14.1.
+Latest and the release tag resolve to main `da60b75`, and develop has the same
+head. Known private-address markers were absent from the checked packages and
+extracted Ubuntu binary/notices. This is scoped verification, not a universal
+hardware or exhaustive privacy claim.
 
 The [0.15 scope inventory](ARCHIVE_MANAGEMENT.md#015-scope-after-the-0141-baseline)
 separates implemented archive views/catalogs from partial-trip views, unindexed
@@ -31,7 +37,8 @@ improvements are inherited baseline behavior, not new 0.15 archive features.
 Integration verification: all application changes merged automatically; manual
 conflicts were limited to version files and documentation. TypeScript, 63 IPC
 bindings/13 migrations, 24 targeted settings/storage/navigation/folder tests and
-21 native archive tests passed. Timelapse backend/frontend sources match main
+21 native archive tests plus two complete-scope protection tests passed.
+Timelapse backend/frontend sources match main
 exactly, so their accepted encoding tests and platform packages are reused rather
 than repeated for this source-only archive checkpoint. No 0.15 installer was
 built or published by this synchronization.
