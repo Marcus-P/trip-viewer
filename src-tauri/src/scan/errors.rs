@@ -46,6 +46,7 @@ pub fn classify(err: &AppError) -> Classification {
         // mapped so an exhaustive match is future-proof.
         AppError::ImportAlreadyRunning
         | AppError::NoImportRunning
+        | AppError::StorageFull(_)
         | AppError::Db(_)
         | AppError::PathOutsideArchive { .. }
         | AppError::ArchiveSchemaTooNew { .. }

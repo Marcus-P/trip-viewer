@@ -1,8 +1,18 @@
-# Trip Viewer 0.15.0-rc.3
+# Trip Viewer 0.15.0-rc.4
 
-**Ubuntu acceptance candidate, not a stable release.** Existing-archive collection stage of
-[portable archive management](docs/ARCHIVE_MANAGEMENT.md), retaining the 0.14
-application features. The full collection design is not implemented yet.
+**Source integration checkpoint, not a packaged or stable release.** Existing-archive collection stage of
+[portable archive management](docs/ARCHIVE_MANAGEMENT.md), retaining the complete 0.14.1
+application baseline. The full collection design is not implemented yet.
+
+## Stable 0.14.1 baseline integration
+
+- Merge stable main `da60b75` normally, retaining both histories and all existing
+  archive-preview capabilities. Shared archive schema remains 13.
+- Include shared timelapse sources, continuous channel preparation, configurable
+  local cache and visible storage-stop handling from the 0.14.1 baseline.
+- Keep the 0.15 archive features separate from the stable release. This source
+  checkpoint does not create a new installer or certify unfinished copy-back,
+  partial-trip reconciliation or merge undo.
 
 ## Saved manual grouping and visible results
 
@@ -60,6 +70,55 @@ implemented stage. Browser checks use synthetic data and mocked native calls;
 real archive/media acceptance remains a separate user test. Package completion
 and publication are recorded in project state, including verification of the
 exact downloaded CI artifact before its prerelease publication.
+
+# Trip Viewer 0.14.1
+
+**Stable 0.14.1 promotion authorized after Windows/Ubuntu candidate acceptance.**
+Based on published 0.14.0, independently of the 0.15 archive-management previews.
+
+## Shared timelapse preparation and local working cache
+
+- Prepare each unchanged, ordered set of camera files once per active trip and
+  share the completed source between 8×, 16×, 60× and encoder fallback attempts.
+  This removes repeated full-source remuxes; each output still needs encoding.
+- Prepare the remaining selected camera sources serially while encoding is
+  already running. A single prefetch worker starts from actual encoder-start
+  events, shares completed sources, obeys cancellation and joins before cleanup.
+  It continues to the third channel without waiting for the second to encode.
+  Repeated tiers do not trigger extra preparation; encoding limits are unchanged.
+- Stop the entire run when cache/output storage drops below the 4-GiB safety
+  reserve or a disk-full write fails. Show the reason and recovery instructions
+  in the Timelapse view. Keep completed outputs and return interrupted jobs to
+  pending; do not retry an out-of-space write with another encoder.
+- Add **Settings → Timelapse → Local working cache** with a folder picker and
+  system default. Prefer an internal SSD when originals are on an external drive.
+  The default is the application's local cache directory. Final timelapses stay
+  in the archive and replacement outputs retain the existing atomic-write path.
+- Use the operating system file cache on Windows and Linux. Do not allocate a
+  second full-video RAM buffer, pin memory or rely on swap being faster. Existing
+  live RAM checks and encoder-concurrency limits remain active.
+- Serialize preparation writes; publish only successful, nonempty sources whose
+  input size/modification fingerprints remain unchanged. Preserve source order,
+  camera gaps, per-tier curves and existing GPU/CPU fallback behavior.
+- Keep work files only for the current trip and remove them after completion or
+  cancellation. Identify abandoned cache directories by a format marker and an
+  available OS file lock, never an age guess; retain active caches and unrelated
+  user files. Check free disk space with overhead and a 4-GiB safety reserve.
+- Keep cache preferences machine-local. Shared archive schema stays 13; no
+  archive migration or new GPS parsing is introduced.
+
+Validation: the owner confirmed Windows encoding and playback of the first
+source-cache candidate. This extension passed five event/ordering/cancellation
+checks and the relevant native timelapse set (150 passed, three existing ignored
+cases). A real small FFmpeg test produced all nine channel/tier outputs and
+prepared Interior/Rear before the preceding encode returned, reusing each source
+for all tiers. The final missing-channel case passed its focused test. Windows
+also passed all five focused tests, installer build and silent installation;
+Ubuntu passed its build, codec gate, download checksums and exact-package start.
+The [updated acceptance download](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.1-prefetch-c8b64ea)
+is available. The owner accepted Ubuntu encoding and output playback of that candidate.
+The later continuous-prefetch and storage-stop correction has targeted native/UI
+checks; no additional hardware disk-full test or general speedup is claimed. Codex assisted with implementation and checks.
 
 # Trip Viewer 0.14.0
 
@@ -776,7 +835,11 @@ and timelapse workflows were inherited from upstream.
 | 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
 | 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); current published stable baseline |
 | 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Release scope](#trip-viewer-0140); published stable; scoped Ubuntu owner checks and required all-platform CI passed; feedback/duration additions are included |
-| 0.15.0-rc.1 | First archive-management preview: Trips/Folders sidebar, known media-container compression, read-only archive discovery and complete-inventory protection | [Candidate scope](#trip-viewer-0150-rc1); not the completed collection design or a stable release |
+| 0.14.1 | Shared timelapse sources, continuous channel preparation, configurable local cache, storage-stop UI and bounded OS-managed RAM use | [Detailed scope](#trip-viewer-0141); stable promotion after accepted candidates and checked develop integration |
+| 0.15.0-rc.1 | First archive-management preview: Trips/Folders sidebar, known media-container compression, read-only archive discovery and complete-inventory protection | [Preview scope](#archive-navigation-preview); not the completed collection design or a stable release |
+| 0.15.0-rc.2 | Combined saved-trip catalogs across original owners, retained equivalent versions and selection routing | [Archive navigation](#archive-navigation-preview); existing preview stage |
+| 0.15.0-rc.3 | Saved manual-merge/component hierarchy and per-owner saved-result summaries | [Saved grouping](#saved-manual-grouping-and-visible-results); existing preview stage |
+| 0.15.0-rc.4 | Integrate the complete 0.14.1 baseline while retaining the rc.3 archive capabilities | [Source integration](#stable-0141-baseline-integration); no new package or completed archive-management claim |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.

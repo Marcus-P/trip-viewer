@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Keep native test failures visible in GitHub check annotations as well as logs."""
 import collections
+import os
 import pathlib
 import re
 import shutil
@@ -20,6 +21,9 @@ info = subprocess.check_output([rustc, "-vV"], text=True, encoding="utf-8")
 host = re.search(r"^host: (\S+)$", info, re.M)[1]
 command = [cargo, "test", "--quiet", "--manifest-path", "src-tauri/Cargo.toml", "--locked",
            "--release", "--target", host]
+test_filter = os.environ.get("TRIPVIEWER_NATIVE_TEST_FILTER", "")
+if test_filter:
+    command.append(test_filter)
 process = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
 tail = collections.deque(maxlen=100)

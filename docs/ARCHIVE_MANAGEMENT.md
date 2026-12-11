@@ -1,7 +1,7 @@
 # Portable archive views and safe trip separation
 
-Status: next feature release, provisionally 0.15; not in published 0.14.0.
-The local rc.3 implementation indexes persisted trips across existing owners,
+Status: 0.15 source integration after stable-main 0.14.1; not a new packaged release.
+The rc.4 source retains the rc.3 implementation, which indexes persisted trips across existing owners,
 including overlapping stores, and routes selected trips to their original owner.
 Trips/Folders are collection views, not another database. Exact equivalent
 memberships retain selectable references to every original saved version.
@@ -11,6 +11,62 @@ for verification. No shared database schema change is proposed.
 Requirements and workflow concepts are from @Marcus-P; Codex
 assisted with source investigation and design wording. Existing upstream code,
 authorship and MIT notices retain their own provenance.
+
+## 0.15 scope after the 0.14.1 baseline
+
+Integration baseline: main `da60b75` after checked PR31 promotion. Package
+publication and targeted integration checks are recorded in project state.
+
+The 0.15 archive candidate retains the complete stable application. The 0.14.1
+source cache, continuous channel preparation, storage-stop UI and machine-local
+cache settings belong to its baseline, not to new archive-management features.
+The shared archive database remains schema 13. A normal merge of stable main
+preserves both lines of work; no public history rewrite or upstream PR replacement
+is part of this synchronization.
+
+| Addition beyond 0.14.1 | Implemented state | Main boundary |
+| --- | --- | --- |
+| Discover existing archives above/below a selected folder | Discover owner boundaries without creating a replacement parent database | `archive/discovery.rs`, archive IPC and selection dialog |
+| Combined saved-trip collection | Read existing owner stores in consistent snapshots; route selection back to its real owner and IDs | `archive/catalog.rs`, `archive/stored.rs` |
+| Flat Trips / compressed Folders sidebar | Keep meaningful user groups, compress verified technical media containers and retain view/selection state | `CollectionTripList`, `TripFolderList`, archive-navigation state |
+| Saved alternatives and manual-merge hierarchy | Retain equivalent saved versions; show component trips only with actual saved merge proof; surface conflicts | `archive/arrangements.rs`, catalog and collection sidebar |
+| Saved-result summaries before selection | Display each saved owner's own timelapse/tag counts, preserving output provenance | Owner snapshot and collection sidebar |
+| Scan and recording-container boundaries | Reject partial inventory replacement and keep independent VIOFO recording containers separate | `scan/scope.rs`, `scan/mod.rs` |
+
+These are implemented source/preview capabilities, not a declaration that all
+archive-management requirements are finished. Original saved stores, contributor
+authorship and release/version history remain authoritative.
+
+### Still unfinished
+
+- Playback/analysis of a subtree containing only part of a merged trip. Existing
+  complete saved groups/components are not general partial-trip projections.
+- Safely reconcile new unindexed media with collections and overlapping owners,
+  without treating an incomplete scan as a complete replacement inventory.
+- Reconcile copied-out/returned subtrees and independently changed annotations,
+  preserving conflicts instead of choosing the newest file automatically.
+- Safe merge undo with sufficient provenance and preservation of later edits.
+  Showing an existing saved component is not an undo operation.
+
+Photo association/viewing and prioritized background GPS for unselected trips
+remain separately documented ideas; this preview does not implement them merely
+by displaying Photo containers or retaining existing GPS results.
+
+### Separable contribution order
+
+1. Isolate inventory-scope protection and proven recording-container separation.
+2. Offer read-only owner discovery and saved-result access, retaining existing
+   store/ID boundaries.
+3. Offer the combined saved-trip catalog and provenance-aware alternatives.
+4. Add the Trips/Folders presentation and saved manual-merge hierarchy on that
+   catalog; do not make a UI view authorize cross-owner database writes.
+5. Implement writable reconciliation and safe undo only after their remaining
+   data-preservation requirements have focused evidence.
+
+These are dependency-aware options for review, not commitments or instructions
+for @chrisl8. The upstream maintainer can choose scope and order. The existing
+VIOFO contribution remains independent. Future contributions should use current
+upstream code style and refresh upstream before preparing their actual diffs.
 
 ## Goal and 0.14 baseline
 
