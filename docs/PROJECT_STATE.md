@@ -6,6 +6,41 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## 0.14.1 stable promotion authorized (2026-12-11)
+
+The owner accepted the Ubuntu `c8b64ea` candidate for encoding and output playback
+on two tested clips, reporting roughly 23 minutes for one approximately 11-GB
+three-channel workload with all three tiers. Treat this as a scoped observation,
+not a reproducible benchmark or a universal speedup claim. One attempt failed
+with insufficient storage, motivating the correction below. Windows acceptance
+of the earlier shared-source candidate remains recorded separately.
+
+The owner authorized normal integration through develop, stable main promotion
+and all desktop packages. Stable metadata is finalized as 0.14.1 relative to the
+published 0.14.0; the 0.15 archive features are not included. Retain protected PR
+checks, explicit no-reply server merge identities and source/contributor notices.
+Publication is established only by the actual successful release workflow.
+
+Preparation now continues through remaining selected channels after the first
+actual encoder-start event. It stays serial, shares completed cache sources and
+joins before cleanup. It no longer waits for the next channel to encode before
+preparing another channel. Disk capacity still bounds work; encoding concurrency
+is unchanged.
+
+A run-wide guard checks the cache and output volumes at FFmpeg progress events,
+including background preparation. Dropping below the 4-GiB safety reserve stops
+all active work. Known disk-full errors and insufficient source-cache capacity
+also stop the batch without pointless GPU/CPU retries. The closing event carries
+a visible reason and retry instructions. Interrupted jobs return to pending,
+partial files are cleaned, and previously completed outputs are retained.
+The shared archive schema stays 13; no original footage is changed.
+
+Local validation: targeted UI/result-state checks, TypeScript/interfaces and 155
+native timelapse tests passed. Real FFmpeg and normal protected platform checks
+are recorded by their runs; owner acceptance of the earlier pipeline does not
+claim a new hardware disk-full test. Next, synchronize the separate 0.15 archive
+branch from the released main and inventory implemented versus unfinished work.
+
 ## 0.14.1 channel-preparation overlap (2026-12-10)
 
 The owner confirmed that the Windows `7689841` cache candidate encoded and played

@@ -71,6 +71,7 @@ export interface TimelapseDoneEvent {
   done: number;
   failed: number;
   cancelled: boolean;
+  errorMessage?: string | null;
 }
 
 export interface TimelapseEncodingProgress {

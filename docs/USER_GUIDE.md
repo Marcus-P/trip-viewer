@@ -272,8 +272,8 @@ per channel without re-encoding it. It is not just GPS or metadata extraction.
 hardware-to-CPU retry. Different source files/order or changed input fingerprints
 require a new preparation. Each tier still performs its own encoding.
 
-When a channel starts encoding, one background worker can prepare the next
-selected channel. It does not wait for all current outputs to finish. At most
+When a channel starts encoding, one background worker prepares remaining
+selected channels in sequence, without waiting for each to start encoding. It does not wait for all current outputs to finish. At most
 one preparation writes at a time; the existing encoder limits still apply.
 Background preparation does not replace the current encoding progress display.
 If the next source is not yet ready, its consumer waits for actual completion.
@@ -288,6 +288,12 @@ buffer. Swap is not treated as guaranteed fast storage. Windows and Linux use
 the same cache policy and controls. A user-configured RAM-backed folder works as
 a normal seekable filesystem, but the application does not install a RAM-disk
 driver or promise that its whole cache remains physically in RAM.
+
+If the cache or output drive drops below the 4-GiB safety reserve, encoding stops
+and the Timelapse view keeps the reason visible. Source-cache capacity checks or
+actual disk-full errors also stop the run. Free space or change the cache folder,
+then choose **New & unfinished** to retry interrupted jobs. Completed outputs
+remain available; an interrupted output restarts rather than resuming mid-video.
 
 Work files are removed when the active trip completes or is cancelled. Following
 a process crash, the next cache use reclaims only marked, unlocked work directories;

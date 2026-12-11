@@ -76,6 +76,7 @@ pub struct TimelapseDoneEvent {
     pub done: u64,
     pub failed: u64,
     pub cancelled: bool,
+    pub error_message: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -135,6 +136,10 @@ pub fn run_timelapse_loop(
     }
     if let Err(e) = result {
         eprintln!("[timelapse] worker loop errored: {e}");
+        let _ = app.emit("timelapse:done", TimelapseDoneEvent {
+            total: 0, done: 0, failed: 0, cancelled: true,
+            error_message: Some(format!("Encoding stopped: {e}")),
+        });
     }
 }
 
@@ -183,6 +188,11 @@ fn run_inner(
         Some(path) => PathBuf::from(path),
         None => app.path().app_cache_dir().map_err(|error| AppError::Internal(format!("local cache directory unavailable: {error}")))?.join("timelapse"),
     };
+    let storage = Arc::new(super::storage::StorageGuard::new(cancel.clone(), vec![
+        (source_cache_root.clone(), "local working cache"),
+        (output_root.clone(), "archive output drive"),
+    ]));
+    storage.check();
     let gpu_failed = FallbackState::default();
 
     for chunk in &chunks {
@@ -281,9 +291,10 @@ fn run_inner(
         }
         let (encoding_started, starts) = mpsc::channel();
         thread::scope(|s| {
-            // Prepare only one channel ahead after an encoder actually starts.
+            // Prepare remaining channels serially once an encoder actually starts.
             // The common cache serializes writers and consumers wait for its
             // completion lock. No guessed delay or extra encoder is involved.
+            let storage_ref = &storage;
             s.spawn(move || {
                 super::prefetch::run(starts, &channel_order, cancel, |channel| {
                     let Ok(resolution) = resolve_channel_sources(
@@ -298,9 +309,15 @@ fn run_inner(
                     }
                     let result = prepared_sources.acquire(&resolution.sources, cancel, |path| {
                         ffmpeg::prepare_concat_source(
-                            &resolution.sources, path, ffmpeg_path, cancel, None,
+                            &resolution.sources, path, ffmpeg_path, cancel,
+                            Some(super::progress::Reporter::new(
+                                storage_ref.progress(None), "preparing", "copy", 0.0,
+                            )),
                         )
                     });
+                    if let Err(error) = &result {
+                        storage_ref.observe_error(error);
+                    }
                     if result.is_err() && !cancel.load(Ordering::Relaxed) {
                         // Speculative failure is not a failed encode job. The
                         // normal consumer retries and reports its own outcome.
@@ -352,6 +369,7 @@ fn run_inner(
                             item,
                             ctx_ref,
                             prepared_sources,
+                            storage_ref,
                             &encoding_started,
                             choice.encoder,
                             caps,
@@ -419,6 +437,7 @@ fn run_inner(
             done: final_done,
             failed: final_failed,
             cancelled,
+            error_message: storage.error(),
         },
     );
 
@@ -501,6 +520,7 @@ fn process_item(
     item: &WorkItem,
     ctx: &TripEncodeContext,
     prepared_sources: &super::prepared_source::PreparedSources,
+    storage: &Arc<super::storage::StorageGuard>,
     encoding_started: &mpsc::Sender<Channel>,
     encoder: Encoder,
     caps: &FfmpegCapabilities,
@@ -634,7 +654,7 @@ fn process_item(
     });
 
     let progress = super::prefetch::on_encoding_started(
-        progress,
+        storage.progress(Some(progress)),
         encoding_started.clone(),
         item.channel,
     );
@@ -704,6 +724,10 @@ fn process_item(
                 curve.len()
             );
             ProcessOutcome::Done
+        }
+        Err(ref error) if storage.observe_error(error) => {
+            let _ = reset_pending(db, item);
+            ProcessOutcome::Cancelled
         }
         Err(AppError::Internal(ref msg)) if msg == "cancelled" => {
             // Revert the row so a re-run picks this trip up.

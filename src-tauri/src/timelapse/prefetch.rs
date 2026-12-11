@@ -47,9 +47,7 @@ pub(super) fn run(
                 }
                 if !started.contains(&next) && !attempted.contains(&next) {
                     attempted.push(next);
-                    if prepare(next) {
-                        break;
-                    }
+                    prepare(next);
                 }
             }
         }
@@ -83,7 +81,7 @@ mod tests {
     }
 
     #[test]
-    fn prepares_only_the_next_channel_after_real_encoder_start() {
+    fn prepares_remaining_channels_without_waiting_for_the_first_encode_to_finish() {
         let cancel = new_cancel_flag();
         let (send, receive) = mpsc::channel();
         let (prepared, ready) = mpsc::channel();
@@ -103,10 +101,10 @@ mod tests {
             assert!(ready.try_recv().is_err());
             send.send(Channel::Front).unwrap();
             assert_eq!(ready.recv().unwrap(), Channel::Interior);
-            // Further tiers/windows/fallback for Front do not fetch Rear early.
+            // Rear becomes ready without waiting for Interior to encode.
+            assert_eq!(ready.recv().unwrap(), Channel::Rear);
             send.send(Channel::Front).unwrap();
             send.send(Channel::Interior).unwrap();
-            assert_eq!(ready.recv().unwrap(), Channel::Rear);
             drop(send);
         });
         assert!(ready.try_recv().is_err());

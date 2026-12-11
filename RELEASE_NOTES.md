@@ -1,6 +1,6 @@
-# Trip Viewer 0.14.1-rc.2
+# Trip Viewer 0.14.1
 
-**Release candidate for 0.14.1; stable publication requires acceptance.**
+**Stable 0.14.1 promotion authorized after Windows/Ubuntu candidate acceptance.**
 Based on published 0.14.0, independently of the 0.15 archive-management previews.
 
 ## Shared timelapse preparation and local working cache
@@ -8,10 +8,15 @@ Based on published 0.14.0, independently of the 0.15 archive-management previews
 - Prepare each unchanged, ordered set of camera files once per active trip and
   share the completed source between 8×, 16×, 60× and encoder fallback attempts.
   This removes repeated full-source remuxes; each output still needs encoding.
-- Overlap the next selected camera's source preparation with current encoding.
-  A single prefetch worker starts from actual encoder-start events, shares the
-  completed-source cache, obeys cancellation and joins before cleanup. Repeated
-  tiers do not trigger extra preparations. Encoding concurrency is unchanged.
+- Prepare the remaining selected camera sources serially while encoding is
+  already running. A single prefetch worker starts from actual encoder-start
+  events, shares completed sources, obeys cancellation and joins before cleanup.
+  It continues to the third channel without waiting for the second to encode.
+  Repeated tiers do not trigger extra preparation; encoding limits are unchanged.
+- Stop the entire run when cache/output storage drops below the 4-GiB safety
+  reserve or a disk-full write fails. Show the reason and recovery instructions
+  in the Timelapse view. Keep completed outputs and return interrupted jobs to
+  pending; do not retry an out-of-space write with another encoder.
 - Add **Settings → Timelapse → Local working cache** with a folder picker and
   system default. Prefer an internal SSD when originals are on an external drive.
   The default is the application's local cache directory. Final timelapses stay
@@ -38,8 +43,9 @@ for all tiers. The final missing-channel case passed its focused test. Windows
 also passed all five focused tests, installer build and silent installation;
 Ubuntu passed its build, codec gate, download checksums and exact-package start.
 The [updated acceptance download](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.1-prefetch-c8b64ea)
-is available. Owner acceptance of this new pipeline remains pending; no measured
-full-archive speedup is claimed. Codex assisted with implementation and checks.
+is available. The owner accepted Ubuntu encoding and output playback of that candidate.
+The later continuous-prefetch and storage-stop correction has targeted native/UI
+checks; no additional hardware disk-full test or general speedup is claimed. Codex assisted with implementation and checks.
 
 ## Trip Viewer 0.14.0
 

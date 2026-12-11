@@ -133,9 +133,9 @@ impl PreparedSources {
             .ok_or_else(|| AppError::Internal("source sizes overflow".into()))?;
         let required = estimate
             .saturating_add(estimate / 10)
-            .saturating_add(4 * 1024 * 1024 * 1024);
+            .saturating_add(super::storage::RESERVE);
         if crate::import::diskspace::free_disk_space(&self.root)? < required {
-            return Err(AppError::Internal("Not enough space in the local timelapse cache. Choose a cache folder on a larger drive.".into()));
+            return Err(AppError::StorageFull("Not enough space in the local timelapse cache. Choose a cache folder on a larger drive.".into()));
         }
         let partial = PrivateSource {
             path: self.root.join(format!("{}.mp4", uuid::Uuid::new_v4())),

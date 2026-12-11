@@ -572,7 +572,9 @@ export function TimelapseView() {
         {lastResult && !running && (
           <section className="mb-6 rounded-md border border-neutral-800 bg-neutral-900 p-3 text-sm">
             <div className="font-medium">
-              {lastResult.cancelled
+              {lastResult.errorMessage
+                ? "Timelapse run stopped"
+                : lastResult.cancelled
                 ? "Timelapse run cancelled"
                 : "Timelapse run complete"}
             </div>
@@ -586,6 +588,11 @@ export function TimelapseView() {
                 {lastResult.failed} failed
               </span>
             </div>
+            {lastResult.errorMessage && (
+              <p role="alert" className="mt-2 text-sm text-red-300">
+                {lastResult.errorMessage}
+              </p>
+            )}
             {durationMs !== null && (
               <p className="mt-1 text-xs text-neutral-400">
                 Total duration: {formatDurationShort(durationMs)}

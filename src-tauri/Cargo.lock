@@ -4706,7 +4706,7 @@ dependencies = [
 
 [[package]]
 name = "tripviewer"
-version = "0.14.1-rc.2"
+version = "0.14.1"
 dependencies = [
  "chrono",
  "dunce",

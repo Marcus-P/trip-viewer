@@ -664,7 +664,8 @@ fn with_processing_fallback(
     let profile = if failed.load(Ordering::Relaxed) { ProcessingProfile::SOFTWARE } else { preferred };
     match encode(profile) {
         Ok(path) => Ok(path),
-        Err(error) if profile != ProcessingProfile::SOFTWARE && !cancel.load(Ordering::Relaxed) => {
+        Err(error) if profile != ProcessingProfile::SOFTWARE && !cancel.load(Ordering::Relaxed)
+            && !super::storage::is_space_error(&error) => {
             failed.store(true, Ordering::Relaxed);
             eprintln!("[timelapse] hardware processing failed; retaining encoder with software processing: {error}");
             encode(ProcessingProfile::SOFTWARE).map_err(|fallback| {
@@ -710,7 +711,8 @@ fn with_cpu_fallback(
     let encoder = if gpu_failed.load(Ordering::Relaxed) { Encoder::LibX265 } else { preferred };
     match encode(encoder) {
         Ok(path) => Ok((path, encoder)),
-        Err(error) if encoder.is_hardware() && !cancel.load(Ordering::Relaxed) => {
+        Err(error) if encoder.is_hardware() && !cancel.load(Ordering::Relaxed)
+            && !super::storage::is_space_error(&error) => {
             gpu_failed.store(true, Ordering::Relaxed);
             eprintln!("[timelapse] GPU job failed; retrying once with CPU encoding: {error}");
             encode(Encoder::LibX265).map(|path| (path, Encoder::LibX265)).map_err(|cpu| {
@@ -1336,6 +1338,20 @@ fn tail_lines(s: &str, n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disk_full_does_not_retry_the_same_write_with_other_hardware() {
+        let cancel = super::super::worker::new_cancel_flag();
+        let failed = std::sync::atomic::AtomicBool::new(false);
+        let mut attempts = 0;
+        let result = with_cpu_fallback(Encoder::HevcNvenc, &cancel, &failed, |_| {
+            attempts += 1;
+            Err(AppError::StorageFull("synthetic capacity failure".into()))
+        });
+        assert!(result.is_err());
+        assert_eq!(attempts, 1);
+        assert!(!failed.load(Ordering::Relaxed));
+    }
 
     #[test]
     fn native_windows_scaling_keeps_device_frames_and_overrides_encoder_format() {
