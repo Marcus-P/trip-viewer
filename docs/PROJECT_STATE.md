@@ -44,7 +44,12 @@ macOS tests/package verification. Upstream freshness passed in run 48858523325.
 `fbc3df4`. Its author used the verified owner no-reply address; the committer is
 GitHub Webflow. The promotion branch adds only this record and the version index
 correction to the checked runtime. Owner acceptance of the earlier pipeline does
-not claim a new hardware disk-full test. Next, synchronize the separate 0.15 archive
+not claim a new hardware disk-full test. During main PR31 CI, an existing
+calibration cache test assumed that noisy wall-clock measurements must select
+one thread. macOS validly retained the baseline. The test now checks the actual
+cache/reuse contract and uses the existing bounded calibration budget; pure
+selection tests retain deterministic threshold coverage. Production calibration
+code is unchanged. Next, synchronize the separate 0.15 archive
 branch from the released main and inventory implemented versus unfinished work.
 
 ## 0.14.1 channel-preparation overlap (2026-12-10)
