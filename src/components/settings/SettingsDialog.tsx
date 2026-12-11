@@ -1,3 +1,4 @@
+import { SourceCacheConfig } from "../timelapse/SourceCacheConfig";
 import { useEffect } from "react";
 import {
   SETTINGS_SECTIONS,
@@ -86,7 +87,10 @@ export function SettingsDialog({
         >
           {section === "player" && <PlayerSettings />}
           {section === "general" && <GeneralSettings />}
-          {section === "timelapse" && <FfmpegConfig embedded onClose={onClose} />}
+          {section === "timelapse" && <>
+            <FfmpegConfig embedded onClose={onClose} />
+            <SourceCacheConfig />
+          </>}
           {section === "scan" && (
             <p className="text-sm text-neutral-400">
               Choose detection options for each scan in the Scan tab.

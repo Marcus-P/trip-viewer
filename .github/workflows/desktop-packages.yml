@@ -11,6 +11,10 @@ on:
         description: Temporary acceptance download (not a release)
         type: boolean
         default: true
+      native-test-filter:
+        description: Optional native test filter for focused validation
+        type: string
+        default: ''
       run-tests:
         description: Repeat native tests before packaging
         type: boolean
@@ -27,6 +31,9 @@ on:
       acceptance:
         type: boolean
         default: false
+      native-test-filter:
+        type: string
+        default: ''
       run-tests:
         type: boolean
         default: false
@@ -75,6 +82,8 @@ jobs:
         run: python scripts/prepare-release-licenses.py
       - name: Native Rust tests when relevant
         if: inputs.run-tests
+        env:
+          TRIPVIEWER_NATIVE_TEST_FILTER: ${{ inputs.native-test-filter }}
         run: python scripts/run-native-rust-tests.py
       - name: Build installer
         shell: bash

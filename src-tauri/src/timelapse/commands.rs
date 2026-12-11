@@ -20,6 +20,7 @@ use crate::timelapse::worker::{new_cancel_flag, run_timelapse_loop, SharedWorker
 #[serde(rename_all = "camelCase")]
 pub struct TimelapseSettings {
     pub ffmpeg_path: Option<String>,
+    pub cache_dir: Option<String>,
     pub capabilities: Option<FfmpegCapabilities>,
 }
 
@@ -31,8 +32,32 @@ pub async fn get_timelapse_settings(
     let capabilities = cached_capabilities(&s);
     Ok(TimelapseSettings {
         ffmpeg_path: s.ffmpeg_path,
+        cache_dir: s.timelapse_cache_dir,
         capabilities,
     })
+}
+
+/// Cache locations are machine-local; never write them into an archive.
+#[tauri::command]
+pub async fn set_timelapse_cache_dir(
+    path: Option<String>, settings: State<'_, AppSettingsHandle>,
+) -> Result<(), AppError> {
+    let path = path.map(|path| validate_cache_directory(std::path::Path::new(&path))).transpose()?;
+    settings.update(|settings| settings.timelapse_cache_dir = path)?;
+    Ok(())
+}
+
+fn validate_cache_directory(path: &std::path::Path) -> Result<String, AppError> {
+    let root = dunce::canonicalize(path)?;
+    if !root.is_dir() {
+        return Err(AppError::Internal("The local cache must be a writable folder".into()));
+    }
+    let probe = super::prepared_source::PrivateSource {
+        path: root.join(format!(".tripviewer-cache-check-{}", uuid::Uuid::new_v4())), remove: true,
+    };
+    let file = std::fs::OpenOptions::new().write(true).create_new(true).open(&probe.path)?;
+    drop(file);
+    Ok(root.to_string_lossy().into_owned())
 }
 
 fn cached_capabilities(s: &AppSettings) -> Option<FfmpegCapabilities> {

@@ -6,6 +6,126 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## 0.14.1 stable promotion authorized (2026-12-11)
+
+The owner accepted the Ubuntu `c8b64ea` candidate for encoding and output playback
+on two tested clips, reporting roughly 23 minutes for one approximately 11-GB
+three-channel workload with all three tiers. Treat this as a scoped observation,
+not a reproducible benchmark or a universal speedup claim. One attempt failed
+with insufficient storage, motivating the correction below. Windows acceptance
+of the earlier shared-source candidate remains recorded separately.
+
+The owner authorized normal integration through develop, stable main promotion
+and all desktop packages. Stable metadata is finalized as 0.14.1 relative to the
+published 0.14.0; the 0.15 archive features are not included. Retain protected PR
+checks, explicit no-reply server merge identities and source/contributor notices.
+Publication is established only by the actual successful release workflow.
+
+Preparation now continues through remaining selected channels after the first
+actual encoder-start event. It stays serial, shares completed cache sources and
+joins before cleanup. It no longer waits for the next channel to encode before
+preparing another channel. Disk capacity still bounds work; encoding concurrency
+is unchanged.
+
+A run-wide guard checks the cache and output volumes at FFmpeg progress events,
+including background preparation. Dropping below the 4-GiB safety reserve stops
+all active work. Known disk-full errors and insufficient source-cache capacity
+also stop the batch without pointless GPU/CPU retries. The closing event carries
+a visible reason and retry instructions. Interrupted jobs return to pending,
+partial files are cleaned, and previously completed outputs are retained.
+The shared archive schema stays 13; no original footage is changed.
+
+Local validation: targeted UI/result-state checks, TypeScript/interfaces and 155
+native timelapse tests passed. Real FFmpeg and normal protected platform checks
+are recorded by their runs; owner acceptance of the earlier pipeline does not
+claim a new hardware disk-full test. Next, synchronize the separate 0.15 archive
+branch from the released main and inventory implemented versus unfinished work.
+
+## 0.14.1 channel-preparation overlap (2026-12-10)
+
+The owner confirmed that the Windows `7689841` cache candidate encoded and played
+successfully. This confirms that candidate on the tested machine, not every
+hardware/codec combination. The next candidate is `0.14.1-rc.2` on the same
+`perf/reuse-timelapse-source` branch.
+
+A single per-trip prefetch worker now prepares the next requested camera channel
+when the current channel emits its first actual encoding-start progress event.
+Repeated tier/window/fallback events do not advance it again. It uses the same
+completed-source cache, writer lock, cancellation and free-space checks. Consumers
+still wait for completion when preparation is not finished; no timer predicts
+readiness. The worker joins before cache cleanup. Unselected channels and later
+trips are not prefetched. Missing channels are skipped, so a two-channel camera
+can prepare Rear even if Interior was included in the requested selection. Failed speculative work leaves no successful job record;
+the normal job retries and reports its own outcome. Background preparation does
+not overwrite the current job's progress display.
+
+This policy is identical on Windows and Linux and adds no encoding concurrency.
+One stream-copy preparation may overlap existing encoding; actual speed depends
+on source/cache/output drive contention. Final outputs retain their existing
+archive-local atomic replacement, avoiding a new cross-volume commit/recovery
+protocol. Shared schema 13 and source media are unchanged.
+
+Validation: five focused event/ordering/cancellation tests and the relevant native
+timelapse set passed (150 passed, three existing ignored cases). The real small
+FFmpeg test passed all nine channel/tier outputs, preparing Interior and Rear
+while the preceding encoder's progress reader remained open. Each was prepared
+once and reused for all tiers. The final missing-channel case passed its focused
+test without repeating the unchanged real-media encode. All five focused tests
+also passed on Windows; [run 48498926777](https://github.com/Marcus-P/trip-viewer/actions/runs/48498926777)
+built and silently installed the updated installer. [Run 48499061498](https://github.com/Marcus-P/trip-viewer/actions/runs/48499061498)
+built Ubuntu, passed its codec gate and staged both packages at source `c8b64ea`.
+Both downloaded packages passed checksums; the exact Ubuntu package started with
+separate Test data. The [acceptance prerelease](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.1-prefetch-c8b64ea)
+is published and both direct links returned anonymous HTTP 200. Stable Latest
+remains `v0.14.0`; main/develop remain `fa47849`. Owner acceptance of the new
+pipeline is pending. The initial package runs were cancelled for the final
+missing-channel adjustment rather than finishing superseded installers.
+
+## 0.14.1 local timelapse source reuse (2026-12-09)
+
+`perf/reuse-timelapse-source` starts at stable 0.14.0 (`fa47849`), independently
+of the 0.15 archive-collection branch. The candidate is `0.14.1-rc.1`.
+The 0.14 source was verified to remux and delete a full video-sized input for
+every tier/channel job, including separate single- and multi-window paths.
+
+A trip-lifetime `PreparedSources` cache now shares ordered, fingerprinted source
+sets across tiers and CPU fallback. A per-key mutex exposes only completed
+sources; a separate preparation mutex prevents competing large writes. The worker
+uses the configured machine-local folder or Tauri's per-user app cache directory.
+Final-output atomic replacement remains on the original archive volume. Shared
+schema 13, GPS interpretation, event curves and channel coverage stay unchanged.
+The settings panel explains source size, ownership and current-run lifetime.
+
+The implementation is identical in function on Windows/Linux: seekable temporary
+files with OS-managed page caching. There is no full-video heap allocation,
+forced swapping, Windows-only RAM-disk driver or Linux-only tmpfs dependency.
+Existing live-memory concurrency guards remain. Space checks retain 4 GiB plus
+10% mux overhead. Unique private work directories carry an OS-held file lock;
+cleanup reclaims only marked unlocked caches after actual process termination,
+not after a guessed delay. Other files and active caches are preserved.
+
+Validation: the relevant pre-lease native timelapse set passed 142 tests with
+three existing ignored integration cases. Targeted source-cache tests then passed
+with OS-lock cleanup. The real synthetic FFmpeg test generated F/I/R at all three
+tiers, verified playable outputs and asserted preparing only for the first tier
+per channel. Settings rendering, TypeScript and interface checks passed. Focused
+Windows source-cache tests passed (seven cases), with a built and verified
+installer in [run 48390420626](https://github.com/Marcus-P/trip-viewer/actions/runs/48390420626).
+[Run 48390936343](https://github.com/Marcus-P/trip-viewer/actions/runs/48390936343)
+built the Ubuntu package, passed its codec gate and staged both packages at
+source `7689841`. The downloaded Ubuntu tar passed external/internal checksums
+and started with separate Test application data. Settings UI checks cover folder
+selection, reset and failed-write handling. Owner real-data acceptance remains
+pending. A workflow filter permits the new Windows cache tests without
+re-running unrelated cases.
+The [downloadable acceptance prerelease](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.1-cache-7689841)
+is published with separate Test installation/settings. Both direct asset links
+returned HTTP 200 without authentication. Stable Latest remains `v0.14.0`; main
+and develop remain `fa47849`. Upstream freshness passed against `01e20d6`.
+No installed 0.14 application has been updated and no stable merge is authorized
+by these check results alone. A later source-preparation cache across separate
+runs would require an explicit bounded-retention policy; it is not implemented.
+
 ## Develop integrated; stable main promotion prepared (2026-12-05)
 
 [PR28](https://github.com/Marcus-P/trip-viewer/pull/28) merged as `e69afe1` after

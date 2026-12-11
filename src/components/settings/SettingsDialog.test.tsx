@@ -19,6 +19,8 @@ it("routes FFmpeg into the same settings dialog rather than a second modal", () 
   const section = useSettingsNavigation.getState().section!;
   const html = renderToStaticMarkup(<SettingsDialog open section={section} onClose={noop} />);
   expect(html).toContain("Path to ffmpeg executable");
+  expect(html).toContain("Local working cache");
+  expect(html).toContain("Finished timelapses stay in the archive");
   expect(html.match(/role="dialog"/g)).toHaveLength(1);
   expect(html.match(/fixed inset-0/g)).toHaveLength(1);
   expect(html).not.toContain("Speed unit");

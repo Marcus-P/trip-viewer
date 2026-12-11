@@ -1,12 +1,57 @@
-# Trip Viewer 0.14.0
+# Trip Viewer 0.14.1
 
-**Stable promotion prepared.** Retains the complete 0.13 feature set;
-0.14 establishes the shared schema-13 compatibility boundary and integrates
-current upstream before further fork releases. It is not a reduced PR21 build.
-See the [version scope index](#version-scope-index) for the incremental history.
-Source implementation, packaged build and owner acceptance are separate states.
-Develop integration PR #28 passed Linux, Windows and universal macOS CI and
-was merged. Stable publication remains pending the checked main promotion.
+**Stable 0.14.1 promotion authorized after Windows/Ubuntu candidate acceptance.**
+Based on published 0.14.0, independently of the 0.15 archive-management previews.
+
+## Shared timelapse preparation and local working cache
+
+- Prepare each unchanged, ordered set of camera files once per active trip and
+  share the completed source between 8×, 16×, 60× and encoder fallback attempts.
+  This removes repeated full-source remuxes; each output still needs encoding.
+- Prepare the remaining selected camera sources serially while encoding is
+  already running. A single prefetch worker starts from actual encoder-start
+  events, shares completed sources, obeys cancellation and joins before cleanup.
+  It continues to the third channel without waiting for the second to encode.
+  Repeated tiers do not trigger extra preparation; encoding limits are unchanged.
+- Stop the entire run when cache/output storage drops below the 4-GiB safety
+  reserve or a disk-full write fails. Show the reason and recovery instructions
+  in the Timelapse view. Keep completed outputs and return interrupted jobs to
+  pending; do not retry an out-of-space write with another encoder.
+- Add **Settings → Timelapse → Local working cache** with a folder picker and
+  system default. Prefer an internal SSD when originals are on an external drive.
+  The default is the application's local cache directory. Final timelapses stay
+  in the archive and replacement outputs retain the existing atomic-write path.
+- Use the operating system file cache on Windows and Linux. Do not allocate a
+  second full-video RAM buffer, pin memory or rely on swap being faster. Existing
+  live RAM checks and encoder-concurrency limits remain active.
+- Serialize preparation writes; publish only successful, nonempty sources whose
+  input size/modification fingerprints remain unchanged. Preserve source order,
+  camera gaps, per-tier curves and existing GPU/CPU fallback behavior.
+- Keep work files only for the current trip and remove them after completion or
+  cancellation. Identify abandoned cache directories by a format marker and an
+  available OS file lock, never an age guess; retain active caches and unrelated
+  user files. Check free disk space with overhead and a 4-GiB safety reserve.
+- Keep cache preferences machine-local. Shared archive schema stays 13; no
+  archive migration or new GPS parsing is introduced.
+
+Validation: the owner confirmed Windows encoding and playback of the first
+source-cache candidate. This extension passed five event/ordering/cancellation
+checks and the relevant native timelapse set (150 passed, three existing ignored
+cases). A real small FFmpeg test produced all nine channel/tier outputs and
+prepared Interior/Rear before the preceding encode returned, reusing each source
+for all tiers. The final missing-channel case passed its focused test. Windows
+also passed all five focused tests, installer build and silent installation;
+Ubuntu passed its build, codec gate, download checksums and exact-package start.
+The [updated acceptance download](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.1-prefetch-c8b64ea)
+is available. The owner accepted Ubuntu encoding and output playback of that candidate.
+The later continuous-prefetch and storage-stop correction has targeted native/UI
+checks; no additional hardware disk-full test or general speedup is claimed. Codex assisted with implementation and checks.
+
+## Trip Viewer 0.14.0
+
+Published stable baseline, retaining the complete 0.13 feature set and restoring
+the upstream-compatible shared schema-13 boundary. The details below record its
+incremental implementation history.
 
 ## Feedback routing and completed-run duration
 
@@ -710,8 +755,10 @@ and timelapse workflows were inherited from upstream.
 | 0.10.3 | Counter-free older-firmware VIOFO filenames, including mixed formats | [Detailed scope](#trip-viewer-0103) |
 | 0.11.0 | AMD AMF, Windows Intel QSV and Linux VA-API encoding paths | [Detailed scope](#trip-viewer-0110) |
 | 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
-| 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); current published stable baseline |
-| 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Candidate scope](#trip-viewer-0140-rc1); not a stable release; scoped Ubuntu checks passed, latest feedback/duration additions not yet packaged |
+| 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); earlier stable release |
+| 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Detailed scope](#trip-viewer-0140); published stable baseline |
+
+| 0.14.1 | Shared timelapse source preparation, configurable local working cache, bounded storage and OS-managed RAM use | [Candidate scope](#trip-viewer-0141-rc1); not yet a stable release |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.
