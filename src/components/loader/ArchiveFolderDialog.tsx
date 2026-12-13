@@ -46,7 +46,10 @@ export function ArchiveFolderDialog({ initialPath, onChoose, onClose }: {
       const controls = panel.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)");
       const first = controls?.[0];
       const last = controls?.[controls.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (!panel.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last?.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -105,7 +108,7 @@ export function ArchiveFolderDialog({ initialPath, onChoose, onClose }: {
         {busy && <p role="status" className="mt-2 text-sm">Reading folder…</p>}
         {error && <p role="alert" className="mt-2 break-all text-sm text-red-400">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
-          <button onClick={onClose} className="rounded bg-neutral-700 px-4 py-2 text-sm">Cancel</button>
+          <button autoFocus onClick={onClose} className="rounded bg-neutral-700 px-4 py-2 text-sm">Cancel</button>
           <button disabled={busy || !folder || !!error || path !== folder.path} onClick={() => onChoose(folder!.path)} className="rounded bg-blue-600 px-4 py-2 text-sm disabled:opacity-50">Open this folder</button>
         </div>
       </section>
