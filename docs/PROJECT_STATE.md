@@ -6,6 +6,32 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Verified Ubuntu rc.6 acceptance download (2026-12-13)
+
+Published isolated prerelease, application source `0bbd0a9`:
+https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.15.0-rc.6-0bbd0a9-ubuntu
+
+Ubuntu-only carrier `8da6023`, run `49133796586`, succeeded. The actual CI tar
+was downloaded and checked against GitHub's digest and both checksum inventories.
+Its metadata confirms rc.6, the pinned source, Evidence Test identity and schema
+13. The exact downloaded package mapped its native test window under Xvfb;
+production identity paths remained absent. Configured private-address markers
+were absent from the extracted CI app. Anonymous direct asset download returned
+HTTP 200. Tag/source points to `0bbd0a9`; Latest remains stable `v0.14.1`.
+
+Tar: `TripViewer-0.15.0-rc.6-0bbd0a9-Ubuntu-x86_64.tar.gz`.
+SHA256: `929b6e144f7d69c92b34b6acedb945fddcbbefa6e36a3f63417979a01c094892`.
+Extracted launcher: `TripViewer-0.15-Test-0bbd0a9/start.sh`.
+Local evidence: 83 scan tests, three reconciliation tests, TypeScript and 21
+focused navigation/settings tests passed. No main/develop or PR21 change.
+
+This fixes the independently reproduced RO-under-renamed-parent case and the
+inconspicuous discovery action. The owner's exact RO/channel layout is not yet
+confirmed; do not extend the result to all event-file layouts. Existing saved
+splits are retained and can be joined using existing same-owner Ctrl-click/Merge;
+no automatic regrouping, source-file moves or whole-archive rebuild was added.
+Actual owner desktop acceptance of rc.6 remains open.
+
 ## rc.6 discovery visibility and RO grouping correction (2026-12-13)
 
 Owner testing confirmed Scan new recordings populates the empty saved view;
