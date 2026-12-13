@@ -272,16 +272,20 @@ fn run_inner(
             choice = Choice::baseline(caps);
         }
         let pool_size = calibration::safe_parallelism(choice.concurrency).min(chunk.len()).max(1);
-        let cpu_pool_threads = Some((std::thread::available_parallelism().map(|n|n.get()).unwrap_or(2) / pool_size).clamp(1,8));
 
-        // Worker pool for this trip's (tier × channel) jobs. Every
-        // worker pulls the next index off `next_index` until the
-        // chunk drains or cancel fires. `thread::scope` joins all
-        // spawns before the outer for-loop advances, so the per-trip
-        // `ctx` borrow stays live for every reader.
-        let prepared_sources = super::prepared_source::PreparedSources::new(&source_cache_root);
+        // Finish a channel's selected tiers before releasing its source.
+        // Scoped workers join before cleanup; the per-trip context remains
+        // live for all encoders and the background preparation worker.
+        let prepared_sources = Arc::new(super::prepared_source::PreparedSources::new(&source_cache_root));
         let prepared_sources = &prepared_sources;
-        let next_index = AtomicUsize::new(0);
+        let recovery = prepared_sources.clone();
+        storage.set_recovery(Some(Arc::new(move || recovery.reclaim_prefetch())));
+        let channel_groups = group_work_by_channel(chunk);
+        let source_sets: Vec<Vec<String>> = channel_groups.iter().map(|items| {
+            resolve_channel_sources(&ctx.front_sources, &ctx.front_durations, items[0].channel)
+                .map(|resolution| resolution.sources).unwrap_or_default()
+        }).collect();
+        let source_sets = &source_sets;
         let ctx_ref: &TripEncodeContext = &ctx;
         let mut channel_order = Vec::new();
         for item in *chunk {
@@ -297,108 +301,121 @@ fn run_inner(
             let storage_ref = &storage;
             s.spawn(move || {
                 super::prefetch::run(starts, &channel_order, cancel, |channel| {
-                    let Ok(resolution) = resolve_channel_sources(
-                        &ctx_ref.front_sources,
-                        &ctx_ref.front_durations,
-                        channel,
-                    ) else {
-                        return false;
+                    let Some(index) = channel_order.iter().position(|candidate| *candidate == channel) else {
+                        return true;
                     };
-                    if resolution.sources.is_empty() {
-                        return false;
+                    let sources = &source_sets[index];
+                    if sources.is_empty() {
+                        return true;
                     }
-                    let result = prepared_sources.acquire(&resolution.sources, cancel, |path| {
+                    let result = prepared_sources.try_prefetch(sources, cancel, |path, local| {
                         ffmpeg::prepare_concat_source(
-                            &resolution.sources, path, ffmpeg_path, cancel,
+                            sources, path, ffmpeg_path, cancel,
                             Some(super::progress::Reporter::new(
-                                storage_ref.progress(None), "preparing", "copy", 0.0,
-                            )),
+                                prepared_sources.prefetch_progress(local.clone()), "preparing", "copy", 0.0,
+                            )), Some(local),
                         )
                     });
-                    if let Err(error) = &result {
-                        storage_ref.observe_error(error);
+                    match result {
+                        Ok(Some(_)) => true,
+                        Ok(None) => false,
+                        Err(_) => {
+                            // Speculation never fails the active encode. The
+                            // foreground job retries after earlier sources retire.
+                            eprintln!("[timelapse] source prefetch deferred for {}", channel.as_str());
+                            false
+                        }
                     }
-                    if result.is_err() && !cancel.load(Ordering::Relaxed) {
-                        // Speculative failure is not a failed encode job. The
-                        // normal consumer retries and reports its own outcome.
-                        eprintln!(
-                            "[timelapse] source prefetch unavailable for {}; normal job will retry",
-                            channel.as_str(),
-                        );
-                    }
-                    true
                 });
             });
-            for worker_id in 0..pool_size {
-                let encoding_started = encoding_started.clone();
-                let choice = &choice;
-                let gpu_failed = &gpu_failed;
-                let done = &done; let failed = &failed; let last_emit = &last_emit; let next_index = &next_index;
-                let output_root = &output_root;
-                s.spawn(move || {
-                    loop {
-                        if cancel.load(Ordering::Relaxed) || (worker_id > 0 &&
-                            (gpu_failed.encoder_failed.load(Ordering::Relaxed) || gpu_failed.processing_failed.load(Ordering::Relaxed)
-                            || calibration::safe_parallelism(pool_size) <= worker_id)) {
-                            break;
-                        }
-                        let i = next_index.fetch_add(1, Ordering::Relaxed);
-                        if i >= chunk.len() {
-                            break;
-                        }
-                        let item = &chunk[i];
+            for (channel_index, channel_items) in channel_groups.iter().enumerate() {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                let next_index = AtomicUsize::new(0);
+                let pool_size = pool_size.min(channel_items.len()).max(1);
+                let cpu_pool_threads = Some((std::thread::available_parallelism()
+                    .map(|n| n.get()).unwrap_or(2) / pool_size).clamp(1, 8));
+                thread::scope(|channel_scope| {
+                    for worker_id in 0..pool_size {
+                        let encoding_started = encoding_started.clone();
+                        let choice = &choice;
+                        let gpu_failed = &gpu_failed;
+                        let done = &done; let failed = &failed; let last_emit = &last_emit; let next_index = &next_index;
+                        let output_root = &output_root;
+                        channel_scope.spawn(move || {
+                            loop {
+                                if cancel.load(Ordering::Relaxed) || (worker_id > 0 &&
+                                    (gpu_failed.encoder_failed.load(Ordering::Relaxed) || gpu_failed.processing_failed.load(Ordering::Relaxed)
+                                    || calibration::safe_parallelism(pool_size) <= worker_id)) {
+                                    break;
+                                }
+                                let i = next_index.fetch_add(1, Ordering::Relaxed);
+                                if i >= channel_items.len() {
+                                    break;
+                                }
+                                let item = channel_items[i];
 
-                        // Top-of-loop emit so failure paths (which return
-                        // ProcessOutcome::Failed without doing IO) still
-                        // surface a "now working on…" event rather than
-                        // hiding behind a stale current_*.
-                        emit_progress_throttled(
-                            app,
-                            total,
-                            &done,
-                            &failed,
-                            &last_emit,
-                            EMIT_INTERVAL,
-                            Some(item),
-                        );
+                                // Top-of-loop emit so failure paths (which return
+                                // ProcessOutcome::Failed without doing IO) still
+                                // surface a "now working on…" event rather than
+                                // hiding behind a stale current_*.
+                                emit_progress_throttled(
+                                    app,
+                                    total,
+                                    &done,
+                                    &failed,
+                                    &last_emit,
+                                    EMIT_INTERVAL,
+                                    Some(item),
+                                );
 
-                        match process_item(
-                            app,
-                            db,
-                            cancel,
-                            item,
-                            ctx_ref,
-                            prepared_sources,
-                            storage_ref,
-                            &encoding_started,
-                            choice.encoder,
-                            caps,
-                            choice,
-                            ffmpeg_path,
-                            &output_root,
-                            cpu_pool_threads,
-                            &gpu_failed,
-                        ) {
-                            ProcessOutcome::Done => {
-                                done.fetch_add(1, Ordering::Relaxed);
+                                match process_item(
+                                    app,
+                                    db,
+                                    cancel,
+                                    item,
+                                    ctx_ref,
+                                    prepared_sources,
+                                    storage_ref,
+                                    &encoding_started,
+                                    choice.encoder,
+                                    caps,
+                                    choice,
+                                    ffmpeg_path,
+                                    &output_root,
+                                    cpu_pool_threads,
+                                    &gpu_failed,
+                                ) {
+                                    ProcessOutcome::Done => {
+                                        done.fetch_add(1, Ordering::Relaxed);
+                                    }
+                                    ProcessOutcome::Failed => {
+                                        failed.fetch_add(1, Ordering::Relaxed);
+                                    }
+                                    ProcessOutcome::Cancelled => {
+                                        // Cancel flag is already set by the
+                                        // user; the chunk-loop's top-level
+                                        // check fires on the next iteration.
+                                        break;
+                                    }
+                                }
                             }
-                            ProcessOutcome::Failed => {
-                                failed.fetch_add(1, Ordering::Relaxed);
-                            }
-                            ProcessOutcome::Cancelled => {
-                                // Cancel flag is already set by the
-                                // user; the chunk-loop's top-level
-                                // check fires on the next iteration.
-                                break;
-                            }
-                        }
+                        });
                     }
                 });
+                let sources = &source_sets[channel_index];
+                // Release only after every selected tier for this channel has
+                // joined. Shared input sets remain until their final consumer.
+                if !source_sets.iter().skip(channel_index + 1).any(|future| future == sources) {
+                    prepared_sources.finish_channel(sources);
+                }
             }
             // Each worker owns a sender; closing the final one ends prefetch.
             // The scope joins preparation before the source cache is dropped.
             drop(encoding_started);
         });
+        storage.set_recovery(None);
         if gpu_failed.encoder_failed.load(Ordering::Relaxed) || gpu_failed.processing_failed.load(Ordering::Relaxed) {
             let _ = settings.update(|s| s.timelapse_calibration.clear());
             let _ = app.emit("timelapse:calibration", calibration::Status { state: "safe", message: "Hardware fallback occurred; calibration cleared and new work is sequential.".into() });
@@ -461,6 +478,19 @@ fn group_work_by_trip(work: &[WorkItem]) -> Vec<&[WorkItem]> {
     }
     chunks.push(&work[start..]);
     chunks
+}
+
+/// Keep every selected tier of one camera together before retiring its source.
+fn group_work_by_channel(work: &[WorkItem]) -> Vec<Vec<&WorkItem>> {
+    let mut groups: Vec<Vec<&WorkItem>> = Vec::new();
+    for item in work {
+        if let Some(group) = groups.iter_mut().find(|group| group[0].channel == item.channel) {
+            group.push(item);
+        } else {
+            groups.push(vec![item]);
+        }
+    }
+    groups
 }
 
 /// Emit a `timelapse:progress` event if the throttle interval has
@@ -1371,6 +1401,22 @@ mod tests {
     }
 
     #[test]
+    fn channel_groups_keep_all_selected_tiers_together_in_requested_channel_order() {
+        let mut work = Vec::new();
+        for tier in [Tier::Tier8x, Tier::Tier16x, Tier::Tier60x] {
+            for channel in [Channel::Rear, Channel::Front] {
+                work.push(WorkItem { trip_id: "synthetic".into(), tier, channel });
+            }
+        }
+        let groups = group_work_by_channel(&work);
+        assert_eq!(groups.len(), 2);
+        assert!(groups[0].iter().all(|item| item.channel == Channel::Rear));
+        assert!(groups[1].iter().all(|item| item.channel == Channel::Front));
+        assert_eq!(groups[0].iter().map(|item| item.tier).collect::<Vec<_>>(),
+            vec![Tier::Tier8x, Tier::Tier16x, Tier::Tier60x]);
+    }
+
+    #[test]
     fn append_segment_points_trims_to_duration_and_offsets() {
         let mut out = Vec::new();
         // A parking-mode clip: 180s video, but GPS samples run out to
@@ -1613,7 +1659,6 @@ mod tests {
         let binary = std::env::var("TRIPVIEWER_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
         let caps = ffmpeg::probe_ffmpeg(&binary).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let prepared = super::super::prepared_source::PreparedSources::new(dir.path());
         let mut masters = Vec::new();
         for (stamp, sequence) in [("120000", 1), ("120002", 4)] {
             for (offset, channel) in [(0, "F"), (1, "I"), (2, "R")] {
@@ -1635,89 +1680,104 @@ mod tests {
                 if channel == "F" { masters.push(path.to_string_lossy().into_owned()); }
             }
         }
-        let gpu_failed = FallbackState::default();
-        let cancel = new_cancel_flag();
-        let (encoding_started, starts) = mpsc::channel();
-        let (prefetched, ready) = mpsc::channel();
-        let ready = Arc::new(Mutex::new(ready));
-        let overlapped = Arc::new(AtomicUsize::new(0));
-        let prefetch_count = AtomicUsize::new(0);
-        thread::scope(|scope| {
-            let prepared = &prepared;
-            let binary = &binary;
-            let masters = &masters;
-            let cancel = &cancel;
-            let prefetch_count = &prefetch_count;
-            scope.spawn(move || {
-                super::super::prefetch::run(
-                    starts,
-                    &[Channel::Front, Channel::Interior, Channel::Rear],
-                    cancel,
-                    |channel| {
-                        let resolved = resolve_channel_sources(masters, &[2.0, 2.0], channel).unwrap();
-                        prepared.acquire(&resolved.sources, cancel, |path| {
-                            prefetch_count.fetch_add(1, Ordering::Relaxed);
-                            ffmpeg::prepare_concat_source(&resolved.sources, path, binary, cancel, None)
-                        }).unwrap();
-                        prefetched.send(channel).unwrap();
-                        true
-                    },
-                );
-            });
-            for channel in [Channel::Front, Channel::Interior, Channel::Rear] {
-                let resolved = resolve_channel_sources(&masters, &[2.0, 2.0], channel).unwrap();
-                assert_eq!(resolved.sources.len(), 2);
-                for tier in [Tier::Tier8x, Tier::Tier16x, Tier::Tier60x] {
-                    let events = if matches!(tier, Tier::Tier8x) { vec![] }
-                        else { vec![EventWindow { start_s: 1.0, end_s: 2.0 }] };
-                    let curve = crate::timelapse::speed_curve::build_curve(&events, tier, 4.0);
-                    let curve = crate::timelapse::speed_curve::sanitize_for_encode(&curve, 0.1);
-                    let reports = Arc::new(Mutex::new(Vec::new()));
-                    let sink = reports.clone();
-                    let ready = ready.clone();
-                    let overlapped = overlapped.clone();
-                    let started = AtomicBool::new(false);
-                    let callback: ProgressCallback = Arc::new(move |p| {
-                        if p.phase == "encoding" && !started.swap(true, Ordering::Relaxed)
-                            && matches!(tier, Tier::Tier8x) && channel != Channel::Rear
-                        {
-                            // Hold the encoder's progress reader open until the
-                            // next source is ready: prefetch cannot depend on this
-                            // encode returning. The timeout is only a test guard.
-                            let next = ready.lock().unwrap().recv_timeout(Duration::from_secs(30)).unwrap();
-                            assert_eq!(next, if channel == Channel::Front { Channel::Interior } else { Channel::Rear });
-                            overlapped.fetch_add(1, Ordering::Relaxed);
-                        }
-                        sink.lock().unwrap().push(p);
-                    });
-                    let callback = super::super::prefetch::on_encoding_started(
-                        callback, encoding_started.clone(), channel,
+        let source_size = masters.iter().map(|path| fs::metadata(path).unwrap().len()).sum::<u64>();
+        for limited in [false, true] {
+            let prepared = super::super::prepared_source::PreparedSources::new(dir.path());
+            let prepared = if limited {
+                prepared.with_test_budget(super::super::storage::RESERVE + source_size + source_size / 10 + 1)
+            } else {
+                prepared
+            };
+            let gpu_failed = FallbackState::default();
+            let cancel = new_cancel_flag();
+            let (encoding_started, starts) = mpsc::channel();
+            let (prefetched, ready) = mpsc::channel();
+            let ready = Arc::new(Mutex::new(ready));
+            let overlapped = Arc::new(AtomicUsize::new(0));
+            let prefetch_count = AtomicUsize::new(0);
+            thread::scope(|scope| {
+                let prepared = &prepared;
+                let binary = &binary;
+                let masters = &masters;
+                let cancel = &cancel;
+                let prefetch_count = &prefetch_count;
+                scope.spawn(move || {
+                    super::super::prefetch::run(
+                        starts,
+                        &[Channel::Front, Channel::Interior, Channel::Rear],
+                        cancel,
+                        |channel| {
+                            let resolved = resolve_channel_sources(masters, &[2.0, 2.0], channel).unwrap();
+                            let result = prepared.try_prefetch(&resolved.sources, cancel, |path, local| {
+                                prefetch_count.fetch_add(1, Ordering::Relaxed);
+                                ffmpeg::prepare_concat_source(&resolved.sources, path, binary, cancel, None, Some(local))
+                            }).unwrap();
+                            if result.is_some() {
+                                prefetched.send(channel).unwrap();
+                                true
+                            } else {
+                                false
+                            }
+                        },
                     );
-                    let output = dir.path().join(format!("{}-{}.mp4", tier.as_str(), channel.as_str()));
-                    let scratch = dir.path().join(format!("scratch-{}-{}", tier.as_str(), channel.as_str()));
-                    let args = EncodeArgs {
-                        prepared_sources: Some(&prepared),
-                        ffmpeg_path: &binary, vaapi_device: caps.vaapi_device.as_deref(),
-                        decoder_device: caps.decoder_device.as_deref(),
-                        filter_threads: 2,
-                        processing: ProcessingProfile { decoder: caps.decoder, software_scale: caps.software_processing, gpu_scale: None },
-                        source_paths: &resolved.sources, output_path: &output,
-                        tier, channel, encoder: Encoder::pick(&caps), curve: &curve,
-                        scratch_dir: &scratch, cpu_pool_threads: Some(1), software_input: false, progress: Some(callback),
-                    };
-                    let (path, _) = ffmpeg::encode_with_cpu_fallback(&args, cancel, &gpu_failed).unwrap();
-                    let meta = crate::metadata::mp4_probe::probe(&path).unwrap();
-                    assert!(meta.duration_s > 0.0, "empty output for {} {}", tier.as_str(), channel.as_str());
-                    let reports = reports.lock().unwrap();
-                    assert_eq!(reports.iter().any(|p| p.phase == "preparing"), matches!((channel, tier), (Channel::Front, Tier::Tier8x)));
-                    assert!(reports.iter().any(|p| p.phase == "encoding" && p.processed_seconds > 0.0));
-                    assert!(reports.iter().all(|p| p.processed_seconds.is_finite() && p.processed_seconds <= p.total_seconds));
+                });
+                for channel in [Channel::Front, Channel::Interior, Channel::Rear] {
+                    let resolved = resolve_channel_sources(&masters, &[2.0, 2.0], channel).unwrap();
+                    assert_eq!(resolved.sources.len(), 2);
+                    for tier in [Tier::Tier8x, Tier::Tier16x, Tier::Tier60x] {
+                        let events = if matches!(tier, Tier::Tier8x) { vec![] }
+                            else { vec![EventWindow { start_s: 1.0, end_s: 2.0 }] };
+                        let curve = crate::timelapse::speed_curve::build_curve(&events, tier, 4.0);
+                        let curve = crate::timelapse::speed_curve::sanitize_for_encode(&curve, 0.1);
+                        let reports = Arc::new(Mutex::new(Vec::new()));
+                        let sink = reports.clone();
+                        let ready = ready.clone();
+                        let overlapped = overlapped.clone();
+                        let started = AtomicBool::new(false);
+                        let callback: ProgressCallback = Arc::new(move |p| {
+                            if p.phase == "encoding" && !started.swap(true, Ordering::Relaxed)
+                                && matches!(tier, Tier::Tier8x) && channel != Channel::Rear && !limited
+                            {
+                                // Hold the encoder's progress reader open until the
+                                // next source is ready: prefetch cannot depend on this
+                                // encode returning. The timeout is only a test guard.
+                                let next = ready.lock().unwrap().recv_timeout(Duration::from_secs(30)).unwrap();
+                                assert_eq!(next, if channel == Channel::Front { Channel::Interior } else { Channel::Rear });
+                                overlapped.fetch_add(1, Ordering::Relaxed);
+                            }
+                            sink.lock().unwrap().push(p);
+                        });
+                        let callback = super::super::prefetch::on_encoding_started(
+                            callback, encoding_started.clone(), channel,
+                        );
+                        let output = dir.path().join(format!("{}-{}.mp4", tier.as_str(), channel.as_str()));
+                        let scratch = dir.path().join(format!("scratch-{}-{}", tier.as_str(), channel.as_str()));
+                        let args = EncodeArgs {
+                            prepared_sources: Some(&prepared),
+                            ffmpeg_path: &binary, vaapi_device: caps.vaapi_device.as_deref(),
+                            decoder_device: caps.decoder_device.as_deref(),
+                            filter_threads: 2,
+                            processing: ProcessingProfile { decoder: caps.decoder, software_scale: caps.software_processing, gpu_scale: None },
+                            source_paths: &resolved.sources, output_path: &output,
+                            tier, channel, encoder: Encoder::pick(&caps), curve: &curve,
+                            scratch_dir: &scratch, cpu_pool_threads: Some(1), software_input: false, progress: Some(callback),
+                        };
+                        let (path, _) = ffmpeg::encode_with_cpu_fallback(&args, cancel, &gpu_failed).unwrap();
+                        let meta = crate::metadata::mp4_probe::probe(&path).unwrap();
+                        assert!(meta.duration_s > 0.0, "empty output for {} {}", tier.as_str(), channel.as_str());
+                        let reports = reports.lock().unwrap();
+                        assert_eq!(reports.iter().any(|p| p.phase == "preparing"), matches!(tier, Tier::Tier8x) && (limited || channel == Channel::Front));
+                        assert!(reports.iter().any(|p| p.phase == "encoding" && p.processed_seconds > 0.0));
+                        assert!(reports.iter().all(|p| p.processed_seconds.is_finite() && p.processed_seconds <= p.total_seconds));
+                    }
+                    prepared.finish_channel(&resolved.sources);
                 }
-            }
-            drop(encoding_started);
-        });
-        assert_eq!(prefetch_count.load(Ordering::Relaxed), 2);
-        assert_eq!(overlapped.load(Ordering::Relaxed), 2);
+                drop(encoding_started);
+            });
+            assert_eq!(prefetch_count.load(Ordering::Relaxed), if limited { 0 } else { 2 });
+            assert_eq!(overlapped.load(Ordering::Relaxed), if limited { 0 } else { 2 });
+            assert!(!cancel.load(Ordering::Relaxed));
+        }
     }
 
     #[test]

@@ -1,3 +1,29 @@
+# Trip Viewer 0.14.2-rc.1
+
+Local source candidate; not a published stable release.
+
+## Space-adaptive timelapse preparation
+
+- Check whether the next camera source fits before preparing it in the background.
+  Defer preparation when it cannot coexist with current work; do not cancel the
+  active channel merely because speculative preparation lacks room.
+- Complete all selected tiers for a channel before releasing its prepared source.
+  Remove that source after its consumers join, then prepare the next channel.
+  With sufficient room, serial background preparation still overlaps encoding.
+- If space becomes tight during prefetch, cancel that preparation locally, wait
+  for its partial file to be removed and reclaim unused sources before checking
+  capacity again. Preserve active sources and completed final videos.
+- Retain visible run-wide stops for genuinely insufficient essential-source or
+  output storage, user cancellation and the existing 4-GiB safety reserve.
+- Describe internal storage without assuming an SSD. Explain that using a separate
+  physical drive can reduce competing reads/writes; no universal speedup is claimed.
+- Keep the same policy on Windows and Linux. Shared archive schema remains 13;
+  original media, GPS interpretation and final-output transactions are unchanged.
+
+Validation is recorded in [project state](docs/PROJECT_STATE.md).
+Codex assisted with implementation and automated checks; hardware acceptance of
+this candidate is still pending.
+
 # Trip Viewer 0.14.1
 
 **Stable 0.14.1 promotion authorized after Windows/Ubuntu candidate acceptance.**
@@ -759,6 +785,7 @@ and timelapse workflows were inherited from upstream.
 | 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Detailed scope](#trip-viewer-0140); published stable baseline |
 
 | 0.14.1 | Shared timelapse sources, continuous channel preparation, configurable local cache, storage-stop UI and bounded OS-managed RAM use | [Detailed scope](#trip-viewer-0141); stable promotion after accepted candidates and checked develop integration |
+| 0.14.2-rc.1 | Capacity-aware prefetch deferral, channel-scoped source cleanup and internal-storage wording | [Detailed scope](#trip-viewer-0142-rc1); local source candidate, not published |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.

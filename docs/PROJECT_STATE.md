@@ -6,6 +6,40 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Space-adaptive source-cache correction (2026-12-13)
+
+Local branch `fix/bounded-timelapse-cache`, based on stable 0.14.1, carries
+0.14.2-rc.1 source metadata. No merge, push or release is implied by these edits;
+stable 0.14.1 and the independent 0.15 archive branch remain separate.
+
+The reported bug was caused by treating speculative preparation as essential
+work and retaining every prepared channel until the whole trip ended. Capacity
+checks now defer a background source that cannot fit. Selected jobs are grouped
+by channel; after all its tiers join, its source is released before advancing.
+The existing encoding ceiling remains in force. Ample capacity still permits
+serial preparation of remaining channels while encoding is active.
+
+Local cancellation stops only the speculative FFmpeg child and cleans its
+partial file before recovery resumes. The foreground storage guard first waits
+for that cleanup, discards unused prepared sources and rechecks actual free
+space. Active sources are protected from reclamation. Essential-source or output
+space that still cannot satisfy the existing reserve retains the visible stop.
+All waits use cancellation/completion events and joined workers, not guessed
+preparation delays. Input fingerprints, output atomic replacement, shared schema
+13 and original recordings are unchanged. Cache wording now refers to internal
+storage and a possible reduction in physical-drive contention, not an SSD promise.
+
+Validation on Ubuntu: the native timelapse set passed (163 tests, four ignored
+integration cases). All six focused capacity/recovery checks passed, including
+an additional concurrent cancellation/cleanup case and essential-source preflight.
+The real FFmpeg test produced all nine channel/tier outputs with ample room and
+again with a one-source budget; overlap remained active only where capacity
+allowed. A separate real FFmpeg check confirmed that local prefetch cancellation
+reaps its child without setting the batch cancellation flag. TypeScript, seven
+focused UI/run-state checks, interfaces and version agreement passed. The strict
+upstream check passed against `01e20d6`; no compatible upstream commits were
+missing. No Windows hardware test, new installer or release is claimed.
+
 ## 0.14.1 stable promotion authorized (2026-12-11)
 
 The owner accepted the Ubuntu `c8b64ea` candidate for encoding and output playback

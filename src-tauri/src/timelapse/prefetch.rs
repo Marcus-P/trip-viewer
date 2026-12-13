@@ -9,6 +9,66 @@ use super::progress::ProgressCallback;
 use super::types::Channel;
 use super::CancelFlag;
 
+/// A speculative preparation can stop without cancelling foreground encodes.
+/// The permit is held until partial-file cleanup has completed.
+#[derive(Default)]
+pub(super) struct Control {
+    state: std::sync::Mutex<ControlState>,
+    complete: std::sync::Condvar,
+}
+
+#[derive(Default)]
+struct ControlState {
+    active: Option<CancelFlag>,
+    suspended: bool,
+}
+
+pub(super) struct Permit {
+    control: Arc<Control>,
+}
+
+impl Control {
+    pub fn begin(self: &Arc<Self>, cancel: CancelFlag) -> Option<Permit> {
+        let mut state = self.state.lock().ok()?;
+        if state.suspended || state.active.is_some() {
+            return None;
+        }
+        state.active = Some(cancel);
+        Some(Permit {
+            control: self.clone(),
+        })
+    }
+
+    pub fn cancel_and_wait(&self) {
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        state.suspended = true;
+        while let Some(cancel) = &state.active {
+            cancel.store(true, Ordering::Relaxed);
+            let Ok(next) = self.complete.wait(state) else {
+                return;
+            };
+            state = next;
+        }
+    }
+
+    pub fn resume(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.suspended = false;
+        }
+    }
+}
+
+impl Drop for Permit {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.control.state.lock() {
+            state.active = None;
+            self.control.complete.notify_all();
+        }
+    }
+}
+
 pub(super) fn on_encoding_started(
     callback: ProgressCallback,
     sender: Sender<Channel>,
@@ -27,7 +87,7 @@ pub(super) fn run(
     starts: Receiver<Channel>,
     channels: &[Channel],
     cancel: &CancelFlag,
-    // False means no source exists for this channel: try the next selection.
+    // Deferred channels may be retried on the next distinct encoder-start event.
     mut prepare: impl FnMut(Channel) -> bool,
 ) {
     let mut started = Vec::new();
@@ -46,8 +106,13 @@ pub(super) fn run(
                     return;
                 }
                 if !started.contains(&next) && !attempted.contains(&next) {
-                    attempted.push(next);
-                    prepare(next);
+                    if prepare(next) {
+                        attempted.push(next);
+                    } else {
+                        // Preserve channel order when capacity is tight. Do not
+                        // fill the remaining space with a later, smaller source.
+                        break;
+                    }
                 }
             }
         }
@@ -175,9 +240,46 @@ mod tests {
             &new_cancel_flag(),
             |channel| {
                 checked.push(channel);
-                channel != Channel::Interior
+                true // An absent channel is complete, not deferred.
             },
         );
         assert_eq!(checked, vec![Channel::Interior, Channel::Rear]);
+    }
+    #[test]
+    fn deferred_next_channel_does_not_start_later_sources_early() {
+        let (send, receive) = mpsc::channel();
+        send.send(Channel::Front).unwrap();
+        drop(send);
+        let mut attempted = Vec::new();
+        run(
+            receive,
+            &[Channel::Front, Channel::Interior, Channel::Rear],
+            &new_cancel_flag(),
+            |channel| {
+                attempted.push(channel);
+                false
+            },
+        );
+        assert_eq!(attempted, vec![Channel::Interior]);
+    }
+
+    #[test]
+    fn deferred_sources_retry_at_the_next_distinct_encoder_start() {
+        let (send, receive) = mpsc::channel();
+        send.send(Channel::Front).unwrap();
+        send.send(Channel::Front).unwrap();
+        send.send(Channel::Interior).unwrap();
+        drop(send);
+        let mut attempted = Vec::new();
+        run(
+            receive,
+            &[Channel::Front, Channel::Interior, Channel::Rear],
+            &new_cancel_flag(),
+            |channel| {
+                attempted.push(channel);
+                false
+            },
+        );
+        assert_eq!(attempted, vec![Channel::Interior, Channel::Rear]);
     }
 }

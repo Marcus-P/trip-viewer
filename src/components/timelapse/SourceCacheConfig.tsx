@@ -34,9 +34,11 @@ export function SourceCacheConfig() {
     <section className="mt-5 border-t border-neutral-700 pt-4" aria-label="Local working cache">
       <h3 className="text-sm font-medium text-neutral-200">Local working cache</h3>
       <p className="mt-2 text-xs text-neutral-400">
-        Prepare each camera source once for 8×, 16× and 60×. Choose a folder on an
-        internal SSD to avoid reading and writing the USB archive drive together.
-        Finished timelapses stay in the archive.
+        Prepare each camera source once for 8×, 16× and 60×. If your archive is on
+        a USB drive, choose a cache folder on your computer’s internal storage.
+        Keeping temporary files on a separate physical drive can reduce competing
+        reads and writes and improve performance. Finished timelapses remain in
+        the archive.
       </p>
       <p className="mt-2 break-all text-xs text-neutral-300">{path ?? "Application cache folder (default)"}</p>
       <div className="mt-2 flex gap-2">
@@ -51,9 +53,11 @@ export function SourceCacheConfig() {
           onClick={() => void save(null)}>Use system default</button>
       </div>
       <p className="mt-2 text-xs text-neutral-500">
-        Applies to new runs. Temporary source videos can be as large as the originals
-        and are removed after the current trip finishes or is cancelled. Available
-        RAM is used through the operating system file cache, without a second full-video buffer.
+        Applies to new runs. Each temporary source can be as large as its original
+        camera files and is removed after that channel’s selected timelapses finish.
+        If the next source cannot fit alongside the current one, it is prepared
+        later. Available RAM is used through the operating system file cache,
+        without a second full-video buffer.
       </p>
       {error && <p role="alert" className="mt-2 text-xs text-red-400">{error}</p>}
     </section>
