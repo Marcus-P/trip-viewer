@@ -6,6 +6,37 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## rc.8 explicit current-folder selection (2026-12-13)
+
+Owner confirmed the previously space-constrained encoding batch finished and
+its outputs play correctly. rc.7 download/start also succeeded. Separate local
+read-only diagnostics established an existing ancestor archive owns the selected
+recordings and generated outputs. Its original creation event is unknown; do
+not claim that folder discovery created it or automatically relocate its data.
+
+The native directory picker returns a selected child rather than independently
+reporting the browsed directory. Archive selection now uses a small read-only
+single-level folder browser. A highlighted child is not accepted implicitly:
+double-click or Open subfolder navigates; Open this folder accepts only the
+loaded, explicitly displayed canonical current path. Edited but unopened paths,
+loading and errors disable acceptance. Parent/Home, typed paths, an optional
+native Browse shortcut, cancellation and keyboard focus containment are included.
+Browsing neither opens a database nor scans media or creates directories.
+
+The chooser explains discovered current/ancestor store locations. A compact
+sidebar disclosure exposes the active owner database and new-render location
+when it differs from the viewing scope. Existing ancestor reuse, owner IDs,
+main schema 13, original media and completed results are unchanged. Existing
+ancestor selection can account for outputs outside a selected subtree; copying
+only that subtree does not automatically include an ancestor owner's data.
+
+Two native browser tests verify read-only enumeration/ancestor boundaries and
+invalid inputs. 32 focused existing frontend tests and TypeScript pass.
+A browser interaction test checks highlighted-child acceptance, navigation,
+path preview, dirty/error/loading safeguards, storage explanation and cancel/
+Escape using mocked read-only listings. Native package verification and owner
+acceptance of the new dialog remain pending.
+
 ## rc.7 automatic discovery and compact navigation (2026-12-13)
 
 Owner feedback: the second prepared source correctly stayed deferred while a

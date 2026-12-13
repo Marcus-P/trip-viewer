@@ -1,4 +1,16 @@
-# Trip Viewer 0.15.0-rc.7
+# Trip Viewer 0.15.0-rc.8
+
+## Explicit archive folder selection
+
+- Open the directory currently shown in the archive chooser; highlighting a
+  child does not change it. Show the exact accepted path before confirmation.
+- Navigate by double-click, Open subfolder, Up, Home or an explicit path. Keep
+  confirmation disabled while loading, on errors or for unsubmitted path edits.
+- Explain existing ancestor storage and show the active external owner location
+  in a compact sidebar disclosure. Preserve existing database/results in place.
+- Browse read-only without creating databases, scanning media or changing the
+  shared archive schema (13). Native folder selection remains available as a
+  navigation shortcut, followed by the same explicit current-path confirmation.
 
 ## Automatic folder discovery and compact navigation
 
