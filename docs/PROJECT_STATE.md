@@ -6,6 +6,27 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Required 0.15 folder-depth reuse (2026-12-13)
+
+The archive-management acceptance scope now explicitly requires reuse of existing
+saved data and rendered timelapses above, at and below the selected directory,
+without duplicate parent preview stores or video copies. Search the finite direct
+ancestor chain to the filesystem root; do not impose an arbitrary depth cutoff
+or enumerate ancestor siblings. Verify actual recording membership and output
+compatibility, retain owner-local IDs/paths and keep writes at the verified owner.
+Unknown ownership, incomplete discovery and conflicting results must not cause
+a silent replacement store, overwrite or redundant encode.
+
+The detailed rules and regression matrix are in
+[archive management](ARCHIVE_MANAGEMENT.md#required-for-015-reuse-independent-of-selected-folder-depth).
+This is a required 0.15 outcome, not a new AGENTS.md policy or optional later idea.
+Source inspection confirmed an existing nearest-ancestor discovery path, but it
+stops at the first marker; saved counts/references are not complete output reuse.
+Scoped ancestor/subset playback and writable reconciliation remain unfinished.
+This checkpoint changes requirements documentation only; no runtime fix, new
+package, version promotion or publication is claimed. The separate local
+0.14.2-rc.1 cache-pressure fix is not yet incorporated into this 0.15 branch.
+
 ## 0.15 source synchronized with main 0.14.1 (2026-12-11)
 
 `sync/archive-015-on-0141` starts at the existing `dec8aac` archive preview and

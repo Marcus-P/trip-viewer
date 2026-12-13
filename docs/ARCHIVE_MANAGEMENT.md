@@ -39,6 +39,9 @@ authorship and release/version history remain authoritative.
 
 ### Still unfinished
 
+- Folder-depth-independent reuse across all direct ancestor stores, including
+  existing rendered timelapses. The current discovery stops at the nearest
+  ancestor; catalog display alone does not establish reusable output selection.
 - Playback/analysis of a subtree containing only part of a merged trip. Existing
   complete saved groups/components are not general partial-trip projections.
 - Safely reconcile new unindexed media with collections and overlapping owners,
@@ -163,6 +166,65 @@ changing upstream IDs. A copied owner can share provenance with its source:
 equal identity alone is not proof of equal current contents. Never persist a
 machine's home path or mount point as the portable locator. Do not bypass
 `paths.rs` containment checks with unchecked parent traversal.
+
+### Required for 0.15: reuse independent of selected folder depth
+
+The selected directory is a view boundary, not a reason to create a competing
+store or duplicate generated video. Existing databases, derived analysis and
+rendered timelapses must remain reusable whether their owner is above, at or
+below that selection. Parent collection summaries retain references to those
+owners and outputs; they must not copy their durable data or video files merely
+to populate a preview. This is a required 0.15 acceptance condition, not an
+optional later storage optimization.
+
+Search the canonical selected directory's direct ancestor chain through its
+filesystem root. Do not impose an arbitrary one-, two- or three-level cutoff,
+and do not recursively enumerate siblings or other branches of those ancestors.
+There is a finite number of parents: each step removes a path component. Check
+only the conventional store marker at each level, then inspect candidate stores
+read-only for relevant saved membership. Finding one store is not a reason to
+stop: it may have no relevant records or lack results present in a higher store.
+Traversal of descendants remains restricted to the explicitly selected subtree.
+Keep existing symlink, containment and unavailable-boundary safeguards. An access
+error or interrupted discovery is not evidence that no reusable result exists.
+
+A directory relationship or matching local trip ID alone does not authorize
+reuse. Verify the selected recordings and their saved owner-local membership;
+for a generated output also verify source order/coverage, channel, tier, timeline
+or speed curve, relevant generation parameters and the referenced file's
+availability. Reuse an established valid result through its original owner and
+path. Do not assign new IDs, remap a different owner's timeline, or copy a
+rendered video just to make a child view work. A result for a larger merged trip
+requires a proven projection before it can stand in for the selected subset.
+Equivalent saved alternatives retain their provenance; conflicting results are
+not resolved by depth, modification time or a bare filename match.
+
+If a reusable result is absent, compute only the missing or invalid work and
+persist it with the verified owning archive. Additional fork data stays beside
+that owner's shared database in its versioned extension. If ownership is
+ambiguous or unavailable, preserve the stores and report the limitation instead
+of silently creating another database or encoding the same work again. New
+recordings without a verified owner retain the discovery/reconciliation rules
+above. Do not delete, relocate or consolidate existing stores or outputs as part
+of discovery; such cleanup needs separate authorization and recovery evidence.
+The shared baseline remains schema 13, and existing upstream archives stay usable.
+
+Required regression cases before claiming this complete:
+
+| Scenario | Required evidence |
+| --- | --- |
+| Open a child without a local store; its ancestor has the complete trip and outputs | Retain original owner/IDs, display only the chosen scope and reuse output files without new database creation or encoding. |
+| A nearer store lacks results that exist in a higher direct ancestor | Discover both; retain and validate the higher result without scanning sibling directories. |
+| Open a parent containing already computed child archives | Reference and display saved results without duplicating database contents or videos at the parent. |
+| Equivalent or conflicting records exist at several levels | Present one proven recording membership with retained alternatives; no silent overwrite, deletion or incompatible output reuse. |
+| A selected scope contains only part of a merged trip | Preserve all source stores and require a correct timeline projection; never pass a full-trip output off as the subset. |
+| Referenced output is missing, stale or unavailable | Distinguish invalidity from inaccessible storage; recompute only proven missing/invalid work, with no automatic cleanup. |
+
+Implementation gap: `archive/discovery.rs` currently reports only the nearest
+ancestor. The catalog reads owner-local saved-job counts and retains alternative
+references, but this does not prove output validity or implement cross-owner
+reuse. Ancestor/subset playback is still guarded pending safe scoped projections.
+These gaps must be closed before declaring the 0.15 archive goal complete.
 
 ### Scope, updates and compatibility
 
