@@ -54,9 +54,24 @@ pub fn find_video_files(root: &Path) -> Vec<PathBuf> {
 
 /// Inventory must be complete before a scan may garbage-collect saved rows.
 pub fn find_video_files_checked(root: &Path) -> Result<Vec<PathBuf>, crate::error::AppError> {
+    find_checked(root, false)
+}
+
+pub(crate) fn find_archive_inventory(root: &Path) -> Result<Vec<PathBuf>, crate::error::AppError> {
+    find_checked(root, true)
+}
+
+fn find_checked(root: &Path, protect_nested: bool) -> Result<Vec<PathBuf>, crate::error::AppError> {
     let mut files = Vec::new();
     for entry in WalkDir::new(root).follow_links(false).into_iter().filter_entry(|e| !should_skip_dir(e)) {
         let entry = entry.map_err(|e| crate::error::AppError::Internal(format!("incomplete archive enumeration: {e}")))?;
+        if protect_nested && entry.depth() > 0 && entry.file_type().is_dir() {
+            match std::fs::symlink_metadata(entry.path().join(".tripviewer")) {
+                Ok(_) => return Err(crate::error::AppError::Internal("A complete scan contains another saved archive. Open it as a collection and use Scan new recordings to preserve both inventories.".into())),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+                Err(error) => return Err(error.into()),
+            }
+        }
         if entry.file_type().is_file() && entry.path().extension().and_then(|x| x.to_str())
             .is_some_and(|ext| VIDEO_EXTENSIONS.iter().any(|v| ext.eq_ignore_ascii_case(v))) {
             files.push(entry.into_path());
@@ -136,5 +151,19 @@ mod tests {
 
         let found = find_video_files(dir.path());
         assert_eq!(found.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod nested_inventory_tests {
+    #[test]
+    fn full_inventory_refuses_to_replace_saved_child_archives() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join(".tripviewer")).unwrap();
+        std::fs::create_dir_all(root.path().join("child/.tripviewer")).unwrap();
+        std::fs::write(root.path().join("child/front.mp4"), b"media").unwrap();
+        assert!(super::find_archive_inventory(root.path()).is_err());
+        assert_eq!(super::find_video_files_checked(root.path()).unwrap().len(), 1);
+        assert!(super::find_archive_inventory(&root.path().join("child")).is_ok());
     }
 }

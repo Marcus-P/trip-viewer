@@ -37,6 +37,10 @@ fn fingerprint(path: &Path) -> Option<Fingerprint> {
 }
 
 impl MetadataCache {
+    pub(crate) fn empty(root: &Path) -> Self {
+        Self { root: root.to_path_buf(), saved: HashMap::new(), pending: Mutex::new(Vec::new()), hits: AtomicUsize::new(0) }
+    }
+
     pub fn load(conn: &Connection, root: &Path) -> Result<Self, AppError> {
         let mut stmt = conn.prepare("SELECT file_path, file_size, modified_ns, payload_json FROM extensions.metadata_cache_v1 WHERE probe_version=?1")?;
         let rows = stmt.query_map([VERSION], |r| {
@@ -67,7 +71,7 @@ impl MetadataCache {
         self.probe_with(path, || mp4_probe::probe(path))
     }
 
-    fn probe_with(
+    pub(crate) fn probe_with(
         &self,
         path: &Path,
         probe: impl FnOnce() -> Result<ChannelMeta, AppError>,

@@ -263,7 +263,7 @@ fn hydrate_using(
         }
         files
     };
-    let inputs = files
+    let mut inputs: Vec<GroupingInput> = files
         .into_iter()
         .filter_map(|path| {
             naming::parse_path(&path)
@@ -271,6 +271,30 @@ fn hydrate_using(
                 .map(|parsed| GroupingInput { path, parsed })
         })
         .collect();
+    // A saved master may be unavailable while a healthy sibling remains.
+    // Seed its known name into the existing grouper, without probing or
+    // inventing a replacement identity. Source files still stay immutable.
+    let present: std::collections::HashSet<_> =
+        inputs.iter().map(|input| input.path.clone()).collect();
+    for saved in &saved {
+        for segment in saved
+            .trip
+            .segments
+            .iter()
+            .filter(|segment| !segment.is_tombstone)
+        {
+            let raw = &saved.masters[&segment.id];
+            if raw.is_empty() {
+                continue;
+            }
+            let path = resolve_master(root, raw)?;
+            if path.starts_with(scope) && !present.contains(&path) {
+                if let Ok(parsed) = naming::parse_path(&path) {
+                    inputs.push(GroupingInput { path, parsed });
+                }
+            }
+        }
+    }
     let templates = crate::scan::group_recording_sources(inputs, root);
     let mut channels_by_master = HashMap::new();
     for segment in templates.into_iter().flat_map(|trip| trip.segments) {

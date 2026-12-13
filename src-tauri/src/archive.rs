@@ -17,6 +17,7 @@ mod catalog;
 mod collection_tests;
 pub mod discovery;
 pub(crate) mod reuse;
+mod reconcile;
 pub(crate) mod view;
 pub(crate) mod stored;
 
@@ -154,6 +155,13 @@ pub async fn open_stored_archive(
     })
     .await
     .map_err(|error| AppError::Internal(format!("saved archive reader failed: {error}")))?
+}
+
+/// Explicit additive discovery; browsing and refresh alone remain read-only.
+#[tauri::command]
+pub async fn reconcile_archive_collection(path: String) -> Result<reconcile::ReconcileReport, AppError> {
+    tauri::async_runtime::spawn_blocking(move || reconcile::reconcile(Path::new(&path)))
+        .await.map_err(|error| AppError::Internal(format!("Archive reconciliation failed: {error}")))?
 }
 
 /// Locate existing stores without opening them or changing the active archive.

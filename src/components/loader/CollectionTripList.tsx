@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { CatalogTrip, SavedTripVersion } from "../../ipc/archive";
+import { reconcileArchiveCollection, type ReconcileReport, type CatalogTrip, type SavedTripVersion } from "../../ipc/archive";
 import { savePreferences, usePreferences } from "../../settings/preferences";
 import { refreshCollection, selectCollection, selectCollectionTrip } from "../../state/archiveNavigation";
 import { prepareTripGps } from "../../state/gpsPreparation";
@@ -22,6 +22,8 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
   const status = useStore((s) => s.status);
   const preferences = usePreferences();
   const [refreshing, setRefreshing] = useState(false);
+  const [reconciled, setReconciled] = useState<ReconcileReport | null>(null);
+  useEffect(() => { setReconciled(null); }, [collection.root]);
 
   const previousMembership = useRef<{ owner: string; signature: string } | null>(null);
 
@@ -42,6 +44,25 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
       void refreshCollection().catch(report);
     }
   }, [archive, trips]);
+
+  async function scanNewRecordings() {
+    const scope = collection.root;
+    const current = useStore.getState();
+    const activeOwner = current.currentArchive;
+    const selected = current.selectedTripId;
+    setRefreshing(true);
+    try {
+      const result = await reconcileArchiveCollection(scope);
+      if (useStore.getState().collection?.root !== scope) return;
+      setReconciled(result);
+      if (activeOwner && selected && useStore.getState().currentArchive === activeOwner) {
+        previousMembership.current = null;
+        await selectCollectionTrip({ ownerRoot: activeOwner.root, tripId: selected }, { fresh: true });
+      }
+      await refreshCollection();
+    } catch (error) { report(error); }
+    finally { setRefreshing(false); }
+  }
 
   async function activate(trip: CatalogTrip | SavedTripVersion) {
     if (trip.requiresFullArchive) {
@@ -163,6 +184,13 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
           void refreshCollection().catch(report).finally(() => setRefreshing(false));
         }}
       >{refreshing ? "Refreshing…" : "Refresh"}</button>
+    </div>
+    <div className="mx-2 mt-2 text-xs text-neutral-500">
+      <button className="text-blue-400 disabled:opacity-50" disabled={refreshing || status === "loading"}
+        onClick={() => void scanNewRecordings()}>Scan new recordings</button>
+      <p className="mt-1">Existing groups and results are retained. New recordings are added separately; joining groups remains explicit.</p>
+      {reconciled && <p className="mt-1">Added {reconciled.addedTrips} trips / {reconciled.addedSegments} segments; {reconciled.retainedSegments} saved segments retained.</p>}
+      {reconciled?.issues.map((issue, index) => <p key={index} className="mt-1 text-amber-300">{issue}</p>)}
     </div>
     {collection.owners.filter((owner) => owner.error).map((owner) => (
       <div key={owner.root} className="mx-2 mt-2 rounded bg-amber-950 p-2 text-xs text-amber-300">

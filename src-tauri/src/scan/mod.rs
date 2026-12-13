@@ -233,7 +233,7 @@ fn scan_folder_with_probe(
     }
 
     report("discovering", 0, None);
-    let files = walker::find_video_files_checked(root)?;
+    let files = walker::find_archive_inventory(root)?;
     eprintln!(
         "scan_folder: found {} video files under {}",
         files.len(),
@@ -259,19 +259,31 @@ fn scan_folder_with_probe(
     }
 
     report("grouping", 0, None);
-    let recording_directories = parsed_inputs
-        .iter()
-        .filter_map(|input| {
-            directories::recording_directory(&input.path, archive_root)
-                .map(|directory| (input.path.to_string_lossy().into_owned(), directory))
-        })
-        .collect();
     // Stage 2: group parsed files into segments and trips. Any channel
     // count (1–N) is accepted. archive_root threads through so segment
     // UUIDs can be derived from archive-relative paths — same UUID on
     // every OS for the same file inside the same archive.
-    let mut trips = group_recording_sources(parsed_inputs, archive_root);
+    let trips = group_recording_sources(parsed_inputs, archive_root);
 
+    let mut result = probe_grouped_trips(trips, archive_root, probe, report);
+    errors.append(&mut result.errors);
+    result.errors = errors;
+    Ok(result)
+}
+
+/// Shared metadata stage for complete scans and explicitly additive discovery.
+/// Grouping/decoder behavior stays the same; persistence is the caller's policy.
+pub(crate) fn probe_grouped_trips(
+    mut trips: Vec<Trip>, archive_root: &Path,
+    probe: &(impl Fn(&Path, usize) -> Result<crate::model::ChannelMeta, AppError> + Sync),
+    report: &(impl Fn(&'static str, usize, Option<usize>) + Sync),
+) -> ScanResult {
+    let mut errors = Vec::new();
+    let recording_directories = trips.iter().flat_map(|trip| &trip.segments)
+        .flat_map(|segment| &segment.channels).filter_map(|channel| {
+            directories::recording_directory(Path::new(&channel.file_path), archive_root)
+                .map(|directory| (channel.file_path.clone(), directory))
+        }).collect();
     // Stage 3: parallel probe every channel file → fill metadata + real
     // durations. The master (first channel in canonical order) provides
     // the segment duration.
@@ -321,11 +333,11 @@ fn scan_folder_with_probe(
     let all_segments: Vec<Segment> = trips.into_iter().flat_map(|t| t.segments).collect();
     let final_trips = remerge_recording_sources(all_segments, archive_root);
 
-    Ok(ScanResult {
+    ScanResult {
         trips: final_trips,
         errors,
         recording_directories,
-    })
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -424,7 +436,7 @@ pub(crate) fn group_recording_sources(inputs: Vec<GroupingInput>, archive_root: 
     trips
 }
 
-fn remerge_recording_sources(segments: Vec<Segment>, archive_root: &Path) -> Vec<Trip> {
+pub(crate) fn remerge_recording_sources(segments: Vec<Segment>, archive_root: &Path) -> Vec<Trip> {
     let mut sources: BTreeMap<Option<String>, Vec<Segment>> = BTreeMap::new();
     for segment in segments {
         let source = segment

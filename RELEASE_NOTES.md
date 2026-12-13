@@ -1,5 +1,16 @@
 # Trip Viewer 0.15.0-rc.5
 
+## Additive recording discovery (rc.5 source)
+
+- Add Scan new recordings to saved collections; keep Refresh read-only.
+- Probe only new groups, retain existing IDs/groupings/results and ignore documents
+  and generated outputs. Persist new groups at their verified owner, without global GC.
+- Check changing sources and identity conflicts before committing additions. Report
+  actual committed counts and retain independent owners on partial failure.
+- Refuse complete scans across nested saved stores. Recover a healthy sibling when
+  a saved master is missing, using the existing recording grouper and original IDs.
+
+
 ## Safe merge undo where provenance permits (rc.5 source)
 
 - Record affected-row receipts for new merges without timelapse jobs.

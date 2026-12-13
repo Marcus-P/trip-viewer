@@ -6,6 +6,36 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Additive new-recording discovery (2026-12-13)
+
+The collection now exposes Scan new recordings separately from read-only Refresh.
+It enumerates the selected subtree completely, reuses all discovered owner stores,
+recognizes already represented segments before probing and probes only new groups.
+New groups persist beside their nearest unambiguous owner; an unowned group
+creates one normal selected-root owner only after successful stable metadata.
+Existing groupings are not silently extended, split or re-IDed; explicitly merge
+new groups if desired. Known sources and media files stay unchanged.
+
+Each owner's additions commit independently in a write transaction with fresh
+source/ID checks. Unknown or overlapping ownership and identity collisions retain
+saved data and report issues. Input fingerprint changes during preparation abort
+that owner's additions. Repeated discovery does not re-probe known recordings;
+metadata reuse is saved beside its actual owner. PDFs and generated outputs are
+not new camera inputs. Counts report committed work, including cache-write issues.
+
+A full inventory scan now refuses nested saved stores rather than allowing global
+GC to reconcile across their boundaries. Saved missing master names can seed the
+existing grouper to recover an available sibling without inventing segment IDs.
+Only the chosen subtree or the selected trip's known source directories are read;
+no ancestor-sibling archive walk is introduced.
+
+All 501 native tests passed (four explicit integration cases ignored), including
+repeat discovery, retained IDs/tags, no extra child database, changing/invalid
+media preflight, missing-master recovery and nested-inventory refusal. TypeScript
+and 66 IPC bindings/13 shared migrations passed. Remaining copy-back annotation
+visibility, prioritized background GPS and optional photos are still separate work.
+No protected merge, release or desktop hardware acceptance is claimed.
+
 ## Verified merge receipts and bounded undo (2026-12-13)
 
 New merges without any timelapse job rows can record affected trips, segments,

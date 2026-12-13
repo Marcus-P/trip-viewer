@@ -709,3 +709,60 @@ fn partial_view_reuses_the_containing_render_without_mutating_owner_clock_or_ann
     );
     assert!(!scope.join(".tripviewer").exists());
 }
+
+#[test]
+fn saved_missing_master_keeps_its_id_and_finds_an_available_camera_sibling() {
+    let folder = tempfile::tempdir().unwrap();
+    let db = crate::db::open(folder.path()).unwrap();
+    let id = Uuid::new_v4();
+    let segment = Uuid::new_v4();
+    let rear = folder.path().join("2026_0101_120000_R.MP4");
+    fs::write(&rear, b"header represented by a verified metadata cache").unwrap();
+    {
+        let conn = db.lock().unwrap();
+        trip(&conn, id, segment, "2026_0101_120000_F.MP4");
+        let metadata = fs::metadata(&rear).unwrap();
+        let modified = metadata
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+            .to_string();
+        let payload = serde_json::to_string(&crate::model::ChannelMeta {
+            duration_s: 10.0,
+            width: 320,
+            height: 180,
+            fps_num: 30,
+            fps_den: 1,
+            codec: "avc1".into(),
+            has_gpmd_track: false,
+        })
+        .unwrap();
+        conn.execute(
+            "INSERT INTO extensions.metadata_cache_v1 VALUES(?1,?2,?3,1,?4)",
+            params![
+                rear.file_name().unwrap().to_string_lossy(),
+                metadata.len() as i64,
+                modified,
+                payload
+            ],
+        )
+        .unwrap();
+    }
+    let hydrated = stored::hydrate(&db, &id.to_string()).unwrap();
+    let saved = &hydrated.trips[0].segments[0];
+    assert_eq!(saved.id, segment);
+    assert!(saved
+        .channels
+        .iter()
+        .any(|channel| channel.file_path == rear.to_string_lossy() && channel.width == Some(320)));
+    assert_eq!(
+        db.lock()
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM segments", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+}

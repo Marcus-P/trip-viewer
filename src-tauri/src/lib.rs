@@ -276,6 +276,7 @@ pub fn run() {
             archive::open_archive,
             archive::discover_archives,
             archive::read_archive_collection,
+            archive::reconcile_archive_collection,
             archive::open_archive_collection,
             archive::open_stored_archive,
             archive::close_archive,

@@ -41,8 +41,8 @@ authorship and release/version history remain authoritative.
 
 - Hardware validation of partial-trip projections and supported existing renders;
   unknown legacy curves remain available only in the complete original archive.
-- Safely reconcile new unindexed media with collections and overlapping owners,
-  without treating an incomplete scan as a complete replacement inventory.
+- Hardware validation of additive discovery and overlap/identity refusal. The
+  source now adds new groups explicitly without global GC or regrouping saved trips.
 - Reconcile copied-out/returned subtrees and independently changed annotations,
   preserving conflicts instead of choosing the newest file automatically.
 - Hardware validation and broader undo capability. New merges without render

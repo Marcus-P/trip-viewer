@@ -111,3 +111,14 @@ export function openStoredArchive(reference: TripReference, scope: string): Prom
     tripId: reference.tripId,
   });
 }
+
+export interface ReconcileReport {
+  addedTrips: number;
+  addedSegments: number;
+  retainedSegments: number;
+  issues: string[];
+}
+
+export function reconcileArchiveCollection(path: string): Promise<ReconcileReport> {
+  return invoke("reconcile_archive_collection", { path });
+}
