@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { reconcileArchiveCollection, type ReconcileReport, type CatalogTrip, type SavedTripVersion } from "../../ipc/archive";
+import type { CatalogTrip, SavedTripVersion } from "../../ipc/archive";
 import { savePreferences, usePreferences } from "../../settings/preferences";
-import { refreshCollection, selectCollection, selectCollectionTrip } from "../../state/archiveNavigation";
+import { refreshCollection, selectCollection, selectCollectionTrip, updateCollection } from "../../state/archiveNavigation";
 import { prepareTripGps } from "../../state/gpsPreparation";
 import { useStore } from "../../state/store";
 import type { Trip } from "../../types/model";
@@ -22,9 +22,10 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
   const status = useStore((s) => s.status);
   const preferences = usePreferences();
   const [refreshing, setRefreshing] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const [reconciled, setReconciled] = useState<ReconcileReport | null>(null);
-  useEffect(() => { setReconciled(null); }, [collection.root]);
+  const discovery = useStore((state) => state.collectionScan);
+  const currentDiscovery = discovery?.root === collection.root ? discovery : null;
+  const scanning = currentDiscovery?.phase === "scanning" || currentDiscovery?.phase === "queued";
+  const reconciled = currentDiscovery?.report;
 
   const previousMembership = useRef<{ owner: string; signature: string } | null>(null);
 
@@ -45,25 +46,6 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
       void refreshCollection().catch(report);
     }
   }, [archive, trips]);
-
-  async function scanNewRecordings() {
-    const scope = collection.root;
-    const current = useStore.getState();
-    const activeOwner = current.currentArchive;
-    const selected = current.selectedTripId;
-    setScanning(true);
-    try {
-      const result = await reconcileArchiveCollection(scope);
-      if (useStore.getState().collection?.root !== scope) return;
-      setReconciled(result);
-      if (activeOwner && selected && useStore.getState().currentArchive === activeOwner) {
-        previousMembership.current = null;
-        await selectCollectionTrip({ ownerRoot: activeOwner.root, tripId: selected }, { fresh: true });
-      }
-      await refreshCollection();
-    } catch (error) { report(error); }
-    finally { setScanning(false); }
-  }
 
   async function activate(trip: CatalogTrip | SavedTripVersion) {
     if (trip.requiresFullArchive) {
@@ -179,38 +161,36 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
   }
 
   return <>
-    <div className="mx-2 mt-2 text-xs text-neutral-500">
-      {collection.trips.length} saved trips · {collection.owners.length} existing archives
+    <div className="mx-2 mt-2 flex items-center justify-between gap-2 text-xs text-neutral-500">
+      <span className="min-w-0 truncate">{collection.trips.length} trips · {collection.owners.length} archives</span>
       <button
-        className="ml-2 text-blue-400 disabled:opacity-50"
+        className="shrink-0 text-blue-400 disabled:opacity-50"
         disabled={refreshing || scanning || status === "loading"}
         onClick={() => {
           setRefreshing(true);
-          void refreshCollection({ reopen: true }).catch(report).finally(() => setRefreshing(false));
+          void updateCollection().catch(report).finally(() => setRefreshing(false));
         }}
-      >{refreshing ? "Refreshing…" : "Refresh"}</button>
-    </div>
-    <section className="mx-2 mt-3 rounded-md border border-neutral-700 bg-neutral-900 p-3"
-      aria-label="Recording discovery" aria-busy={scanning}>
-      <button
-        type="button"
-        className="w-full rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50"
-        disabled={refreshing || scanning || status === "loading"}
-        onClick={() => void scanNewRecordings()}
+        title="Refresh saved archives and look for new recordings"
+        aria-label="Refresh recordings"
+        aria-busy={refreshing || scanning}
       >
-        {scanning ? "Scanning recordings…" : "Scan new recordings"}
+        {refreshing ? "Refreshing…"
+          : scanning ? (currentDiscovery?.phase === "queued" ? "Scan queued…" : "Scanning…")
+          : "Refresh"}
       </button>
-      <p className="mt-2 text-xs text-neutral-400">
-        Search this folder and its subfolders for recordings. Existing saved groups and results are retained.
-      </p>
-      {scanning && <p role="status" className="mt-2 text-xs text-blue-300">
-        Checking recordings and reading metadata for new files…
-      </p>}
-      {reconciled && <p role="status" className="mt-2 text-xs text-neutral-300">
-        Added {reconciled.addedTrips} trips / {reconciled.addedSegments} segments; {reconciled.retainedSegments} saved segments retained.
-      </p>}
-      {reconciled?.issues.map((issue, index) => <p key={index} role="alert" className="mt-2 text-xs text-amber-300">{issue}</p>)}
-    </section>
+    </div>
+    {currentDiscovery?.error && <p role="alert" className="mx-2 mt-2 text-xs text-amber-300">
+      {currentDiscovery.error}
+    </p>}
+    {reconciled && (reconciled.addedTrips > 0 || reconciled.issues.length > 0) && (
+      <details className="mx-2 mt-1 text-xs text-neutral-500">
+        <summary className="cursor-pointer">
+          Added {reconciled.addedTrips} trips{reconciled.issues.length > 0 ? ` · ${reconciled.issues.length} issues` : ""}
+        </summary>
+        <p>Added {reconciled.addedSegments} segments; {reconciled.retainedSegments} saved segments retained.</p>
+        {reconciled.issues.map((issue, index) => <p key={index} className="mt-1 text-amber-300">{issue}</p>)}
+      </details>
+    )}
     {collection.owners.filter((owner) => owner.error).map((owner) => (
       <div key={owner.root} className="mx-2 mt-2 rounded bg-amber-950 p-2 text-xs text-amber-300">
         <div className="truncate" title={owner.root}>{owner.root}</div>{owner.error}
@@ -224,9 +204,9 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
         >{view === "trips" ? "Trips" : "Folders"}</button>
       ))}
     </div>
-    <div className="overflow-y-auto py-2 pl-2 pr-4">
+    <div className="min-h-0 flex-1 overflow-y-auto py-2 pl-2 pr-4">
       {preferences.sidebarView === "folders" ? folders(root) : <ul className="flex flex-col gap-1">{collection.trips.map(row)}</ul>}
-      {collection.trips.length === 0 && <p className="px-3 py-4 text-sm text-neutral-500">No saved trips found in this view. Use “Scan new recordings” above to find videos in this folder and its subfolders.</p>}
+      {collection.trips.length === 0 && <p className="px-3 py-4 text-sm text-neutral-500">{scanning ? "Looking for recordings in this folder and its subfolders…" : "No saved trips found in this view. Use Refresh to check again."}</p>}
     </div>
   </>;
 }
