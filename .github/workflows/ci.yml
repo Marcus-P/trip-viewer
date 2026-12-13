@@ -11,15 +11,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      SOURCE_SHA: eca7415e2523060149b9f5f6fec0f8281b2d7dbb
-      RELEASE_TAG: test-0.15.0-rc.8-eca7415-ubuntu
+      SOURCE_SHA: 1d797fcbd18937b71756cb0d0c8410808e4a8f32
+      RELEASE_TAG: test-0.15.0-rc.8-1d797fc-ubuntu
       CARGO_BUILD_JOBS: '2'
       NO_STRIP: 'true'
       APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: eca7415e2523060149b9f5f6fec0f8281b2d7dbb
+          ref: 1d797fcbd18937b71756cb0d0c8410808e4a8f32
           fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
@@ -76,7 +76,7 @@ jobs:
           trap report_failure EXIT
           bash scripts/check-appimage-codecs.sh "$IMAGE" > "$RUNNER_TEMP/codec-check.log" 2>&1
           cat "$RUNNER_TEMP/codec-check.log"
-          OUT="$RUNNER_TEMP/archive-download/TripViewer-0.15-Test-eca7415"
+          OUT="$RUNNER_TEMP/archive-download/TripViewer-0.15-Test-1d797fc"
           mkdir -p "$OUT"
           cp "$IMAGE" "$OUT/TripViewer-0.15-Test.AppImage"
           chmod 755 "$OUT/TripViewer-0.15-Test.AppImage"
@@ -123,7 +123,7 @@ jobs:
           README
           printf 'Trip Viewer archive preview\nVersion: 0.15.0-rc.8\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared schema: 13\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
           (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-0.15.0-rc.8-eca7415-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-0.15-Test-eca7415
+          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-0.15.0-rc.8-1d797fc-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-0.15-Test-1d797fc
           (cd "$RUNNER_TEMP/archive-download" && sha256sum *.tar.gz > SHA256SUMS.txt)
       - name: Upload to the draft for exact-binary startup verification
         env:
@@ -132,5 +132,5 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-0.15.0-rc.8-eca7415-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-0.15.0-rc.8-1d797fc-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v0.14.1
