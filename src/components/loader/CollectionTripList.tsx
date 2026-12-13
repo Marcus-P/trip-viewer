@@ -22,6 +22,7 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
   const status = useStore((s) => s.status);
   const preferences = usePreferences();
   const [refreshing, setRefreshing] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [reconciled, setReconciled] = useState<ReconcileReport | null>(null);
   useEffect(() => { setReconciled(null); }, [collection.root]);
 
@@ -50,7 +51,7 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
     const current = useStore.getState();
     const activeOwner = current.currentArchive;
     const selected = current.selectedTripId;
-    setRefreshing(true);
+    setScanning(true);
     try {
       const result = await reconcileArchiveCollection(scope);
       if (useStore.getState().collection?.root !== scope) return;
@@ -61,7 +62,7 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
       }
       await refreshCollection();
     } catch (error) { report(error); }
-    finally { setRefreshing(false); }
+    finally { setScanning(false); }
   }
 
   async function activate(trip: CatalogTrip | SavedTripVersion) {
@@ -182,20 +183,34 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
       {collection.trips.length} saved trips · {collection.owners.length} existing archives
       <button
         className="ml-2 text-blue-400 disabled:opacity-50"
-        disabled={refreshing || status === "loading"}
+        disabled={refreshing || scanning || status === "loading"}
         onClick={() => {
           setRefreshing(true);
           void refreshCollection({ reopen: true }).catch(report).finally(() => setRefreshing(false));
         }}
       >{refreshing ? "Refreshing…" : "Refresh"}</button>
     </div>
-    <div className="mx-2 mt-2 text-xs text-neutral-500">
-      <button className="text-blue-400 disabled:opacity-50" disabled={refreshing || status === "loading"}
-        onClick={() => void scanNewRecordings()}>Scan new recordings</button>
-      <p className="mt-1">Existing groups and results are retained. New recordings are added separately; joining groups remains explicit.</p>
-      {reconciled && <p className="mt-1">Added {reconciled.addedTrips} trips / {reconciled.addedSegments} segments; {reconciled.retainedSegments} saved segments retained.</p>}
-      {reconciled?.issues.map((issue, index) => <p key={index} className="mt-1 text-amber-300">{issue}</p>)}
-    </div>
+    <section className="mx-2 mt-3 rounded-md border border-neutral-700 bg-neutral-900 p-3"
+      aria-label="Recording discovery" aria-busy={scanning}>
+      <button
+        type="button"
+        className="w-full rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50"
+        disabled={refreshing || scanning || status === "loading"}
+        onClick={() => void scanNewRecordings()}
+      >
+        {scanning ? "Scanning recordings…" : "Scan new recordings"}
+      </button>
+      <p className="mt-2 text-xs text-neutral-400">
+        Search this folder and its subfolders for recordings. Existing saved groups and results are retained.
+      </p>
+      {scanning && <p role="status" className="mt-2 text-xs text-blue-300">
+        Checking recordings and reading metadata for new files…
+      </p>}
+      {reconciled && <p role="status" className="mt-2 text-xs text-neutral-300">
+        Added {reconciled.addedTrips} trips / {reconciled.addedSegments} segments; {reconciled.retainedSegments} saved segments retained.
+      </p>}
+      {reconciled?.issues.map((issue, index) => <p key={index} role="alert" className="mt-2 text-xs text-amber-300">{issue}</p>)}
+    </section>
     {collection.owners.filter((owner) => owner.error).map((owner) => (
       <div key={owner.root} className="mx-2 mt-2 rounded bg-amber-950 p-2 text-xs text-amber-300">
         <div className="truncate" title={owner.root}>{owner.root}</div>{owner.error}
@@ -211,7 +226,7 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
     </div>
     <div className="overflow-y-auto py-2 pl-2 pr-4">
       {preferences.sidebarView === "folders" ? folders(root) : <ul className="flex flex-col gap-1">{collection.trips.map(row)}</ul>}
-      {collection.trips.length === 0 && <p className="px-3 py-4 text-sm text-neutral-500">No saved trips found. Existing stores were left unchanged.</p>}
+      {collection.trips.length === 0 && <p className="px-3 py-4 text-sm text-neutral-500">No saved trips found in this view. Use “Scan new recordings” above to find videos in this folder and its subfolders.</p>}
     </div>
   </>;
 }
