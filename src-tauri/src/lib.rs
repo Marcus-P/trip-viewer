@@ -276,6 +276,7 @@ pub fn run() {
             bookmarks::set_bookmark,
             archive::open_archive,
             archive::discover_archives,
+            archive::browse_archive_folder,
             archive::read_archive_collection,
             archive::reconcile_archive_collection,
             archive::open_archive_collection,

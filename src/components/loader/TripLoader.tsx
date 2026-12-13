@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { pickFolder } from "../../ipc/dialog";
+import { ArchiveFolderDialog } from "./ArchiveFolderDialog";
 import { reloadArchive, selectCollection } from "../../state/archiveNavigation";
 import { useStore } from "../../state/store";
 
@@ -33,9 +33,10 @@ export function TripLoader() {
   const collection = useStore((s) => s.collection);
   const [discovering, setDiscovering] = useState(false);
 
-  async function onPick() {
-    const folder = await pickFolder("Select your dashcam archive folder", collection?.root ?? currentArchive?.root);
-    if (!folder) return;
+  const [choosing, setChoosing] = useState(false);
+
+  async function onPick(folder: string) {
+    setChoosing(false);
     setDiscovering(true);
     try {
       await selectCollection(folder);
@@ -55,8 +56,13 @@ export function TripLoader() {
 
   return (
     <>
+      {choosing && <ArchiveFolderDialog
+        initialPath={collection?.root ?? currentArchive?.root}
+        onChoose={(folder) => void onPick(folder)}
+        onClose={() => setChoosing(false)}
+      />}
       <button
-        onClick={onPick}
+        onClick={() => setChoosing(true)}
         disabled={isLoading}
         title={
           collection || currentArchive
@@ -73,6 +79,14 @@ export function TripLoader() {
           ▾
         </span>
       </button>
+      {collection && currentArchive && collection.root !== currentArchive.root && (
+        <details className="mt-1 text-xs text-neutral-500">
+          <summary>Archive storage outside this folder</summary>
+          <p className="mt-1 break-all">Database: {currentArchive.root}/.tripviewer/tripviewer.db</p>
+          <p className="break-all">New timelapses: {currentArchive.root}/Timelapses</p>
+          <p className="mt-1">The selected folder remains the viewing scope. Keep this archive's data when copying recordings.</p>
+        </details>
+      )}
     </>
   );
 }

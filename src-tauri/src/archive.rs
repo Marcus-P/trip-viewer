@@ -12,6 +12,7 @@
 //! connection alive until they drop it.
 
 mod arrangements;
+mod browser;
 mod catalog;
 pub(crate) mod checkpoint_reuse;
 #[cfg(test)]
@@ -175,6 +176,23 @@ pub async fn open_stored_archive(
 pub async fn reconcile_archive_collection(path: String) -> Result<reconcile::ReconcileReport, AppError> {
     tauri::async_runtime::spawn_blocking(move || reconcile::reconcile(Path::new(&path)))
         .await.map_err(|error| AppError::Internal(format!("Archive reconciliation failed: {error}")))?
+}
+
+/// Enumerate only the opened folder and its direct ancestor boundaries.
+#[tauri::command]
+pub async fn browse_archive_folder(
+    path: Option<String>,
+    app: tauri::AppHandle,
+) -> Result<browser::FolderListing, AppError> {
+    use tauri::Manager;
+    let path = match path {
+        Some(path) => PathBuf::from(path),
+        None => app.path().home_dir()
+            .map_err(|error| AppError::Internal(format!("home directory unavailable: {error}")))?,
+    };
+    tauri::async_runtime::spawn_blocking(move || browser::list(&path))
+        .await
+        .map_err(|error| AppError::Internal(format!("folder browser failed: {error}")))?
 }
 
 /// Locate existing stores without opening them or changing the active archive.

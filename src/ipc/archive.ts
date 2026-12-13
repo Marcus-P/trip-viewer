@@ -123,3 +123,15 @@ export interface ReconcileReport {
 export function reconcileArchiveCollection(path: string): Promise<ReconcileReport> {
   return invoke("reconcile_archive_collection", { path });
 }
+
+export interface ArchiveFolderListing {
+  path: string;
+  parent: string | null;
+  directories: { name: string; path: string }[];
+  stores: ArchiveLocation[];
+}
+
+/** Read-only navigation, with no database creation or recursive media scan. */
+export function browseArchiveFolder(path?: string): Promise<ArchiveFolderListing> {
+  return invoke("browse_archive_folder", { path: path ?? null });
+}
