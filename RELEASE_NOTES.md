@@ -1,5 +1,10 @@
 # Trip Viewer 0.15.0-rc.5
 
+Ubuntu rc.5 is locally packaged from application source `036cb25` with separate
+Evidence Test identity and disabled stable-update endpoints. Native build,
+bundled H.264/H.265/GL and native-window startup checks passed. Actual archive
+and desktop playback acceptance is still required. No stable release is published.
+
 ## Folder-independent archive reuse and background analysis (rc.5 source)
 
 - Reuse original archive owners, completed renders and GPS across folder levels.
@@ -72,7 +77,7 @@ conservative undo and prioritized background GPS. Actual desktop acceptance is
 still required; independent copied annotation versions are preserved separately.
 Codex assisted with implementation and targeted synthetic checks.
 
-**Source integration checkpoint, not a packaged or stable release.** Existing-archive collection stage of
+**Local Ubuntu acceptance candidate; not a published stable release.** Existing-archive collection stage of
 [portable archive management](docs/ARCHIVE_MANAGEMENT.md), retaining the complete 0.14.1
 application baseline. Automatic merging of independent annotation edits and photo browsing remain separate work.
 

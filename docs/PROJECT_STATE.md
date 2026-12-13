@@ -6,6 +6,26 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Verified local Ubuntu rc.5 candidate (2026-12-13)
+
+Application source `036cb25` on `feat/archive-reuse-015` is packaged as an isolated
+Ubuntu 24.04 x86_64 Evidence Test candidate. Native release compilation and the
+frontend build passed. The ordinary Cloud linuxdeploy wrapper failed; the cached
+official AppImage finalizer completed against the bundled AppDir with the final
+native executable. The packaged executable hash matches that release build.
+Actual-package bundled H.264/H.265 decoding and GL plugin checks passed. An X11
+MapNotify event verified the native test window; isolated production identity
+paths remained absent. These are synthetic/startup checks, not owner archive
+or hardware playback acceptance. Configured private-address markers were checked
+in package inputs; source commits use the configured GitHub no-reply identity.
+
+The native suite passed 506 tests (four explicit integration tests ignored), and
+40 focused frontend tests plus TypeScript passed. A final targeted native test
+covers raw checkpoint reuse, no copied checkpoint rows, forced reanalysis and
+source invalidation. The shared database remains 13. No public push/release,
+protected merge or PR21 change occurred. Current source-only checkpoints below
+are historical; see ARCHIVE_MANAGEMENT.md for the implemented scope and limits.
+
 ## Current 0.15 rc.5 implementation (2026-12-13)
 
 This section supersedes earlier unfinished-source checkpoints below. Work remains
@@ -44,7 +64,7 @@ reopening the library retries skipped or failed work. Hardware acceptance and a
 verified downloadable rc.5 package are not implied by this source checkpoint.
 
 Current validation: 506 native tests passed, four explicitly ignored; TypeScript
-and 39 focused GPS/navigation/settings tests passed. 69 IPC bindings resolve and
+and 40 focused GPS/navigation/settings tests passed. 69 IPC bindings resolve and
 13 shared migrations remain registered. Final package checks follow separately.
 
 ## Additive new-recording discovery (2026-12-13)

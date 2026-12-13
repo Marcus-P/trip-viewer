@@ -1,6 +1,6 @@
 # Portable archive views and safe trip separation
 
-Status: 0.15 source integration after stable-main 0.14.1; not a new packaged release.
+Status: local 0.15 rc.5 Ubuntu acceptance candidate after stable-main 0.14.1; no public stable release.
 The rc.5 source extends the rc.3 implementation, which indexes persisted trips across existing owners,
 including overlapping stores, and routes selected trips to their original owner.
 Trips/Folders are collection views, not another database. Exact equivalent
