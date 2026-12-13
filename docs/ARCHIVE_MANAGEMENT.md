@@ -45,8 +45,9 @@ authorship and release/version history remain authoritative.
   without treating an incomplete scan as a complete replacement inventory.
 - Reconcile copied-out/returned subtrees and independently changed annotations,
   preserving conflicts instead of choosing the newest file automatically.
-- Safe merge undo with sufficient provenance and preservation of later edits.
-  Showing an existing saved component is not an undo operation.
+- Hardware validation and broader undo capability. New merges without render
+  jobs have transactional receipts and conservative unchanged-state undo;
+  historical/rendered merges or later edits do not offer unsafe restoration.
 
 Photo association/viewing and prioritized background GPS for unselected trips
 remain separately documented ideas; this preview does not implement them merely
@@ -278,6 +279,14 @@ Both implementations already persist directives in `manual_trip_merges`
 remove a directive, but merge chains are flattened. The merge operation also
 rebases bookmarks, reassigns segments/tags/jobs and can remove superseded output
 files (`trips/merge.rs`). The helper alone is not a safe full undo operation.
+
+The current source records receipts only for new merges without timelapse job
+rows. The trip menu exposes undo only while affected rows remain unchanged;
+new analysis, annotations or encoding conservatively disable it. Rendered-output
+merges and historical directives are ineligible. Restoration is transactional,
+including GPS/bookmarks, and leaves original media untouched. Receipt hashes
+are checked again inside the write transaction; failed restoration rolls back.
+This bounded implementation does not promise to undo every historical merge.
 
 Expose **Undo trip merge** only when a read-only capability check proves it can
 restore the affected grouping and associated user data without loss. Recheck

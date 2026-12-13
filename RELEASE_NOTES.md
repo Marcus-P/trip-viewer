@@ -1,5 +1,15 @@
 # Trip Viewer 0.15.0-rc.5
 
+## Safe merge undo where provenance permits (rc.5 source)
+
+- Record affected-row receipts for new merges without timelapse jobs.
+- Offer Undo trip merge only for an unchanged verified receipt; recheck and restore
+  original grouping, annotations, GPS and bookmarks in one transaction.
+- Hide undo for historical/rendered merges and after later changes. Keep all
+  existing data on failure; never offer the old directive-delete helper as full undo.
+- Reload restored saved state without rescanning or regrouping the archive.
+
+
 ## Saved merged-trip folder projections (rc.5 source)
 
 - Display only selected segments while retaining original trip/segment IDs.
@@ -873,7 +883,7 @@ and timelapse workflows were inherited from upstream.
 | 0.15.0-rc.2 | Combined saved-trip catalogs across original owners, retained equivalent versions and selection routing | [Archive navigation](#archive-navigation-preview); existing preview stage |
 | 0.15.0-rc.3 | Saved manual-merge/component hierarchy and per-owner saved-result summaries | [Saved grouping](#saved-manual-grouping-and-visible-results); existing preview stage |
 | 0.15.0-rc.4 | Integrate the complete 0.14.1 baseline while retaining the rc.3 archive capabilities | [Source integration](#stable-0141-baseline-integration); no new package or completed archive-management claim |
-| 0.15.0-rc.5 | Integrate the cache-pressure fix; complete scoped ancestor trips and read-through render/GPS references | [Source checkpoint](#folder-independent-saved-result-reuse-rc5-source-checkpoint); local source work, unfinished archive scope |
+| 0.15.0-rc.5 | Cache-pressure correction; ancestor/result reuse, merged-trip view clocks and verified no-render merge undo | [Source checkpoint](#folder-independent-saved-result-reuse-rc5-source-checkpoint); local source work, unfinished archive scope |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.

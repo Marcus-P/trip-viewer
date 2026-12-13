@@ -1,3 +1,6 @@
+import { prepareTripGps } from "../../state/gpsPreparation";
+import { canUndoTripMerge, undoTripMerge } from "../../ipc/trips";
+import { selectCollectionTrip } from "../../state/archiveNavigation";
 import type { CatalogTrip } from "../../ipc/archive";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import clsx from "clsx";
@@ -24,6 +27,7 @@ export function TripActionsMenu({ trip, variant = "kebab" }: Props) {
   const [showDeleteOriginals, setShowDeleteOriginals] = useState(false);
   const [showDeleteTrip, setShowDeleteTrip] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [undoAvailable, setUndoAvailable] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // When the trip row sits near the bottom of the viewport, dropping the
   // popover down would paint it below the window. Flip it above the button
@@ -39,6 +43,39 @@ export function TripActionsMenu({ trip, variant = "kebab" }: Props) {
   );
   const deleteOriginalsForTrip = useStore((s) => s.deleteOriginalsForTrip);
   const deleteTripCompletely = useStore((s) => s.deleteTripCompletely);
+
+  useEffect(() => {
+    let active = true;
+    setUndoAvailable(false);
+    if (open && owner) {
+      void canUndoTripMerge(trip.id, owner).then((available) => {
+        if (active) setUndoAvailable(available);
+      }).catch(() => { /* An unproven receipt must not offer undo. */ });
+    }
+    return () => { active = false; };
+  }, [open, owner, trip.id]);
+
+  async function onUndoMerge() {
+    if (!owner) return;
+    setBusy(true);
+    setErrorMessage(null);
+    const previous = useStore.getState();
+    const previousArchive = previous.currentArchive;
+    const previousSelection = previous.selectedTripId;
+    try {
+      await undoTripMerge(trip.id, owner);
+      const current = useStore.getState();
+      if (current.currentArchive === previousArchive && current.selectedTripId === previousSelection) {
+        await selectCollectionTrip({ ownerRoot: owner, tripId: previousSelection ?? trip.id }, { fresh: true });
+        const selected = useStore.getState().trips.find((trip) => trip.id === useStore.getState().selectedTripId);
+        if (selected) void prepareTripGps(selected).catch((error) => useStore.getState().setError(String(error)));
+      }
+      setOpen(false);
+      setUndoAvailable(false);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : String(error));
+    } finally { setBusy(false); }
+  }
 
   // Close popover on outside click. Pointerdown so it races ahead of
   // re-renders triggered by inner clicks.
@@ -145,8 +182,12 @@ export function TripActionsMenu({ trip, variant = "kebab" }: Props) {
             )}
             onClick={(e) => e.stopPropagation()}
           >
+            {undoAvailable && <button disabled={busy}
+              className="block w-full px-3 py-1.5 text-left text-sm text-neutral-200 hover:bg-neutral-800 disabled:opacity-50"
+              onClick={() => void onUndoMerge()}>Undo trip merge</button>}
+            {errorMessage && <p role="alert" className="px-3 py-1.5 text-xs text-red-300">{errorMessage}</p>}
             {!archive && (
-              <button
+              <button disabled={busy}
                 onClick={() => {
                   setOpen(false);
                   setErrorMessage(null);
@@ -160,7 +201,7 @@ export function TripActionsMenu({ trip, variant = "kebab" }: Props) {
                 </div>
               </button>
             )}
-            <button
+            <button disabled={busy}
               onClick={() => {
                 setOpen(false);
                 setErrorMessage(null);

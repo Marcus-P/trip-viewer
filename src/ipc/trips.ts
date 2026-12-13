@@ -124,3 +124,12 @@ export function mergeTrips(
     strategy,
   });
 }
+
+/** Available only with a verified receipt and unchanged post-merge rows. */
+export function canUndoTripMerge(tripId: string, archiveRoot: string): Promise<boolean> {
+  return invoke("can_undo_trip_merge", { tripId, archiveRoot });
+}
+
+export function undoTripMerge(tripId: string, archiveRoot: string): Promise<void> {
+  return invoke("undo_trip_merge", { tripId, archiveRoot });
+}

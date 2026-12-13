@@ -16,6 +16,9 @@ See the [compatibility evidence](docs/COMPATIBILITY.md).
 
 <br clear="left"/>
 
+[Release notes](RELEASE_NOTES.md) · [User guide](docs/USER_GUIDE.md) ·
+[Development status](docs/PROJECT_STATE.md)
+
 ## Download and install
 
 Download the latest published stable version from
@@ -93,9 +96,12 @@ Source builds do not automatically replace an already installed app.
 Without `gh`, download the Ubuntu bundle and `SHA256SUMS.txt` from Latest Release,
 verify the bundle checksum, extract it, then run the included installer.
 
-Archive databases use schema 17. Older builds that only support schema 16
-cannot open an upgraded archive. Use a compatible stable release rather than
-downgrading that archive.
+The shared archive database remains at upstream-compatible schema 13. Fork-only
+results and bookmarks live beside it in an archive-local extension. Known legacy
+fork schemas 14–17 are converted with a consistent recovery backup; unknown
+layouts are refused. Compatible upstream builds can still open the shared
+archive at its original root; they do not automatically understand fork-specific
+folder views or extension features. See [archive compatibility](docs/ARCHIVE_MANAGEMENT.md#scope-updates-and-compatibility).
 
 ## What is available
 

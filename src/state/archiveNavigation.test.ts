@@ -236,3 +236,13 @@ it("discards a late catalog refresh after a different folder is selected", async
   expect(useStore.getState().collection).toBeNull();
   expect(useStore.getState().currentArchive).toEqual(b);
 });
+
+it("reloads restored saved rows without rescanning a normal archive", async () => {
+  useStore.getState().setCurrentArchive(a);
+  useStore.setState({ collection: null, trips: result("saved").trips, selectedTripId: "saved" });
+  vi.mocked(openStoredArchive).mockResolvedValue({ archive: a, result: result("saved") });
+  await selectCollectionTrip({ ownerRoot: a.root, tripId: "saved" }, { fresh: true });
+  expect(openStoredArchive).toHaveBeenCalledExactlyOnceWith({ ownerRoot: a.root, tripId: "saved" }, a.root);
+  expect(scanFolder).not.toHaveBeenCalled();
+  expect(useStore.getState().collection).toBeNull();
+});

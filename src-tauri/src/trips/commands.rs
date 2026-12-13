@@ -365,6 +365,25 @@ pub async fn merge_trips(
     merge::merge_trips(&db, primary, &absorbed, strategy, ffmpeg_path)
 }
 
+/// A capability check never treats legacy merge directives as an undo receipt.
+#[tauri::command]
+pub async fn can_undo_trip_merge(trip_id: String, archive_root: String, slot: State<'_, ArchiveSlot>) -> Result<bool, AppError> {
+    let db = require_db(&slot)?;
+    if db.archive_root() != std::path::Path::new(&archive_root) { return Ok(false); }
+    tauri::async_runtime::spawn_blocking(move || super::undo::available(&db, &trip_id))
+        .await.map_err(|error| AppError::Internal(format!("Merge undo check failed: {error}")))?
+}
+
+#[tauri::command]
+pub async fn undo_trip_merge(trip_id: String, archive_root: String, slot: State<'_, ArchiveSlot>) -> Result<(), AppError> {
+    let db = require_db(&slot)?;
+    if db.archive_root() != std::path::Path::new(&archive_root) {
+        return Err(AppError::Db("Archive changed; reopen the selected trip".into()));
+    }
+    tauri::async_runtime::spawn_blocking(move || super::undo::undo(&db, &trip_id))
+        .await.map_err(|error| AppError::Internal(format!("Merge undo failed: {error}")))?
+}
+
 fn parse_trip_uuid(s: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(s)
         .map_err(|e| AppError::Internal(format!("invalid trip UUID {s:?}: {e}")))

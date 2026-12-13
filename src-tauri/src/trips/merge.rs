@@ -533,6 +533,7 @@ pub fn merge_trips(
         &mut report,
     )?;
 
+    let undo_recorded;
     // Phase 2: ALL DB mutations in a single transaction so a failure
     // in any step rolls back the whole merge, including the
     // timelapse_jobs deletes/upserts from phase 1's plan. Before this
@@ -546,6 +547,7 @@ pub fn merge_trips(
             .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
         let tx = conn.transaction()?;
 
+        let before = super::undo::before(&tx, &all_ids)?;
         crate::bookmarks::rebase_for_merge(&tx, &primary_str, &absorbed_strs)?;
         let now_ms = chrono::Utc::now().timestamp_millis();
         let removed_during_timelapse =
@@ -568,6 +570,7 @@ pub fn merge_trips(
             )?;
         }
 
+        undo_recorded = super::undo::record(&tx, &primary_str, before)?;
         tx.commit()?;
     }
 
@@ -580,17 +583,19 @@ pub fn merge_trips(
     // from originals. Best-effort: the merge already committed, so a
     // sweep failure doesn't roll anything back, it just means the user
     // sees these in a later manual Prune instead.
-    report.pruned =
-        match crate::timelapse::cleanup::prune_orphan_timelapse_files_for_trips(
-            db, &all_ids,
-        ) {
-            Ok(summary) => Some(summary),
-            Err(e) => {
-                eprintln!("[merge] post-merge orphan sweep failed (non-fatal): {e}");
-                None
-            }
-        };
+    if !undo_recorded {
+        report.pruned =
+            match crate::timelapse::cleanup::prune_orphan_timelapse_files_for_trips(
+                db, &all_ids,
+            ) {
+                Ok(summary) => Some(summary),
+                Err(e) => {
+                    eprintln!("[merge] post-merge orphan sweep failed (non-fatal): {e}");
+                    None
+                }
+            };
 
+    }
     Ok(report)
 }
 

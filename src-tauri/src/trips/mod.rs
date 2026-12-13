@@ -7,3 +7,4 @@
 //! action.
 pub mod commands;
 pub mod merge;
+pub(crate) mod undo;

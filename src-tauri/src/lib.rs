@@ -310,6 +310,8 @@ pub fn run() {
             trips::commands::delete_trip,
             trips::commands::assess_trip_merge,
             trips::commands::merge_trips,
+            trips::commands::can_undo_trip_merge,
+            trips::commands::undo_trip_merge,
             scans::commands::list_scans,
             scans::commands::list_scan_coverage,
             scans::commands::start_scan,

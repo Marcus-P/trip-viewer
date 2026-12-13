@@ -6,6 +6,13 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 
 const SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS extensions.trip_merge_receipts (
+    id TEXT PRIMARY KEY, primary_trip_id TEXT NOT NULL, before_json TEXT NOT NULL,
+    before_hash TEXT NOT NULL, after_hash TEXT NOT NULL, created_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS extensions.idx_merge_receipts_primary
+    ON trip_merge_receipts(primary_trip_id,created_ms);
+
 CREATE TABLE IF NOT EXISTS extensions.media_health_ranges (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     file_path TEXT NOT NULL, file_size INTEGER NOT NULL, modified_ms INTEGER NOT NULL,

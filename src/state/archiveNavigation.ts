@@ -120,17 +120,18 @@ export async function selectCollection(path: string): Promise<void> {
 }
 
 /** Activate exactly one owner before invoking existing owner-local commands. */
-export async function selectCollectionTrip(reference: TripReference): Promise<void> {
+export async function selectCollectionTrip(reference: TripReference, options: { fresh?: boolean } = {}): Promise<void> {
   const collection = useStore.getState().collection;
-  if (!collection) return;
   const state = useStore.getState();
-  if (state.currentArchive?.root === reference.ownerRoot && state.selectedTripId === reference.tripId) {
+  const scope = collection?.root ?? state.currentArchive?.root;
+  if (!scope) return;
+  if (!options.fresh && state.currentArchive?.root === reference.ownerRoot && state.selectedTripId === reference.tripId) {
     return;
   }
   const request = ++selection;
   opening = true;
   useStore.setState({ error: null, status: "loading" });
-  const task = openQueue.then(() => request === selection ? openStoredArchive(reference, collection.root) : null);
+  const task = openQueue.then(() => request === selection ? openStoredArchive(reference, scope) : null);
   openQueue = task.catch(() => undefined);
   try {
     const opened = await task;

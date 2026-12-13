@@ -6,6 +6,33 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Verified merge receipts and bounded undo (2026-12-13)
+
+New merges without any timelapse job rows can record affected trips, segments,
+annotations, scan state, GPS and bookmarks in the existing archive-local
+extension. No media or full database is copied. The shared database remains 13;
+the extension adds only its own receipt table/index. Payload and post-state
+hashes, a versioned receipt and a fresh transactional capability check protect
+restoration. Unknown historical directives are not undo receipts.
+
+The trip menu offers Undo trip merge only while the saved state is unchanged.
+Later changes, including new analysis or encoding, conservatively disable it.
+Rendered-output merges are intentionally ineligible because their original
+files are not retained by this implementation. A no-render merge retains files
+instead of pruning as part of the receipt operation. Undo restores all captured
+rows and removes the consumed receipt in one cross-file transaction; a forced
+restore error rolls everything back. No unrelated archive rows are restored.
+The UI reloads persisted saved rows without a global scan/regrouping and ignores
+late UI completion after another archive/selection is activated.
+
+All 12 targeted trip/merge/undo tests passed, including original membership,
+annotations, bookmarks and GPS, later-edit refusal, rollback on a synthetic SQL
+failure, historical/no-receipt refusal and render-job exclusion. TypeScript,
+65 IPC bindings/13 shared migrations and 18 archive-navigation tests passed.
+All four extension/schema-conversion tests passed with this additive change,
+including cross-file rollback and legacy 14–17 conversion back to shared 13.
+No protected merge or public release is authorized by this source checkpoint.
+
 ## 0.15 partial owner-clock projections (2026-12-13)
 
 The next cohesive source change adds runtime projections for saved merged trips
