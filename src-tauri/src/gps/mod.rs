@@ -695,8 +695,9 @@ fn extract_trip_gps_checkpointed_ordered(
                 }
             }
             if work.reuse_foreign {
-                let lookup = foreign
-                    .get_or_insert_with(|| crate::archive::checkpoint_reuse::Lookup::new(db));
+                let lookup = foreign.get_or_insert_with(|| {
+                    crate::archive::checkpoint_reuse::Lookup::new(db, &work.signature)
+                });
                 for (payload, owner) in lookup.load(&signature, db.archive_root()) {
                     let Ok(mut item) = serde_json::from_str::<BatchGps>(&payload) else {
                         continue;
