@@ -6,6 +6,38 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## 0.15 partial owner-clock projections (2026-12-13)
+
+The next cohesive source change adds runtime projections for saved merged trips
+that cross a selected folder boundary. Original trip/segment IDs and owner stores
+remain intact. Hydration shows only selected segments; their view clock maps to
+the saved owner clock for GPS, bookmarks and existing renders. Render curves carry
+runtime-only file offsets, including noncontiguous source ranges. Seeking and
+camera synchronization use each channel's own positions in unchanged output
+files; playback skips excluded ranges and stops at the selected end.
+
+Partial GPS preparation reuses valid full payload spans or existing segment
+checkpoints. When extraction is necessary it reads only the selected segments,
+keeps proven nonadjacent ranges separate during boundary validation and does not
+replace the complete trip GPS row. Later full-trip preparation reuses those same
+segment checkpoints. Changes outside the view do not invalidate unchanged
+selected GPS spans with matching source/payload provenance. Visible tag results
+are filtered to the view, and bookmark writes map back to owner milliseconds.
+
+Whole-trip deletion and merges are rejected from partial views, and the trip
+menu hides those actions. Existing supported renders remain playable. Creating
+or rebuilding a containing merged render requires explicitly opening its complete
+archive; a visible link performs that scope change. Queue validation happens
+before any completed row is reset. Unsupported legacy curves are preserved, not
+misrepresented as safe subset renders.
+
+Synthetic projection/GPS/checkpoint/unchanged-owner tests pass. The native suite
+passed 493 tests (four explicit integration cases ignored); the subsequent shared
+mapping change passed 26 engine/curve/media-position tests, including different
+per-channel original-file offsets. This is source evidence, not hardware acceptance
+or a published 0.15 installer. Remaining reconciliation, safe undo and prioritized
+background-GPS work continues independently.
+
 ## 0.15 rc.5 implementation in progress (2026-12-13)
 
 Local branch `feat/archive-reuse-015` incorporates the independently tested

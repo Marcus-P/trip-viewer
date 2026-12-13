@@ -228,7 +228,7 @@ pub(super) fn read_owner_snapshot(
             folder: common_directory(&folder_paths, scope),
             archive_only: saved.trip.archive_only,
             partial,
-            requires_full_archive: partial,
+            requires_full_archive: false,
             unresolved_paths: unresolved,
             other_versions: Vec::new(),
             manual_merge: merges.contains(&trip_id),
@@ -320,7 +320,7 @@ pub(crate) fn validate_reference(scope: &Path, reference: &TripReference) -> Res
         .iter()
         .find(|entry| entry.reference.trip_id == reference.trip_id)
         .ok_or_else(|| AppError::Db("The selected trip is no longer in this folder".into()))?;
-    if entry.requires_full_archive || entry.unresolved_paths {
+    if entry.unresolved_paths {
         return Err(AppError::Db("Open the original archive to view this complete trip; its saved timeline cannot be projected safely yet".into()));
     }
     Ok(())

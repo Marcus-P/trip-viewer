@@ -1,3 +1,4 @@
+import type { CatalogTrip } from "../../ipc/archive";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { useStore } from "../../state/store";
@@ -31,6 +32,11 @@ export function TripActionsMenu({ trip, variant = "kebab" }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
+  const collection = useStore((s) => s.collection);
+  const owner = useStore((s) => s.currentArchive?.root);
+  const isPartial = (entries: CatalogTrip[]): boolean => entries.some((entry) =>
+    (entry.ownerRoot === owner && entry.tripId === trip.id && entry.partial) || isPartial(entry.containedTrips),
+  );
   const deleteOriginalsForTrip = useStore((s) => s.deleteOriginalsForTrip);
   const deleteTripCompletely = useStore((s) => s.deleteTripCompletely);
 
@@ -110,6 +116,8 @@ export function TripActionsMenu({ trip, variant = "kebab" }: Props) {
       setBusy(false);
     }
   }
+
+  if (collection && isPartial(collection.trips)) return null;
 
   return (
     <>

@@ -147,7 +147,11 @@ export class SyncEngine {
     this.slaveGappy = this.slaves.map((_, i) => {
       const c = this.slaveCurves[i];
       if (!c || c.length === 0) return false;
-      return SyncEngine.concatSpan(c) < masterSpan - 1.0;
+      // Folder projections can have equal visible spans but different
+      // offsets in their original files. Keep them on the curve-mapping path.
+      return c.some((part) => part.fileStart !== undefined)
+        || masterCurve?.some((part) => part.fileStart !== undefined) === true
+        || SyncEngine.concatSpan(c) < masterSpan - 1.0;
     });
     this.slaveInGap = this.slaves.map(() => false);
     this.attachPauseGuard();

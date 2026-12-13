@@ -1,6 +1,7 @@
 //! GPS extraction — dispatches to a brand-specific decoder based on
 //! `CameraKind` since each dashcam stores GPS in its own proprietary layout.
 
+mod scoped;
 pub mod mai70;
 pub mod miltona;
 pub mod shenshu;
@@ -291,6 +292,15 @@ fn gps_timing(path: &Path, phase: &str, elapsed: Duration, records: usize) {
 
 fn extract_trip_gps_segments<E>(
     segments: &[TripGpsSegmentSource],
+    extract: impl FnMut(usize, &TripGpsSegmentSource) -> Result<BatchGps, E>,
+    progress: impl FnMut(usize, Vec<TripGpsSegmentUpdate>),
+) -> Result<Vec<GpsPoint>, E> {
+    extract_trip_gps_segments_ordered(segments, |_| true, extract, progress)
+}
+
+fn extract_trip_gps_segments_ordered<E>(
+    segments: &[TripGpsSegmentSource],
+    adjacent: impl Fn(usize) -> bool,
     mut extract: impl FnMut(usize, &TripGpsSegmentSource) -> Result<BatchGps, E>,
     mut progress: impl FnMut(usize, Vec<TripGpsSegmentUpdate>),
 ) -> Result<Vec<GpsPoint>, E> {
@@ -301,7 +311,7 @@ fn extract_trip_gps_segments<E>(
         offsets.push(cursor);
         cursor += segment.duration_s;
         selected.push(extract(index, segment)?);
-        let start = index.saturating_sub(1);
+        let start = if index > 0 && adjacent(index) { index - 1 } else { index };
         validate_viofo_batch_boundaries(&mut selected[start..]);
         let updates = (start..=index)
             .map(|i| TripGpsSegmentUpdate {
@@ -355,8 +365,31 @@ pub async fn ensure_trip_gps(
     let on_progress: Option<tauri::ipc::Channel<TripGpsProgress>> =
         on_progress.map(|id| id.channel_on(webview));
     tauri::async_runtime::spawn_blocking(move || {
+        let view = crate::archive::view::projection(&db, &trip_id)?;
+        let selected = segments.clone();
+        let segments = if view.is_some() {
+            let full = crate::archive::stored::hydrate_full(&db, &trip_id)?;
+            let trip = full.trips.into_iter().find(|trip| trip.id.to_string() == trip_id)
+                .ok_or_else(|| AppError::Db("Saved trip is no longer available".into()))?;
+            trip.segments.into_iter().map(|segment| {
+                segments.iter().find(|request| request.segment_id == segment.id.to_string()).cloned()
+                    .unwrap_or_else(|| TripGpsSegmentRequest {
+                        segment_id: segment.id.to_string(), duration_s: segment.duration_s,
+                        camera_kind: segment.camera_kind,
+                        channels: segment.channels.into_iter().filter(|_| !segment.is_tombstone && segment.gps_supported)
+                            .map(|channel| TripGpsChannelRequest { label: channel.label, path: channel.file_path }).collect(),
+                    })
+            }).collect()
+        } else { segments };
+        if let Some(view) = &view {
+            return scoped::ensure(&db, &trip_id, &segments, &selected, view,
+                force.unwrap_or(false),
+                |segment| select_segment_gps_parallel(segment, extract_batch_item),
+                |message| { if let Some(channel) = &on_progress { let _ = channel.send(message); } },
+            );
+        }
         let mut attempt = 0;
-        ensure_trip_gps_unlocked(&db, &trip_id, &segments, force.unwrap_or(false), |work| {
+        let points = ensure_trip_gps_unlocked(&db, &trip_id, &segments, force.unwrap_or(false), |work| {
             attempt += 1;
             let total = work.sources.len();
             if let Some(channel) = &on_progress {
@@ -380,7 +413,8 @@ pub async fn ensure_trip_gps(
                     }
                 },
             )
-        })
+        })?;
+        Ok(points)
     })
     .await
     .map_err(|e| AppError::Internal(format!("GPS worker failed: {e}")))?
@@ -421,14 +455,27 @@ fn extract_trip_gps_checkpointed_using(
     trip_id: &str,
     requests: &[TripGpsSegmentRequest],
     work: &GpsWork,
+    select: impl FnMut(&TripGpsSegmentSource) -> BatchGps,
+    progress: impl FnMut(usize, Vec<TripGpsSegmentUpdate>),
+) -> Result<Vec<GpsPoint>, AppError> {
+    extract_trip_gps_checkpointed_ordered(db, trip_id, requests, work, |_| true, select, progress)
+}
+
+fn extract_trip_gps_checkpointed_ordered(
+    db: &crate::db::DbHandle,
+    trip_id: &str,
+    requests: &[TripGpsSegmentRequest],
+    work: &GpsWork,
+    adjacent: impl Fn(usize) -> bool,
     mut select: impl FnMut(&TripGpsSegmentSource) -> BatchGps,
     progress: impl FnMut(usize, Vec<TripGpsSegmentUpdate>),
 ) -> Result<Vec<GpsPoint>, AppError> {
     use crate::db::gps_segment_checkpoints as checkpoints;
     let signatures: Vec<serde_json::Value> = serde_json::from_str(&work.signature)
         .map_err(|e| AppError::Internal(format!("GPS checkpoint signature: {e}")))?;
-    extract_trip_gps_segments(
+    extract_trip_gps_segments_ordered(
         &work.sources,
+        adjacent,
         |index, segment| {
             let signature = serde_json::to_string(&vec![&signatures[index]])
                 .map_err(|e| AppError::Internal(format!("GPS checkpoint signature: {e}")))?;
@@ -738,10 +785,10 @@ pub async fn load_trip_gps(
     slot: State<'_, ArchiveSlot>,
 ) -> Result<Vec<GpsPoint>, AppError> {
     let db = require_db(&slot)?;
-    let conn = db
-        .lock()
-        .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-    Ok(crate::db::trip_gps::load(&conn, &trip_id)?.unwrap_or_default())
+    let view = crate::archive::view::projection(&db, &trip_id)?;
+    let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+    let points = crate::db::trip_gps::load(&conn, &trip_id)?.unwrap_or_default();
+    Ok(match view { Some(view) => view.points(points), None => points })
 }
 
 /// Write a diagnostic dump of a Miltona file's `gps0` atom. Used by the

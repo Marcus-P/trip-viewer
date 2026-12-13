@@ -15,6 +15,8 @@
  */
 
 export interface CurveSegment {
+  /** Runtime folder projection: offset in the unchanged owner render. */
+  fileStart?: number;
   /** Concat-time start (seconds from trip start). */
   concatStart: number;
   /** Concat-time end (exclusive in practice; inclusive at trip end). */
@@ -34,7 +36,7 @@ export function totalConcatDuration(curve: CurveSegment[]): number {
 export function totalFileDuration(curve: CurveSegment[]): number {
   let t = 0;
   for (const seg of curve) {
-    t += (seg.concatEnd - seg.concatStart) / seg.rate;
+    t = (seg.fileStart ?? t) + (seg.concatEnd - seg.concatStart) / seg.rate;
   }
   return t;
 }
@@ -52,6 +54,8 @@ export function fileToConcat(
 
   let cumulativeFile = 0;
   for (const seg of curve) {
+    cumulativeFile = seg.fileStart ?? cumulativeFile;
+    if (fileTime < cumulativeFile) return seg.concatStart;
     const segFileSpan = (seg.concatEnd - seg.concatStart) / seg.rate;
     if (fileTime <= cumulativeFile + segFileSpan) {
       const offset = fileTime - cumulativeFile;
@@ -72,11 +76,12 @@ export function concatToFile(
   curve: CurveSegment[],
 ): number {
   if (curve.length === 0) return 0;
-  if (concatTime <= curve[0].concatStart) return 0;
+  if (concatTime <= curve[0].concatStart) return curve[0].fileStart ?? 0;
 
   let cumulativeFile = 0;
   for (const seg of curve) {
-    if (concatTime <= seg.concatEnd) {
+    cumulativeFile = seg.fileStart ?? cumulativeFile;
+    if (concatTime < seg.concatEnd || (seg.fileStart === undefined && concatTime <= seg.concatEnd)) {
       const offset = concatTime - seg.concatStart;
       return cumulativeFile + offset / seg.rate;
     }
@@ -130,8 +135,9 @@ export function coverageAt(
     if (concatTime < seg.concatStart - GAP_EPSILON_S) {
       return { covered: false, fileTime: cumulativeFile };
     }
+    cumulativeFile = seg.fileStart ?? cumulativeFile;
     const segFileSpan = (seg.concatEnd - seg.concatStart) / seg.rate;
-    if (concatTime <= seg.concatEnd + GAP_EPSILON_S) {
+    if (seg.fileStart === undefined ? concatTime <= seg.concatEnd + GAP_EPSILON_S : concatTime < seg.concatEnd) {
       const offset = Math.max(0, concatTime - seg.concatStart);
       return { covered: true, fileTime: cumulativeFile + offset / seg.rate };
     }
@@ -218,7 +224,20 @@ export function parseCurveJson(json: string | null | undefined): CurveSegment[] 
       typeof (s as CurveSegment).concatEnd === "number" &&
       typeof (s as CurveSegment).rate === "number" &&
       (s as CurveSegment).rate > 0 &&
+      ((s as CurveSegment).fileStart === undefined || (typeof (s as CurveSegment).fileStart === "number" && Number.isFinite((s as CurveSegment).fileStart) && (s as CurveSegment).fileStart! >= 0)) &&
       (s as CurveSegment).concatEnd >= (s as CurveSegment).concatStart,
   );
   return valid ? (segments as CurveSegment[]) : null;
+}
+
+/** Playback boundaries for a folder view over a larger unchanged render. */
+export function projectedFileBoundary(fileTime: number, curve: CurveSegment[]): { seek?: number; ended?: boolean } {
+  if (!curve.some((part) => part.fileStart !== undefined)) return {};
+  for (const part of curve) {
+    const start = part.fileStart ?? 0;
+    if (fileTime < start) return { seek: start };
+    const end = start + (part.concatEnd - part.concatStart) / part.rate;
+    if (fileTime < end) return {};
+  }
+  return { ended: true };
 }

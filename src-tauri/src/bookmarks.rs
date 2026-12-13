@@ -155,7 +155,14 @@ pub async fn list_bookmarks(
     let conn = db
         .lock()
         .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-    list(&conn, &trip_id)
+    let saved = list(&conn, &trip_id)?;
+    drop(conn);
+    let view = crate::archive::view::projection(&db, &trip_id)?;
+    Ok(match view {
+        Some(view) => saved.into_iter().filter_map(|time| view.bookmark_from_source(time as f64 / 1000.0)
+            .map(|time| (time * 1000.0).round() as i64)).collect(),
+        None => saved,
+    })
 }
 
 #[tauri::command]
@@ -167,6 +174,11 @@ pub async fn set_bookmark(
     slot: State<'_, ArchiveSlot>,
 ) -> Result<(), AppError> {
     let db = checked_db(&slot, &archive_root)?;
+    let time_ms = match crate::archive::view::projection(&db, &trip_id)? {
+        Some(view) => (view.to_source(time_ms as f64 / 1000.0)
+            .ok_or_else(|| AppError::Db("Bookmark is outside the selected folder".into()))? * 1000.0).round() as i64,
+        None => time_ms,
+    };
     let conn = db
         .lock()
         .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;

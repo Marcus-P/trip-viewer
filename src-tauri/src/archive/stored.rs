@@ -192,6 +192,21 @@ pub(crate) fn hydrate(
     db: &crate::db::DbHandle,
     selected_trip_id: &str,
 ) -> Result<ScanResult, AppError> {
+    hydrate_using(db, selected_trip_id, true)
+}
+
+pub(crate) fn hydrate_full(
+    db: &crate::db::DbHandle,
+    selected_trip_id: &str,
+) -> Result<ScanResult, AppError> {
+    hydrate_using(db, selected_trip_id, false)
+}
+
+fn hydrate_using(
+    db: &crate::db::DbHandle,
+    selected_trip_id: &str,
+    scoped: bool,
+) -> Result<ScanResult, AppError> {
     let root = db.archive_root();
     let (mut saved, cache) = {
         let conn = db
@@ -199,8 +214,56 @@ pub(crate) fn hydrate(
             .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
         (read_trips(&conn)?, MetadataCache::load(&conn, root).ok())
     };
-    saved.retain(|saved| in_scope(saved, db));
-    let inputs = walker::find_video_files_checked(db.view_scope().unwrap_or(root))?
+    let scope = if scoped {
+        db.view_scope().unwrap_or(root)
+    } else {
+        root
+    };
+    saved.retain(|saved| super::view::includes(root, scope, saved));
+    if !root.starts_with(scope) {
+        for saved in &mut saved {
+            saved.trip.segments.retain(|segment| {
+                resolve_master(root, &saved.masters[&segment.id])
+                    .is_ok_and(|path| path.starts_with(scope))
+            });
+            if let (Some(first), Some(last)) =
+                (saved.trip.segments.first(), saved.trip.segments.last())
+            {
+                saved.trip.start_time = first.start_time;
+                saved.trip.end_time = last.start_time
+                    + chrono::Duration::milliseconds((last.duration_s * 1000.0).round() as i64);
+            }
+        }
+    }
+    let files = if scoped {
+        walker::find_video_files_checked(scope)?
+    } else {
+        saved.retain(|saved| saved.trip.id.to_string() == selected_trip_id);
+        let mut directories = std::collections::BTreeSet::new();
+        for saved in &saved {
+            for raw in saved.masters.values().filter(|raw| !raw.is_empty()) {
+                if let Some(parent) = resolve_master(root, raw)?.parent() {
+                    directories.insert(parent.to_path_buf());
+                }
+            }
+        }
+        let mut files = Vec::new();
+        for directory in directories {
+            let entries = match std::fs::read_dir(directory) {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error.into()),
+            };
+            for entry in entries {
+                let entry = entry?;
+                if entry.file_type()?.is_file() {
+                    files.push(entry.path());
+                }
+            }
+        }
+        files
+    };
+    let inputs = files
         .into_iter()
         .filter_map(|path| {
             naming::parse_path(&path)
@@ -262,7 +325,7 @@ pub(crate) fn hydrate(
                 if let Some(directory) = crate::scan::directories::recording_directory(path, root) {
                     recording_directories.insert(channel.file_path.clone(), directory);
                 }
-                if !selected {
+                if !selected || !scoped {
                     continue;
                 }
                 let metadata = cache.as_ref().map_or_else(

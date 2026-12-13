@@ -39,10 +39,8 @@ authorship and release/version history remain authoritative.
 
 ### Still unfinished
 
-- General partial-trip projections, including correct reuse of a containing
-  merged render without exposing recordings outside the selected subtree.
-- Playback/analysis of a subtree containing only part of a merged trip. Existing
-  complete saved groups/components are not general partial-trip projections.
+- Hardware validation of partial-trip projections and supported existing renders;
+  unknown legacy curves remain available only in the complete original archive.
 - Safely reconcile new unindexed media with collections and overlapping owners,
   without treating an incomplete scan as a complete replacement inventory.
 - Reconcile copied-out/returned subtrees and independently changed annotations,
@@ -224,9 +222,13 @@ Complete in-scope saved trips can activate their actual owner without broadening
 the collection. `archive/reuse.rs` provides read-through render references and
 GPS reuse with matching payload/source provenance; the encoding queue skips
 completed equivalent tuples without inserting alias rows or copying files.
-General subsets of a merged trip remain guarded pending safe clock projections.
-The remaining reconciliation/projection gaps must be closed before declaring
-the 0.15 archive goal complete.
+Saved merged-trip subsets now use runtime clock projections for GPS, bookmarks
+and supported render curves, retaining original per-channel file positions.
+Partial GPS extraction writes independent segment checkpoints, not a partial
+replacement of the owner's complete trip row. Whole-trip destructive operations
+and regeneration require the complete owner scope. Hardware validation and the
+remaining reconciliation/undo work are still required before declaring the 0.15
+archive goal complete.
 
 ### Scope, updates and compatibility
 

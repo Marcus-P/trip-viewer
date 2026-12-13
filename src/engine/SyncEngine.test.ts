@@ -352,3 +352,18 @@ describe("SyncEngine transport barriers", () => {
     engine.dispose();
   });
 });
+
+it("seeks projected channels on their own original file offsets", async () => {
+  const master = new FakeVideo({ currentTime: 100 });
+  const slave = new FakeVideo({ currentTime: 50 });
+  const engine = new SyncEngine(master.asMedia(), [slave.asMedia()], ["Rear"],
+    [{ concatStart: 0, concatEnd: 20, rate: 8, fileStart: 100 }],
+    [[{ concatStart: 0, concatEnd: 20, rate: 8, fileStart: 50 }]],
+  );
+  await engine.seek(101.25, { resume: false });
+  expect(master.currentTime).toBeCloseTo(101.25, 6);
+  expect(slave.currentTime).toBeCloseTo(51.25, 6);
+  expect(master.paused).toBe(true);
+  expect(slave.paused).toBe(true);
+  engine.dispose();
+});

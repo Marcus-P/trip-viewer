@@ -1,3 +1,4 @@
+import { projectedFileBoundary } from "../../utils/speedCurve";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSyncEngine } from "../../engine/useSyncEngine";
 import { prepareTripGps } from "../../state/gpsPreparation";
@@ -567,6 +568,12 @@ export function PlayerShell() {
   // is the "switch back at the next surviving original" half of the
   // bidirectional auto-switch behavior.
   const currentTime = useStore((s) => s.currentTime);
+  useEffect(() => {
+    if (sourceMode === "original" || !activeSpeedCurve) return;
+    const boundary = projectedFileBoundary(currentTime, activeSpeedCurve);
+    if (boundary.ended) useStore.getState().setIsPlaying(false);
+    else if (boundary.seek !== undefined && engine) void engine.seek(boundary.seek);
+  }, [sourceMode, activeSpeedCurve, currentTime, engine]);
   useEffect(() => {
     if (sourceMode === "original" || !trip || !activeSpeedCurve) return;
     const concatT = computeTripTime(

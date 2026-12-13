@@ -1210,6 +1210,25 @@ fn build_work_list(
 
     let visible = crate::archive::stored::visible_trip_ids(db)?;
     let completed = crate::archive::reuse::jobs_for_preparation(db)?;
+    let displayed = crate::archive::view::visible_trip_ids(db)?;
+    // Validate every partial selection before resetting any completed job row.
+    for trip_id in &trips {
+        if !visible.contains(trip_id) {
+            if displayed.contains(trip_id) {
+                let missing = tiers.iter().any(|tier| channels.iter().any(|channel| !completed.iter().any(|row|
+                    row.trip_id == *trip_id && row.tier == tier.as_str() && row.channel == channel.as_str()
+                    && row.status == db::timelapse_jobs::STATUS_DONE)));
+                let failed = completed.iter().any(|row| row.trip_id == *trip_id
+                    && row.status == db::timelapse_jobs::STATUS_FAILED
+                    && tiers.iter().any(|tier| tier.as_str() == row.tier)
+                    && channels.iter().any(|channel| channel.as_str() == row.channel));
+                if matches!(scope, JobScope::RebuildAll) || (matches!(scope, JobScope::NewOnly) && missing)
+                    || (matches!(scope, JobScope::FailedOnly) && failed) {
+                    return Err(AppError::Db("Open the complete original archive to generate this merged trip. Its existing renders remain available in the folder view.".into()));
+                }
+            }
+        }
+    }
     let mut work = Vec::new();
     let mut skipped_archive_only = 0u64;
     for trip_id in &trips {

@@ -71,3 +71,24 @@ describe("fileToConcat unaffected for contiguous curves", () => {
     expect(fileToConcat(ft, contiguous)).toBeCloseTo(120, 4);
   });
 });
+
+describe("folder projection over an unchanged owner render", () => {
+  const projected = [
+    { concatStart: 0, concatEnd: 10, rate: 8, fileStart: 1.25 },
+    { concatStart: 10, concatEnd: 20, rate: 8, fileStart: 3.75 },
+  ];
+  it("retains file offsets for seeking and slave synchronization", async () => {
+    const { concatToFile } = await import("./speedCurve");
+    expect(concatToFile(0, projected)).toBe(1.25);
+    expect(concatToFile(10, projected)).toBe(3.75);
+    expect(fileToConcat(4, projected)).toBe(12);
+    expect(coverageAt(12, projected)).toEqual({ covered: true, fileTime: 4 });
+  });
+  it("skips excluded footage and stops at the selected view end", async () => {
+    const { projectedFileBoundary } = await import("./speedCurve");
+    expect(projectedFileBoundary(0, projected)).toEqual({ seek: 1.25 });
+    expect(projectedFileBoundary(2.5, projected)).toEqual({ seek: 3.75 });
+    expect(projectedFileBoundary(4, projected)).toEqual({});
+    expect(projectedFileBoundary(5, projected)).toEqual({ ended: true });
+  });
+});

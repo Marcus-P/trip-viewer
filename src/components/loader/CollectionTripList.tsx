@@ -98,6 +98,10 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
             <ul className="border-l border-neutral-800 pl-1">{trip.containedTrips.map(row)}</ul>
           </details>
         )}
+        {trip.partial && <p className="px-3 py-1 text-[11px] text-neutral-500">
+          Folder subset · existing results are reused. {" "}
+          <button className="text-blue-400" onClick={() => void selectCollection(trip.ownerRoot).catch(report)}>Open complete archive</button>
+        </p>}
         {trip.otherVersions.length > 0 && (
           <details className="px-3 text-xs text-neutral-500">
             <summary className="cursor-pointer">Same recordings in other archives ({trip.otherVersions.length})</summary>

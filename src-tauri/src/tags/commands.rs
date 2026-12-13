@@ -24,7 +24,9 @@ pub async fn get_tags_for_trip(
 ) -> Result<Vec<Tag>, AppError> {
     let db = require_db(&slot)?;
     let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-    db::tags::tags_for_trip(&conn, &trip_id)
+    let tags = db::tags::tags_for_trip(&conn, &trip_id)?;
+    drop(conn);
+    crate::archive::view::filter_tags(&db, tags)
 }
 
 /// Library-wide sidebar aggregation: `{ trip_id: { tag_name: count } }`.
@@ -36,7 +38,14 @@ pub async fn get_tag_counts_by_trip(
 ) -> Result<HashMap<String, HashMap<String, i64>>, AppError> {
     let db = require_db(&slot)?;
     let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-    db::tags::all_trip_tag_counts(&conn)
+    if db.view_scope().is_none() { return db::tags::all_trip_tag_counts(&conn); }
+    let tags = db::tags::all_tags(&conn)?;
+    drop(conn);
+    let mut counts = HashMap::<String, HashMap<String, i64>>::new();
+    for tag in crate::archive::view::filter_tags(&db, tags)? {
+        if let Some(trip) = tag.trip_id { *counts.entry(trip).or_default().entry(tag.name).or_default() += 1; }
+    }
+    Ok(counts)
 }
 
 /// Every tag in the DB. Used by the Review view for full-library
@@ -48,7 +57,9 @@ pub async fn get_all_tags(
 ) -> Result<Vec<Tag>, AppError> {
     let db = require_db(&slot)?;
     let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-    db::tags::all_tags(&conn)
+    let tags = db::tags::all_tags(&conn)?;
+    drop(conn);
+    crate::archive::view::filter_tags(&db, tags)
 }
 
 /// Apply a user-source tag (e.g. `keep`) to a set of segments. Dedups:

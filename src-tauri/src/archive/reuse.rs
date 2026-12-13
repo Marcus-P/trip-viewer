@@ -57,7 +57,7 @@ pub(crate) fn jobs_for_preparation(db: &DbHandle) -> Result<Vec<TimelapseJobRow>
 fn lookup(db: &DbHandle, strict: bool) -> Result<Vec<TimelapseJobRow>, AppError> {
     let root = db.archive_root();
     let scope = db.view_scope().unwrap_or(root);
-    let visible: HashSet<_> = stored::visible_trip_ids(db)?.into_iter().collect();
+    let visible: HashSet<_> = super::view::visible_trip_ids(db)?.into_iter().collect();
     if db.view_scope().is_none() {
         let conn = db
             .lock()
@@ -69,7 +69,7 @@ fn lookup(db: &DbHandle, strict: bool) -> Result<Vec<TimelapseJobRow>, AppError>
             .lock()
             .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
         let snapshot = conn.unchecked_transaction()?;
-        let (_, current) = catalog::read_owner_snapshot(&snapshot, root, scope)?;
+        let (_, current) = catalog::read_owner_snapshot(&snapshot, root, root)?;
         let result = rows(&snapshot, root)?;
         snapshot.commit()?;
         (result, current)
@@ -109,7 +109,7 @@ fn lookup(db: &DbHandle, strict: bool) -> Result<Vec<TimelapseJobRow>, AppError>
             )?;
             conn.busy_timeout(std::time::Duration::from_millis(250))?;
             let snapshot = conn.unchecked_transaction()?;
-            let (_, candidates) = catalog::read_owner_snapshot(&snapshot, &owner.root, scope)?;
+            let (_, candidates) = catalog::read_owner_snapshot(&snapshot, &owner.root, &owner.root)?;
             let jobs = rows(&snapshot, &owner.root)?;
             snapshot.commit()?;
             Ok((candidates, jobs))
@@ -176,6 +176,19 @@ fn lookup(db: &DbHandle, strict: bool) -> Result<Vec<TimelapseJobRow>, AppError>
             }
         }
     }
+    for row in &mut result {
+        if row.status != timelapse_jobs::STATUS_DONE { continue; }
+        if let Some(view) = super::view::projection(db, &row.trip_id)? {
+            match row.speed_curve_json.as_deref().and_then(|json| view.curve(json)) {
+                Some(curve) => row.speed_curve_json = Some(curve),
+                None => {
+                    row.status = timelapse_jobs::STATUS_PENDING.into();
+                    row.output_path = None;
+                    row.error_message = Some("This saved render has no supported timeline for a folder subset. Open its complete archive to use it.".into());
+                }
+            }
+        }
+    }
     Ok(result)
 }
 
@@ -215,7 +228,7 @@ pub(crate) fn find_gps(
     let Some(expected) = normalized_signature(signature, db.archive_root()) else {
         return Ok(None);
     };
-    let (_, entries) = catalog::read_owner(db.archive_root(), scope)?;
+    let (_, entries) = catalog::read_owner(db.archive_root(), db.archive_root())?;
     let Some(current) = entries.into_iter().find(|trip| {
         trip.reference.trip_id == trip_id
             && !trip.partial

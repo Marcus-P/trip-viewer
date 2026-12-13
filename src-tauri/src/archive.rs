@@ -17,6 +17,7 @@ mod catalog;
 mod collection_tests;
 pub mod discovery;
 pub(crate) mod reuse;
+pub(crate) mod view;
 pub(crate) mod stored;
 
 use std::path::{Path, PathBuf};

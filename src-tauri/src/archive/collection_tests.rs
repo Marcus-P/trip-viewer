@@ -126,7 +126,7 @@ fn unknown_store_does_not_block_healthy_archives_or_get_migrated() {
 }
 
 #[test]
-fn child_scope_filters_an_ancestor_and_refuses_unmapped_partial_playback() {
+fn child_scope_filters_an_ancestor_and_projects_partial_playback() {
     let folder = tempfile::tempdir().unwrap();
     let conn = database(folder.path());
     let id = Uuid::new_v4();
@@ -137,11 +137,16 @@ fn child_scope_filters_an_ancestor_and_refuses_unmapped_partial_playback() {
     assert_eq!(snapshot.trips.len(), 1);
     assert_eq!(snapshot.trips[0].segment_count, 1);
     assert!(snapshot.trips[0].partial);
-    assert!(catalog::validate_reference(
-        &folder.path().join("Chosen"),
-        &snapshot.trips[0].reference
-    )
-    .is_err());
+    catalog::validate_reference(&folder.path().join("Chosen"), &snapshot.trips[0].reference)
+        .unwrap();
+    let view = crate::db::open_view(folder.path(), &folder.path().join("Chosen")).unwrap();
+    let hydrated = stored::hydrate(&view, &id.to_string()).unwrap();
+    assert_eq!(hydrated.trips.len(), 1);
+    assert_eq!(hydrated.trips[0].segments.len(), 1);
+    assert!(super::view::projection(&view, &id.to_string())
+        .unwrap()
+        .is_some());
+    assert!(super::view::require_complete(&view, &id.to_string()).is_err());
     assert_eq!(
         conn.query_row("SELECT COUNT(*) FROM segments", [], |row| row
             .get::<_, i64>(0))
@@ -648,4 +653,59 @@ fn a_whole_owner_view_retains_render_only_trips_without_segments() {
         1
     );
     assert_eq!(super::reuse::list_jobs(&view).unwrap().len(), 1);
+}
+
+#[test]
+fn partial_view_reuses_the_containing_render_without_mutating_owner_clock_or_annotations() {
+    let folder = tempfile::tempdir().unwrap();
+    let scope = folder.path().join("chosen");
+    fs::create_dir(&scope).unwrap();
+    let conn = database(folder.path());
+    let id = Uuid::new_v4();
+    let first = Uuid::new_v4();
+    let second = Uuid::new_v4();
+    trip(&conn, id, first, "outside/front.mp4");
+    conn.execute("INSERT INTO segments(id,trip_id,start_time_ms,duration_s,master_path,last_seen_ms) VALUES(?1,?2,12000,10,'chosen/front.mp4',0)", params![second.to_string(), id.to_string()]).unwrap();
+    let output = rendered(&conn, folder.path(), id, "8x");
+    let curve = crate::timelapse::speed_curve::serialize_curve(&[
+        crate::timelapse::speed_curve::CurveSegment {
+            concat_start: 0.0,
+            concat_end: 20.0,
+            rate: 8,
+        },
+    ]);
+    conn.execute("UPDATE timelapse_jobs SET speed_curve_json=?1", [&curve])
+        .unwrap();
+    conn.execute("INSERT INTO tags(segment_id,name,category,source,created_ms) VALUES(?1,'keep','user','user',0)", [first.to_string()]).unwrap();
+    conn.execute("INSERT INTO tags(segment_id,name,category,source,created_ms) VALUES(?1,'keep','user','user',0)", [second.to_string()]).unwrap();
+    let db = crate::db::open_view(folder.path(), &scope).unwrap();
+    let saved = stored::hydrate(&db, &id.to_string()).unwrap();
+    assert_eq!(saved.trips[0].segments[0].id, second);
+    let rows = super::reuse::list_jobs(&db).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].output_path.as_deref(), output.to_str());
+    let json: serde_json::Value =
+        serde_json::from_str(rows[0].speed_curve_json.as_deref().unwrap()).unwrap();
+    assert_eq!(json["segments"][0]["fileStart"], 1.25);
+    assert_eq!(json["segments"][0]["concatStart"], 0.0);
+    let tags = crate::db::tags::all_tags(&db.lock().unwrap()).unwrap();
+    assert_eq!(super::view::filter_tags(&db, tags).unwrap().len(), 1);
+    assert_eq!(
+        conn.query_row("SELECT speed_curve_json FROM timelapse_jobs", [], |row| row
+            .get::<_, String>(0))
+            .unwrap(),
+        curve
+    );
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM segments", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM tags", [], |row| row.get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
+    assert!(!scope.join(".tripviewer").exists());
 }

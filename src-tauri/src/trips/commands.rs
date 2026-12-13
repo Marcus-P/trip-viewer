@@ -60,6 +60,7 @@ pub async fn delete_trip(
     slot: State<'_, ArchiveSlot>,
 ) -> Result<DeleteTripReport, AppError> {
     let db = require_db(&slot)?;
+    crate::archive::view::require_complete(&db, &trip_id)?;
     let archive_root = db.archive_root().to_path_buf();
     let mut report = DeleteTripReport::default();
 
@@ -355,6 +356,9 @@ pub async fn merge_trips(
     settings: State<'_, AppSettingsHandle>,
 ) -> Result<MergeReport, AppError> {
     let db = require_db(&slot)?;
+    for id in std::iter::once(&primary_trip_id).chain(absorbed_trip_ids.iter()) {
+        crate::archive::view::require_complete(&db, id)?;
+    }
     let primary = parse_trip_uuid(&primary_trip_id)?;
     let absorbed = parse_trip_uuids(&absorbed_trip_ids)?;
     let ffmpeg_path = settings.read().ffmpeg_path;

@@ -1,5 +1,17 @@
 # Trip Viewer 0.15.0-rc.5
 
+## Saved merged-trip folder projections (rc.5 source)
+
+- Display only selected segments while retaining original trip/segment IDs.
+- Reuse the containing rendered video through runtime file offsets, including
+  noncontiguous ranges and different offsets for separate camera channels.
+- Project GPS/bookmarks onto the view clock. Reuse full cached spans or segment
+  checkpoints; never replace the full trip GPS row with a partial payload.
+- Filter visible annotations. Hide/reject whole-trip destructive actions in a
+  partial view; explicitly open the full archive for regeneration or full-trip edits.
+- Keep unknown legacy render curves unchanged and avoid guessing their mapping.
+
+
 ## Folder-independent saved-result reuse (rc.5 source checkpoint)
 
 - Search every direct ancestor store; keep descendant discovery within the
