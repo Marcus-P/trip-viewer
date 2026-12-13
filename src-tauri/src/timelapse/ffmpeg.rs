@@ -930,7 +930,7 @@ fn prepared_input(
 ) -> Result<super::prepared_source::PrivateSource, AppError> {
     let prepare = |path: &Path| prepare_concat_source(
         args.source_paths, path, args.ffmpeg_path, cancel,
-        reporter(args, "preparing", source_seconds(args)),
+        reporter(args, "preparing", source_seconds(args)), None,
     );
     if let Some(cache) = args.prepared_sources {
         return Ok(super::prepared_source::PrivateSource {
@@ -954,6 +954,7 @@ pub(super) fn prepare_concat_source(
     ffmpeg_path: &str,
     cancel: &CancelFlag,
     progress: Option<Reporter>,
+    local_cancel: Option<&CancelFlag>,
 ) -> Result<(), AppError> {
     output.parent().ok_or_else(|| {
         AppError::Internal("multi-window source output has no parent dir".into())
@@ -974,7 +975,9 @@ pub(super) fn prepare_concat_source(
         .arg("-an")
         .arg(output);
 
-    let result = run_ffmpeg_with_cancel(cmd, cancel, progress);
+    let result = run_ffmpeg_capture_poll(
+        cmd, cancel, None, progress, Duration::from_millis(500), local_cancel,
+    ).map(|_| ());
     let _ = fs::remove_file(&list_path);
     result
 }
@@ -1208,11 +1211,12 @@ fn run_ffmpeg_with_deadline(cmd: Command, cancel: &CancelFlag, timeout: Option<D
 fn run_ffmpeg_capture(
     cmd: Command, cancel: &CancelFlag, timeout: Option<Duration>, progress: Option<Reporter>,
 ) -> Result<Vec<u8>, AppError> {
-    run_ffmpeg_capture_poll(cmd, cancel, timeout, progress, Duration::from_millis(500))
+    run_ffmpeg_capture_poll(cmd, cancel, timeout, progress, Duration::from_millis(500), None)
 }
 
 fn run_ffmpeg_capture_poll(
     mut cmd: Command, cancel: &CancelFlag, timeout: Option<Duration>, progress: Option<Reporter>, poll: Duration,
+    local_cancel: Option<&CancelFlag>,
 ) -> Result<Vec<u8>, AppError> {
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     if progress.is_some() {
@@ -1239,7 +1243,8 @@ fn run_ffmpeg_capture_poll(
     // plenty responsive for the user.
     let (cancelled, timed_out) = loop {
         let timed_out = timeout.is_some_and(|limit| started.elapsed() >= limit);
-        if cancel.load(Ordering::Relaxed) || timed_out {
+        if cancel.load(Ordering::Relaxed)
+            || local_cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) || timed_out {
             let _ = child.kill();
             let _ = child.wait();
             break (true, timed_out);
@@ -1268,7 +1273,7 @@ fn run_ffmpeg_capture_poll(
         return Err(AppError::Internal(format!("FFmpeg capability test timed out after {} seconds", timeout.map(|limit| limit.as_secs()).unwrap_or(0))));
     }
 
-    if cancelled {
+    if cancelled || local_cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
         return Err(AppError::Internal("cancelled".into()));
     }
 
@@ -1338,6 +1343,26 @@ fn tail_lines(s: &str, n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires a real FFmpeg binary"]
+    fn local_prefetch_cancel_reaps_ffmpeg_without_cancelling_the_batch() {
+        let binary = std::env::var("TRIPVIEWER_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+        let cancel = super::super::worker::new_cancel_flag();
+        let local = super::super::worker::new_cancel_flag();
+        let pressure = local.clone();
+        let report = Reporter::new(std::sync::Arc::new(move |_| pressure.store(true, Ordering::Relaxed)),
+            "preparing", "copy", 60.0);
+        let mut command = ffmpeg_command(&binary);
+        command.args(["-hide_banner", "-loglevel", "error", "-re", "-f", "lavfi", "-i",
+            "color=size=160x90:rate=30", "-t", "60", "-f", "null", "-"]);
+        let started = std::time::Instant::now();
+        let result = run_ffmpeg_capture_poll(command, &cancel, None, Some(report),
+            Duration::from_millis(20), Some(&local));
+        assert!(result.unwrap_err().to_string().contains("cancelled"));
+        assert!(!cancel.load(Ordering::Relaxed));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 
     #[test]
     fn disk_full_does_not_retry_the_same_write_with_other_hardware() {
@@ -1807,7 +1832,7 @@ pub(crate) fn benchmark(
         if p.processed_seconds > 0.0 { flag.store(true, Ordering::Relaxed); }
     }), "calibrating", encoder.as_str(), 10.0);
     let started = Instant::now();
-    let log = run_ffmpeg_capture_poll(cmd, cancel, Some(timeout), Some(reporter), Duration::from_millis(20))?;
+    let log = run_ffmpeg_capture_poll(cmd, cancel, Some(timeout), Some(reporter), Duration::from_millis(20), None)?;
     if !produced.load(Ordering::Relaxed) || (profile.decoder.is_hardware() && !decoder_verified(&String::from_utf8_lossy(&log), profile.decoder)) {
         return Err(AppError::Internal("calibration produced no timed output or hardware decoding was not confirmed".into()));
     }

@@ -13,6 +13,7 @@ pub(super) struct StorageGuard {
     cancel: CancelFlag,
     roots: Vec<(PathBuf, &'static str)>,
     error: Mutex<Option<String>>,
+    recovery: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl StorageGuard {
@@ -21,6 +22,13 @@ impl StorageGuard {
             cancel,
             roots,
             error: Mutex::new(None),
+            recovery: Mutex::new(None),
+        }
+    }
+
+    pub fn set_recovery(&self, recovery: Option<Arc<dyn Fn() + Send + Sync>>) {
+        if let Ok(mut current) = self.recovery.lock() {
+            *current = recovery;
         }
     }
 
@@ -39,7 +47,21 @@ impl StorageGuard {
             return;
         }
         for (path, label) in &self.roots {
-            match free(path) {
+            let mut available = free(path);
+            if available.as_ref().is_ok_and(|bytes| *bytes < RESERVE) {
+                let recovery = self
+                    .recovery
+                    .lock()
+                    .ok()
+                    .and_then(|current| current.clone());
+                if let Some(recovery) = recovery {
+                    // Wait for speculative-file cleanup, then inspect actual
+                    // free space again before deciding to stop the whole run.
+                    recovery();
+                    available = free(path);
+                }
+            }
+            match available {
                 Ok(available) if available < RESERVE => {
                     self.stop(format!(
                         "Encoding stopped: {label} has only {} free; the safety reserve is 4 GiB. Free space or change the local cache folder, then restart unfinished work. Completed videos are retained.",
@@ -160,5 +182,25 @@ mod tests {
         assert!(!is_space_error(&AppError::Internal(
             "unsupported codec".into()
         )));
+    }
+    #[test]
+    fn reclaimed_speculation_can_restore_reserve_without_cancelling_foreground_work() {
+        let cancel = new_cancel_flag();
+        let reclaimed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let guard = StorageGuard::new(cancel.clone(), vec![(PathBuf::from("cache"), "cache")]);
+        let callback = reclaimed.clone();
+        guard.set_recovery(Some(Arc::new(move || {
+            callback.store(true, Ordering::Relaxed)
+        })));
+        guard.check_with(|_| {
+            Ok(if reclaimed.load(Ordering::Relaxed) {
+                RESERVE
+            } else {
+                RESERVE - 1
+            })
+        });
+        assert!(reclaimed.load(Ordering::Relaxed));
+        assert!(!cancel.load(Ordering::Relaxed));
+        assert!(guard.error().is_none());
     }
 }

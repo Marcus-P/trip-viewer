@@ -258,10 +258,12 @@ asynchronous; full real-footage success and synthetic probe success are recorded
 separately. No remote test is run on your computer automatically.
 
 
-## Local timelapse working cache (0.14.1 candidate)
+## Local timelapse working cache
 
-In **Settings → Timelapse → Local working cache**, choose a writable folder on an
-internal SSD if your originals are on a USB drive. Changes are saved immediately
+In **Settings → Timelapse → Local working cache**, choose a writable folder on
+your computer’s internal storage if your originals are on a USB drive. Keeping temporary files
+on a separate physical drive can reduce competing reads and writes; the benefit
+depends on the drives and connection. Changes are saved immediately
 and apply to new runs. **Use system default** selects the application's per-user
 local cache directory. The preference stays on this computer; it does not change
 the archive layout or move finished timelapses.
@@ -273,30 +275,39 @@ hardware-to-CPU retry. Different source files/order or changed input fingerprint
 require a new preparation. Each tier still performs its own encoding.
 
 When a channel starts encoding, one background worker prepares remaining
-selected channels in sequence, without waiting for each to start encoding. It does not wait for all current outputs to finish. At most
-one preparation writes at a time; the existing encoder limits still apply.
+selected channels in sequence, without waiting for each to start encoding. When
+space permits, it does not wait for all current outputs to finish. At most one
+preparation writes at a time; the existing encoder limits still apply.
 Background preparation does not replace the current encoding progress display.
 If the next source is not yet ready, its consumer waits for actual completion.
 The benefit depends on drive contention; an internal cache avoids putting both
 source reads and cache writes on the external archive disk.
 
-Plan for temporary video-sized storage, potentially one source per camera channel
-of the active trip. Preparation requires the estimated source size plus 10%
-overhead and 4 GiB remaining free. The OS can use free RAM for the file cache and
+Temporary storage is bounded by available space. Before starting each preparation,
+the application checks whether the next source fits alongside current work. If
+it does not fit, background preparation is deferred without failing the active
+channel. After all selected tiers for a channel finish, its source is removed;
+the next channel can then prepare using the freed space. With ample room,
+background preparation still overlaps encoding. Preparation requires the estimated
+source size plus 10% overhead and 4 GiB remaining free. The OS can use free RAM for the file cache and
 reclaim it as needed; the application does not allocate another video-sized RAM
 buffer. Swap is not treated as guaranteed fast storage. Windows and Linux use
 the same cache policy and controls. A user-configured RAM-backed folder works as
 a normal seekable filesystem, but the application does not install a RAM-disk
 driver or promise that its whole cache remains physically in RAM.
 
-If the cache or output drive drops below the 4-GiB safety reserve, encoding stops
-and the Timelapse view keeps the reason visible. Source-cache capacity checks or
-actual disk-full errors also stop the run. Free space or change the cache folder,
-then choose **New & unfinished** to retry interrupted jobs. Completed outputs
+If space drops below the 4-GiB safety reserve, the application first cancels
+only speculative preparation, waits for its partial file to be removed and
+reclaims unused prefetched sources. It checks free space again before deciding
+to stop the run. If even one essential camera source cannot fit, or output
+storage remains insufficient, encoding stops and the Timelapse view keeps the
+reason visible. Actual output disk-full errors also stop the run. Free space or
+change the cache folder, then choose **New & unfinished** to retry interrupted jobs. Completed outputs
 remain available; an interrupted output restarts rather than resuming mid-video.
 
-Work files are removed when the active trip completes or is cancelled. Following
-a process crash, the next cache use reclaims only marked, unlocked work directories;
+Each prepared source is removed after its channel’s selected jobs have finished;
+remaining work files are removed when the active trip completes or is cancelled.
+Following a process crash, the next cache use reclaims only marked, unlocked work directories;
 active work and unrelated user data are retained. Completed prepared sources are
 not kept for separate later runs. Original recordings and existing final outputs
 are not repurposed as work files.

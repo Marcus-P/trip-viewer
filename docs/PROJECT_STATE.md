@@ -24,8 +24,8 @@ Source inspection confirmed an existing nearest-ancestor discovery path, but it
 stops at the first marker; saved counts/references are not complete output reuse.
 Scoped ancestor/subset playback and writable reconciliation remain unfinished.
 This checkpoint changes requirements documentation only; no runtime fix, new
-package, version promotion or publication is claimed. The separate local
-0.14.2-rc.1 cache-pressure fix is not yet incorporated into this 0.15 branch.
+package, version promotion or publication is claimed. The separately tested cache-pressure fix from `a943072` is now integrated
+locally on `feat/archive-reuse-015`; no stable merge or publication is implied.
 
 ## 0.15 source synchronized with main 0.14.1 (2026-12-11)
 
