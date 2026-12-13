@@ -1,4 +1,19 @@
-# Trip Viewer 0.15.0-rc.6
+# Trip Viewer 0.15.0-rc.7
+
+## Automatic folder discovery and compact navigation
+
+- Restore automatic additive discovery when a saved folder is selected or
+  restored on startup. Reuse known results without replacing saved groupings.
+- Show saved trips immediately. Share repeated requests, serialize metadata
+  work and skip queued folders superseded by a newer selection.
+- Ignore late results/errors after a directory change or same-path reopen;
+  completing discovery keeps current playback and its position intact.
+- Replace the large scan panel with one compact count/Refresh row. Show status
+  while scanning and keep successful zero-addition scans out of the way.
+- Keep internal catalog refresh read-only; explicit manual Refresh also checks
+  for new recordings. Native IPC and shared archive schema remain unchanged.
+
+
 
 ## Recording discovery visibility and protected VIOFO clips
 

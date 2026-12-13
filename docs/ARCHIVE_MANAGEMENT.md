@@ -1,6 +1,6 @@
 # Portable archive views and safe trip separation
 
-Status: local 0.15 rc.5 Ubuntu acceptance candidate after stable-main 0.14.1; no public stable release.
+Status: 0.15 rc.7 source candidate after stable-main 0.14.1; no public stable release.
 The rc.5 source extends the rc.3 implementation, which indexes persisted trips across existing owners,
 including overlapping stores, and routes selected trips to their original owner.
 Trips/Folders are collection views, not another database. Exact equivalent
@@ -36,7 +36,7 @@ is part of this synchronization.
 | Ancestor/descendant result reuse | Reuse completed equivalent renders at their original paths and current signed GPS payloads; do not copy video or result rows | `archive/reuse.rs` |
 | Raw GPS reuse across different groupings | Match source fingerprints, parser, mode and health; revalidate raw observations against actual neighbours | `archive/checkpoint_reuse.rs`, GPS checkpoint worker |
 | Merged-trip folder subsets | Project original owner clocks into the selected segments for renders, GPS and bookmarks; retain original IDs | `archive/view.rs`, `gps/scoped.rs`, playback curve mapping |
-| Add previously unregistered recordings | Explicit additive discovery, owner-local commits and collision/unstable-source refusal | `archive/reconcile.rs` |
+| Add previously unregistered recordings | Additive discovery on folder selection/restore and manual Refresh; owner-local commits and collision/unstable-source refusal | `archive/reconcile.rs` |
 | Prioritized background GPS | Default-on setting, one background trip, selection promotion at segment boundaries and library-session cancellation | `gps/scheduler.rs`, `gps/session.rs`, background GPS state |
 | Verified merge undo | Transactional affected-row receipts for unchanged new merges without render jobs | `trips/undo.rs` |
 | Refresh after a copy-back | Re-read saved versions, restart analysis context and reopen the selected owner without scanning or overwriting another version | Archive navigation and collection Refresh |
@@ -51,8 +51,15 @@ The implementation still needs focused desktop acceptance on actual archives,
 particularly partial playback, additive discovery and background selection priority.
 Unknown legacy render curves are preserved and require the complete owner view.
 
-Refresh reopens a selected owner after a subtree/database is returned; the current
-playback is paused and returns to Original. Separate saved versions keep their
+Folder selection/restoration shows saved results first and automatically checks
+for additional recordings. Known media are not re-probed; saved groups/results
+are not regrouped. Trip selection and view switching do not repeat this work.
+Queued metadata scans are serialized and superseded queued folders are skipped.
+Completion updates the catalog without resetting active playback.
+
+Manual Refresh reopens a selected owner after a subtree/database is returned,
+then checks for new recordings; explicit reopening pauses playback and returns
+to Original. Internal catalog refresh remains read-only. Separate saved versions keep their
 own annotations and renders, and the UI explicitly says changes are not merged
 or overwritten automatically. A three-way annotation merge between separately
 edited copies is not implemented. Never replace or delete a store automatically
@@ -72,9 +79,10 @@ claim photo association or a photo viewer.
    along the direct ancestor chain; ancestor siblings are not enumerated.
 2. Switch Trips/Folders freely. Selecting a saved trip opens its actual owner;
    a folder subset does not create another archive or duplicate a render.
-3. Use **Refresh** after copying a subtree back or editing it with another app.
-   Use **Scan new recordings** only to add genuinely new source files. Old saved
-   groups are retained; new groups may be merged explicitly.
+3. New recordings are checked automatically when selecting/restoring a folder.
+   The compact **Refresh** action also checks for additions and reloads a subtree
+   returned from another application. Old saved groups are retained; new groups
+   may be merged explicitly. Normal scans leave no large panel in the sidebar.
 4. In Settings → Player, **Prepare GPS in background** is enabled by default.
    The selected trip takes priority; other saved trips run one at a time.
 5. The trip menu offers **Undo trip merge** only while its receipt remains safe.

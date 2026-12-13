@@ -6,6 +6,40 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## rc.7 automatic discovery and compact navigation (2026-12-13)
+
+Owner feedback: the second prepared source correctly stayed deferred while a
+large encode was still running and cache space would not fit it. This confirms
+that observed deferral only; the batch's final outcome is still pending. Do not
+ask the owner to interrupt/restart that running test or consume its local cache
+space with a download/extraction before encoding completes.
+
+Selecting/restoring a saved library now shows its catalog immediately, then
+automatically invokes the existing additive reconciliation. Known groups, IDs
+and results are retained. The restored normal-root path also goes through saved
+owner discovery rather than triggering a destructive inventory replacement.
+Folders without any saved owners keep the original creation/scan path.
+
+One session-keyed operation is shared by repeated requests. Native metadata
+scans are serialized; superseded queued folders are skipped. Already running
+work may complete at its original owner, while late reports/errors are discarded
+for a newer library session, including reopening the same path. Trip/owner
+selection, Trips/Folders switches and internal catalog refresh do not trigger
+another source scan. Completion does not reopen/reset the selected player.
+An explicit manual Refresh reopens copy-back state, then discovers additions.
+
+The large scan panel is replaced by one compact count/Refresh row with queued/
+running labels. Normal successful zero-addition scans leave no extra panel.
+New-result details are collapsed; errors remain visible and retryable. The trip
+list uses the remaining sidebar height. No timers, guessed percentages or
+filename-gap changes were added. Native IPC and shared schema 13 are unchanged.
+
+TypeScript and 51 focused frontend tests passed, including repeated-request
+coalescing, obsolete queued roots, same-path reopen, late errors, playback-state
+preservation, manual copy-back refresh, restored directories and sidebar states.
+Native code is unchanged from rc.6; existing native reconciliation/compatibility
+evidence is reused. rc.7 desktop packaging and owner acceptance remain pending.
+
 ## Verified Ubuntu rc.6 acceptance download (2026-12-13)
 
 Published isolated prerelease, application source `0bbd0a9`:
