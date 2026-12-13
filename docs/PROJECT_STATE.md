@@ -6,6 +6,31 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Durable Ubuntu rc.5 download repaired (2026-12-13)
+
+The owner reported that the Cloud file link could not be downloaded and requested
+console commands only. Direct GitHub asset upload again returned HTTP 401;
+do not retry it or ask for personal credentials. The existing Ubuntu-only carrier
+was repointed to the exact tested application source `036cb25` (carrier `9f0545f`).
+Run `49121589868` succeeded, including bundled codecs, and staged release assets.
+The actual CI tar was downloaded via API, checked against GitHub's digest and
+both checksum inventories, and started with the X11 event-based native-window
+check using isolated test paths. Production identity paths remained absent.
+Configured private-address markers were absent from the actual extracted CI app.
+
+Published prerelease, explicitly not Latest:
+https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.15.0-rc.5-036cb25-ubuntu
+
+Tar: `TripViewer-0.15.0-rc.5-036cb25-Ubuntu-x86_64.tar.gz`.
+SHA256: `527f5b67d6d6de294291606e71de547f863f0013626bf12e7af4476aaabbdd2d`.
+Anonymous direct download returned HTTP 200. Tag/source is `036cb25`; Latest
+remains stable `v0.14.1`. Main/develop and upstream PR21 were not changed.
+This was a delivery repair, not another feature-development pass. Do not start
+further feature work within the previously recorded pause. Owner archive and
+hardware acceptance remain open. Final console commands must use this verified
+GitHub download and the version-specific `TripViewer-0.15-Test-036cb25/start.sh`.
+The older local tar differs bytewise; do not substitute its checksum.
+
 ## Verified local Ubuntu rc.5 candidate (2026-12-13)
 
 Application source `036cb25` on `feat/archive-reuse-015` is packaged as an isolated
