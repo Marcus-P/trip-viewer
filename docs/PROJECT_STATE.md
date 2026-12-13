@@ -34,8 +34,32 @@ Two native browser tests verify read-only enumeration/ancestor boundaries and
 invalid inputs. 32 focused existing frontend tests and TypeScript pass.
 A browser interaction test checks highlighted-child acceptance, navigation,
 path preview, dirty/error/loading safeguards, storage explanation and cancel/
-Escape using mocked read-only listings. Native package verification and owner
-acceptance of the new dialog remain pending.
+Escape using mocked read-only listings, including the final focus correction.
+
+Verified Ubuntu rc.8 download (isolated prerelease, not Latest):
+https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.15.0-rc.8-2a46cb0-ubuntu
+
+Source `2a46cb0`, carrier `7b798bb`, run `49162565735` succeeded, including
+bundled codec checks. The actual CI tar passed GitHub/outer/inner checksums,
+pinned source/version/schema/identity checks, safe extraction, configured private
+address marker checks of its extracted app and native X11 window startup with
+isolated settings. Anonymous direct asset access returned HTTP 200. Tag/source
+matches the pin and Latest remains `v0.14.1`; main/develop and PR21 are unchanged.
+Two earlier packaging attempts were cancelled during review before delivery;
+the published package uses the final storage label and keyboard focus fix.
+
+Tar: `TripViewer-0.15.0-rc.8-2a46cb0-Ubuntu-x86_64.tar.gz`.
+SHA256: `af84e821e146a6a25576e0ff7dbda7efa298aaadd2739706e81a177c73fdf568`.
+Launcher: `TripViewer-0.15-Test-2a46cb0/start.sh`.
+Owner acceptance of the new chooser remains pending. Close the prior test app,
+open the desired directory in the new chooser, highlight a child and confirm:
+the displayed current directory must remain the viewing scope. Also check the
+storage disclosure and existing playback. No new encoding is needed.
+
+Code review found no unconditional archive database fallback to Home: ordinary
+creation uses the explicit/remembered root; legacy startup migration may derive
+a root only from its known structured media layout. Existing ancestor discovery
+explains current reuse, not when/how that ancestor database was first created.
 
 ## rc.7 automatic discovery and compact navigation (2026-12-13)
 
