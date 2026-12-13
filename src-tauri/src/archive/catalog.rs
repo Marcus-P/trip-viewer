@@ -95,13 +95,24 @@ fn common_directory(paths: &[PathBuf], scope: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn read_owner(root: &Path, scope: &Path) -> Result<(i32, Vec<CatalogTrip>), AppError> {
+pub(super) fn read_owner(root: &Path, scope: &Path) -> Result<(i32, Vec<CatalogTrip>), AppError> {
     let conn = Connection::open_with_flags(
         root.join(".tripviewer/tripviewer.db"),
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     conn.busy_timeout(Duration::from_millis(250))?;
-    let version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let snapshot = conn.unchecked_transaction()?;
+    let result = read_owner_snapshot(&snapshot, root, scope)?;
+    snapshot.commit()?;
+    Ok(result)
+}
+
+pub(super) fn read_owner_snapshot(
+    snapshot: &Connection,
+    root: &Path,
+    scope: &Path,
+) -> Result<(i32, Vec<CatalogTrip>), AppError> {
+    let version: i32 = snapshot.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     // These known versions share the required trip/segment columns. Reading
     // them is not approval of a legacy migration; db::open validates that later.
     if !(13..=17).contains(&version) {
@@ -109,7 +120,6 @@ fn read_owner(root: &Path, scope: &Path) -> Result<(i32, Vec<CatalogTrip>), AppE
             "Archive schema {version} cannot be indexed without a supported migration"
         )));
     }
-    let snapshot = conn.unchecked_transaction()?;
     let saved = stored::read_trip_rows(&snapshot)?;
     let merges: HashSet<String> = crate::db::manual_trip_merges::list_merges(&snapshot)?
         .into_values()
@@ -123,7 +133,6 @@ fn read_owner(root: &Path, scope: &Path) -> Result<(i32, Vec<CatalogTrip>), AppE
         "SELECT trip_id, COUNT(*) FROM timelapse_jobs WHERE status = 'done' GROUP BY trip_id",
     )?;
     let annotations = counts("SELECT COALESCE(segments.trip_id, tags.trip_id), COUNT(*) FROM tags LEFT JOIN segments ON tags.segment_id = segments.id WHERE COALESCE(segments.trip_id, tags.trip_id) IS NOT NULL GROUP BY COALESCE(segments.trip_id, tags.trip_id)")?;
-    snapshot.commit()?;
     let owner_in_scope = root.starts_with(scope);
     let mut trips = Vec::new();
     for saved in saved {
@@ -219,7 +228,7 @@ fn read_owner(root: &Path, scope: &Path) -> Result<(i32, Vec<CatalogTrip>), AppE
             folder: common_directory(&folder_paths, scope),
             archive_only: saved.trip.archive_only,
             partial,
-            requires_full_archive: partial || !owner_in_scope,
+            requires_full_archive: partial,
             unresolved_paths: unresolved,
             other_versions: Vec::new(),
             manual_merge: merges.contains(&trip_id),
@@ -237,9 +246,7 @@ fn read_owner(root: &Path, scope: &Path) -> Result<(i32, Vec<CatalogTrip>), AppE
 pub fn read(scope: &Path) -> Result<CollectionCatalog, AppError> {
     let discovered = discovery::discover(scope)?;
     let mut locations = discovered.owners;
-    if let Some(ancestor) = discovered.ancestor {
-        locations.push(ancestor)
-    }
+    locations.extend(discovered.ancestors);
     locations.sort_by(|a, b| {
         b.root
             .components()
@@ -299,7 +306,7 @@ pub(crate) fn validate_reference(scope: &Path, reference: &TripReference) -> Res
     if !discovered
         .owners
         .iter()
-        .chain(discovered.ancestor.iter())
+        .chain(discovered.ancestors.iter())
         .any(|location| {
             location.root == owner && location.state == discovery::StoreState::DatabaseFound
         })

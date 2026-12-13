@@ -1,7 +1,7 @@
 # Portable archive views and safe trip separation
 
 Status: 0.15 source integration after stable-main 0.14.1; not a new packaged release.
-The rc.4 source retains the rc.3 implementation, which indexes persisted trips across existing owners,
+The rc.5 source extends the rc.3 implementation, which indexes persisted trips across existing owners,
 including overlapping stores, and routes selected trips to their original owner.
 Trips/Folders are collection views, not another database. Exact equivalent
 memberships retain selectable references to every original saved version.
@@ -39,9 +39,8 @@ authorship and release/version history remain authoritative.
 
 ### Still unfinished
 
-- Folder-depth-independent reuse across all direct ancestor stores, including
-  existing rendered timelapses. The current discovery stops at the nearest
-  ancestor; catalog display alone does not establish reusable output selection.
+- General partial-trip projections, including correct reuse of a containing
+  merged render without exposing recordings outside the selected subtree.
 - Playback/analysis of a subtree containing only part of a merged trip. Existing
   complete saved groups/components are not general partial-trip projections.
 - Safely reconcile new unindexed media with collections and overlapping owners,
@@ -220,11 +219,14 @@ Required regression cases before claiming this complete:
 | A selected scope contains only part of a merged trip | Preserve all source stores and require a correct timeline projection; never pass a full-trip output off as the subset. |
 | Referenced output is missing, stale or unavailable | Distinguish invalidity from inaccessible storage; recompute only proven missing/invalid work, with no automatic cleanup. |
 
-Implementation gap: `archive/discovery.rs` currently reports only the nearest
-ancestor. The catalog reads owner-local saved-job counts and retains alternative
-references, but this does not prove output validity or implement cross-owner
-reuse. Ancestor/subset playback is still guarded pending safe scoped projections.
-These gaps must be closed before declaring the 0.15 archive goal complete.
+Current implementation: discovery now retains all direct ancestor stores.
+Complete in-scope saved trips can activate their actual owner without broadening
+the collection. `archive/reuse.rs` provides read-through render references and
+GPS reuse with matching payload/source provenance; the encoding queue skips
+completed equivalent tuples without inserting alias rows or copying files.
+General subsets of a merged trip remain guarded pending safe clock projections.
+The remaining reconciliation/projection gaps must be closed before declaring
+the 0.15 archive goal complete.
 
 ### Scope, updates and compatibility
 

@@ -14,9 +14,7 @@ export function ArchiveLocationsDialog({
   onChoose: (path: string) => void;
   onClose: () => void;
 }) {
-  const locations = discovery.ancestor
-    ? [discovery.ancestor, ...discovery.owners]
-    : discovery.owners;
+  const locations = [...discovery.ancestors, ...discovery.owners];
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
       <section role="dialog" aria-modal="true" aria-labelledby="archive-locations-title" className="w-full max-w-xl rounded-lg border border-neutral-700 bg-neutral-900 p-5 text-neutral-200">

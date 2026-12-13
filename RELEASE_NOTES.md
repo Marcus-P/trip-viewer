@@ -1,4 +1,25 @@
-# Trip Viewer 0.15.0-rc.4
+# Trip Viewer 0.15.0-rc.5
+
+## Folder-independent saved-result reuse (rc.5 source checkpoint)
+
+- Search every direct ancestor store; keep descendant discovery within the
+  selected subtree and preserve all original owners and IDs.
+- Open complete ancestor-owned trips as scoped views without creating a child
+  database, showing sibling trips or globally rescanning the owner before encoding.
+- Reuse existing completed render tuples across equivalent saved memberships by
+  reference. New & unfinished does not create another copy; explicit rebuilding
+  remains available. Keep each owner's own rows and files unchanged.
+- Reuse current GPS from an equivalent owner only with matching normalized source/
+  health fingerprints, parser and payload-hash provenance; do not copy the payload.
+- Include the tested space-adaptive timelapse cache correction: finish selected
+  tiers, release that channel source, defer speculation when room is insufficient
+  and retain visible stops for genuine essential-source/output space exhaustion.
+- Retain shared schema 13, machine-local settings and the Trips/Folders views.
+
+Source implementation is in progress, not a finished or published stable 0.15.
+General merged-trip subset projections, unindexed-media/copy-back reconciliation,
+safe undo and background GPS scheduling are not certified by these changes.
+Codex assisted with implementation and targeted synthetic checks.
 
 **Source integration checkpoint, not a packaged or stable release.** Existing-archive collection stage of
 [portable archive management](docs/ARCHIVE_MANAGEMENT.md), retaining the complete 0.14.1
@@ -840,6 +861,7 @@ and timelapse workflows were inherited from upstream.
 | 0.15.0-rc.2 | Combined saved-trip catalogs across original owners, retained equivalent versions and selection routing | [Archive navigation](#archive-navigation-preview); existing preview stage |
 | 0.15.0-rc.3 | Saved manual-merge/component hierarchy and per-owner saved-result summaries | [Saved grouping](#saved-manual-grouping-and-visible-results); existing preview stage |
 | 0.15.0-rc.4 | Integrate the complete 0.14.1 baseline while retaining the rc.3 archive capabilities | [Source integration](#stable-0141-baseline-integration); no new package or completed archive-management claim |
+| 0.15.0-rc.5 | Integrate the cache-pressure fix; complete scoped ancestor trips and read-through render/GPS references | [Source checkpoint](#folder-independent-saved-result-reuse-rc5-source-checkpoint); local source work, unfinished archive scope |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.

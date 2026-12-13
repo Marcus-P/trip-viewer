@@ -24,11 +24,16 @@ pub mod trip_gps;
 pub struct DbHandleInner {
     conn: Mutex<Connection>,
     archive_root: PathBuf,
+    view_scope: Option<PathBuf>,
 }
 
 impl DbHandleInner {
     pub fn lock(&self) -> std::sync::LockResult<MutexGuard<'_, Connection>> {
         self.conn.lock()
+    }
+
+    pub fn view_scope(&self) -> Option<&Path> {
+        self.view_scope.as_deref()
     }
 
     pub fn archive_root(&self) -> &Path {
@@ -63,6 +68,21 @@ pub fn open(archive_root: &Path) -> Result<DbHandle, AppError> {
     std::fs::create_dir_all(&db_dir)?;
     let db_path = db_dir.join("tripviewer.db");
     open_at_path(&db_path, &archive_root)
+}
+
+/// A saved collection view keeps persistence at its original owner. Its scope
+/// restricts displayed/queued trips; it never replaces the owner's inventory.
+pub(crate) fn open_view(owner: &Path, scope: &Path) -> Result<DbHandle, AppError> {
+    let scope = dunce::canonicalize(scope)?;
+    let owner = dunce::canonicalize(owner)?;
+    if !scope.starts_with(&owner) && !owner.starts_with(&scope) {
+        return Err(AppError::Db("Archive view is outside its owner chain".into()));
+    }
+    let mut handle = open(&owner)?;
+    Arc::get_mut(&mut handle)
+        .ok_or_else(|| AppError::Internal("archive view handle is already shared".into()))?
+        .view_scope = Some(scope);
+    Ok(handle)
 }
 
 /// Lower-level open that takes an explicit DB file path *and* the
@@ -100,6 +120,7 @@ pub fn open_at_path(db_path: &Path, archive_root: &Path) -> Result<DbHandle, App
     Ok(Arc::new(DbHandleInner {
         conn: Mutex::new(conn),
         archive_root: archive_root.to_path_buf(),
+        view_scope: None,
     }))
 }
 
@@ -120,5 +141,6 @@ pub fn open_in_memory_with_root(archive_root: &Path) -> Result<DbHandle, AppErro
     Ok(Arc::new(DbHandleInner {
         conn: Mutex::new(conn),
         archive_root: archive_root.to_path_buf(),
+        view_scope: None,
     }))
 }

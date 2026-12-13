@@ -292,6 +292,7 @@ pub async fn start_timelapse(
         // those rather than refusing to do anything.
         let _ = app_clone.emit("timelapse:scanning", true);
         let scan_started_ms = chrono::Utc::now().timestamp_millis();
+        if db_clone.view_scope().is_none() {
         match crate::scan::scan_folder_sync(&archive_root, &archive_root) {
             Ok(result) => {
                 if let Ok(mut conn) = db_clone.lock() {
@@ -308,6 +309,7 @@ pub async fn start_timelapse(
             Err(e) => {
                 eprintln!("[timelapse] pre-scan failed (continuing with existing DB rows): {e}");
             }
+        }
         }
         let _ = app_clone.emit("timelapse:scanning", false);
 
@@ -371,26 +373,8 @@ pub async fn list_timelapse_jobs(
     slot: State<'_, ArchiveSlot>,
 ) -> Result<Vec<db::timelapse_jobs::TimelapseJobRow>, AppError> {
     let db = require_db(&slot)?;
-    let archive_root = db.archive_root().to_path_buf();
-    let conn = db
-        .lock()
-        .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-    let mut rows = db::timelapse_jobs::list_all(&conn)?;
-    // output_path is stored archive-relative (forward slashes). Rejoin
-    // with the current archive root before handing rows to the frontend
-    // so the video server gets an absolute filesystem path it can open.
-    // Path::join naturally passes any legacy absolute value through
-    // unchanged, which keeps un-migrated DBs functional in dev builds.
-    for row in rows.iter_mut() {
-        if let Some(rel) = row.output_path.as_deref() {
-            row.output_path = Some(
-                crate::paths::from_archive_relative(rel, &archive_root)
-                    .to_string_lossy()
-                    .into_owned(),
-            );
-        }
-    }
-    Ok(rows)
+    tauri::async_runtime::spawn_blocking(move || crate::archive::reuse::list_jobs(&db))
+        .await.map_err(|error| AppError::Internal(format!("saved render lookup failed: {error}")))?
 }
 
 /// On-disk archive completeness for a single trip. Used by the

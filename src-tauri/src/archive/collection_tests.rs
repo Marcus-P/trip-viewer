@@ -411,3 +411,241 @@ fn a_subset_does_not_hide_unrelated_recordings_in_another_saved_trip() {
         .iter()
         .all(|trip| trip.contained_trips.is_empty()));
 }
+
+#[test]
+fn a_nearer_empty_store_does_not_hide_a_complete_trip_in_a_higher_ancestor() {
+    let folder = tempfile::tempdir().unwrap();
+    let middle = folder.path().join("group");
+    let scope = middle.join("recordings/Movie");
+    fs::create_dir_all(&scope).unwrap();
+    let parent = database(folder.path());
+    let _nearer = database(&middle);
+    let id = Uuid::new_v4();
+    trip(
+        &parent,
+        id,
+        Uuid::new_v4(),
+        "group/recordings/Movie/front.mp4",
+    );
+    let snapshot = catalog::read(&scope).unwrap();
+    assert_eq!(snapshot.owners.len(), 2);
+    assert_eq!(snapshot.trips.len(), 1);
+    assert!(!snapshot.trips[0].requires_full_archive);
+    catalog::validate_reference(&scope, &snapshot.trips[0].reference).unwrap();
+    let view = crate::db::open_view(folder.path(), &scope).unwrap();
+    assert_eq!(
+        stored::visible_trip_ids(&view).unwrap(),
+        vec![id.to_string()]
+    );
+    assert!(!scope.join(".tripviewer").exists());
+}
+
+fn rendered(conn: &Connection, root: &Path, id: Uuid, tier: &str) -> std::path::PathBuf {
+    fs::create_dir_all(root.join("Timelapses")).unwrap();
+    let output = format!("Timelapses/{id}-{tier}.mp4");
+    fs::write(root.join(&output), b"synthetic existing rendered output").unwrap();
+    let curve = crate::timelapse::speed_curve::serialize_curve(&[
+        crate::timelapse::speed_curve::CurveSegment {
+            concat_start: 0.0,
+            concat_end: 10.0,
+            rate: 8,
+        },
+    ]);
+    crate::db::timelapse_jobs::upsert_pending(conn, &id.to_string(), tier, "F").unwrap();
+    crate::db::timelapse_jobs::mark_done(
+        conn,
+        &id.to_string(),
+        tier,
+        "F",
+        &output,
+        "test-ffmpeg",
+        "test-encoder",
+        0,
+        &curve,
+        None,
+    )
+    .unwrap();
+    root.join(output)
+}
+
+#[test]
+fn equivalent_trips_reuse_complementary_outputs_without_copying_rows_or_files() {
+    let folder = tempfile::tempdir().unwrap();
+    let child = folder.path().join("group/Movie");
+    let parent = database(folder.path());
+    let nested = database(&child);
+    let upper = Uuid::new_v4();
+    let lower = Uuid::new_v4();
+    trip(&parent, upper, Uuid::new_v4(), "group/Movie/front.mp4");
+    trip(&nested, lower, Uuid::new_v4(), "front.mp4");
+    let output8 = rendered(&parent, folder.path(), upper, "8x");
+    let output16 = rendered(&nested, &child, lower, "16x");
+    let view = crate::db::open_view(&child, &child).unwrap();
+    let rows = super::reuse::jobs_for_preparation(&view).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|row| row.trip_id == lower.to_string()));
+    assert!(rows
+        .iter()
+        .any(|row| row.output_path.as_deref() == output8.to_str()));
+    assert!(rows
+        .iter()
+        .any(|row| row.output_path.as_deref() == output16.to_str()));
+    for conn in [&parent, &nested] {
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM timelapse_jobs", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            13
+        );
+    }
+    assert_eq!(fs::read_dir(child.join("Timelapses")).unwrap().count(), 1);
+    fs::remove_file(output8).unwrap();
+    assert_eq!(super::reuse::list_jobs(&view).unwrap().len(), 1);
+}
+
+#[test]
+fn equal_local_ids_or_partial_membership_do_not_authorize_render_reuse() {
+    let folder = tempfile::tempdir().unwrap();
+    let child = folder.path().join("group/Movie");
+    let parent = database(folder.path());
+    let nested = database(&child);
+    let id = Uuid::new_v4();
+    trip(&parent, id, Uuid::new_v4(), "group/Movie/other.mp4");
+    trip(&nested, id, Uuid::new_v4(), "front.mp4");
+    let output = rendered(&parent, folder.path(), id, "8x");
+    let view = crate::db::open_view(&child, &child).unwrap();
+    assert!(super::reuse::list_jobs(&view).unwrap().is_empty());
+    assert!(output.is_file());
+}
+
+#[test]
+fn scoped_hydration_does_not_include_sibling_trips_or_create_a_child_database() {
+    let folder = tempfile::tempdir().unwrap();
+    let scope = folder.path().join("chosen");
+    fs::create_dir(&scope).unwrap();
+    let conn = database(folder.path());
+    let selected = Uuid::new_v4();
+    trip(&conn, selected, Uuid::new_v4(), "chosen/front.mp4");
+    trip(&conn, Uuid::new_v4(), Uuid::new_v4(), "sibling/front.mp4");
+    let view = crate::db::open_view(folder.path(), &scope).unwrap();
+    let result = stored::hydrate(&view, &selected.to_string()).unwrap();
+    assert_eq!(result.trips.len(), 1);
+    assert_eq!(result.trips[0].id, selected);
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM trips", [], |row| row.get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
+    assert!(!scope.join(".tripviewer").exists());
+}
+
+#[test]
+fn shared_gps_references_require_matching_physical_fingerprints_and_payload_provenance() {
+    let folder = tempfile::tempdir().unwrap();
+    let child = folder.path().join("group/Movie");
+    let parent = crate::db::open(folder.path()).unwrap();
+    fs::create_dir_all(&child).unwrap();
+    let nested = crate::db::open_view(&child, &child).unwrap();
+    let upper = Uuid::new_v4();
+    let lower = Uuid::new_v4();
+    let signature = |id: Uuid, path: &str, size: i64| {
+        serde_json::json!([[id.to_string(), 10.0, "generic", [[path, [size, 1000], []]]]])
+            .to_string()
+    };
+    {
+        let conn = parent.lock().unwrap();
+        trip(&conn, upper, Uuid::new_v4(), "group/Movie/front.mp4");
+        let points = vec![crate::model::GpsPoint {
+            t_offset_s: 0.0,
+            lat: 1.0,
+            lon: 2.0,
+            speed_mps: 0.0,
+            heading_deg: 0.0,
+            altitude_m: 0.0,
+            fix_ok: true,
+        }];
+        crate::db::trip_gps::upsert(
+            &conn,
+            &upper.to_string(),
+            &points,
+            crate::gps::GPS_PARSER_VERSION,
+        )
+        .unwrap();
+        crate::db::trip_gps::set_source_signature(
+            &conn,
+            &upper.to_string(),
+            &signature(upper, "group/Movie/front.mp4", 100),
+        )
+        .unwrap();
+    }
+    {
+        let conn = nested.lock().unwrap();
+        trip(&conn, lower, Uuid::new_v4(), "front.mp4");
+    }
+    assert_eq!(
+        super::reuse::find_gps(
+            &nested,
+            &lower.to_string(),
+            &signature(lower, "front.mp4", 100)
+        )
+        .unwrap()
+        .unwrap()
+        .len(),
+        1
+    );
+    assert!(super::reuse::find_gps(
+        &nested,
+        &lower.to_string(),
+        &signature(lower, "front.mp4", 101)
+    )
+    .unwrap()
+    .is_none());
+    assert!(
+        crate::db::trip_gps::load(&nested.lock().unwrap(), &lower.to_string())
+            .unwrap()
+            .is_none()
+    );
+    parent
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE trip_gps SET points_json = '[]' WHERE trip_id = ?1",
+            [upper.to_string()],
+        )
+        .unwrap();
+    assert!(super::reuse::find_gps(
+        &nested,
+        &lower.to_string(),
+        &signature(lower, "front.mp4", 100)
+    )
+    .unwrap()
+    .is_none());
+}
+
+#[test]
+fn a_whole_owner_view_retains_render_only_trips_without_segments() {
+    let folder = tempfile::tempdir().unwrap();
+    let conn = database(folder.path());
+    let id = Uuid::new_v4();
+    conn.execute(
+        "INSERT INTO trips(id,start_time_ms,end_time_ms,last_seen_ms) VALUES(?1,0,10000,0)",
+        [id.to_string()],
+    )
+    .unwrap();
+    rendered(&conn, folder.path(), id, "8x");
+    let view = crate::db::open_view(folder.path(), folder.path()).unwrap();
+    assert_eq!(
+        stored::visible_trip_ids(&view).unwrap(),
+        vec![id.to_string()]
+    );
+    assert_eq!(
+        stored::hydrate(&view, &id.to_string()).unwrap().trips.len(),
+        1
+    );
+    assert_eq!(super::reuse::list_jobs(&view).unwrap().len(), 1);
+}

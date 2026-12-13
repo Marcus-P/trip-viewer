@@ -574,6 +574,15 @@ fn ensure_trip_gps_unlocked(
             GpsPreparation::Cached(points) => return Ok(points),
             GpsPreparation::Extract(work) => work,
         };
+        if !force {
+            if let Some(points) = crate::archive::reuse::find_gps(db, trip_id, &work.signature)? {
+                let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+                if trip_gps_sources(&conn, db.archive_root(), segments)?.0 == work.signature {
+                    return Ok(points);
+                }
+                continue;
+            }
+        }
         let points = extract(&work)?;
         let conn = db
             .lock()

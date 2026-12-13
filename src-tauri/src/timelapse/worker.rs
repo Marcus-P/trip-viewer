@@ -1208,9 +1208,12 @@ fn build_work_list(
         out
     };
 
+    let visible = crate::archive::stored::visible_trip_ids(db)?;
+    let completed = crate::archive::reuse::jobs_for_preparation(db)?;
     let mut work = Vec::new();
     let mut skipped_archive_only = 0u64;
     for trip_id in &trips {
+        if !visible.contains(trip_id) { continue; }
         // Archive-only trip guard. Trips whose only segments are
         // tombstones (or whose segment rows were GC'd because the
         // originals vanished) have no source files to encode from.
@@ -1225,7 +1228,15 @@ fn build_work_list(
         }
         for tier in tiers {
             for channel in channels {
-                if should_enqueue(db, trip_id, *tier, *channel, scope)? {
+                let reusable = completed.iter().any(|row| row.trip_id == *trip_id
+                    && row.tier == tier.as_str() && row.channel == channel.as_str()
+                    && row.status == db::timelapse_jobs::STATUS_DONE);
+                let enqueue = match scope {
+                    JobScope::NewOnly => !reusable,
+                    JobScope::FailedOnly => !reusable && should_enqueue(db, trip_id, *tier, *channel, scope)?,
+                    JobScope::RebuildAll => true,
+                };
+                if enqueue {
                     // Create or reset the row so progress tracking has
                     // a home for each unit. `upsert_pending` resets
                     // already-done rows when scope says to rebuild.
@@ -1898,6 +1909,46 @@ mod tests {
     /// call `upsert_pending` (clearing `output_path`), the encode
     /// would then fail with "no segments found for trip", and the
     /// perfectly good on-disk timelapse would become invisible.
+    #[test]
+    fn scoped_queue_reuses_parent_render_and_never_queues_sibling_trips() {
+        let folder = tempfile::tempdir().unwrap();
+        let child = folder.path().join("group/Movie");
+        fs::create_dir_all(&child).unwrap();
+        let parent = crate::db::open(folder.path()).unwrap();
+        let view = crate::db::open_view(&child, &child).unwrap();
+        let parent_id = uuid::Uuid::new_v4().to_string();
+        let child_id = uuid::Uuid::new_v4().to_string();
+        let outside_id = uuid::Uuid::new_v4().to_string();
+        for (db, id, path) in [(&parent, &parent_id, "group/Movie/front.mp4"), (&view, &child_id, "front.mp4")] {
+            let conn = db.lock().unwrap();
+            conn.execute("INSERT INTO trips(id,start_time_ms,end_time_ms,last_seen_ms) VALUES(?1,0,10000,0)", [id]).unwrap();
+            conn.execute("INSERT INTO segments(id,trip_id,start_time_ms,duration_s,master_path,last_seen_ms) VALUES(?1,?2,0,10,?3,0)",
+                rusqlite::params![uuid::Uuid::new_v4().to_string(), id, path]).unwrap();
+        }
+        fs::create_dir(folder.path().join("Timelapses")).unwrap();
+        fs::write(folder.path().join("Timelapses/existing.mp4"), b"existing render").unwrap();
+        {
+            let conn = parent.lock().unwrap();
+            db::timelapse_jobs::upsert_pending(&conn, &parent_id, "8x", "F").unwrap();
+            db::timelapse_jobs::mark_done(&conn, &parent_id, "8x", "F", "Timelapses/existing.mp4",
+                "test", "test", 0, &crate::timelapse::speed_curve::serialize_curve(&[
+                    crate::timelapse::speed_curve::CurveSegment { concat_start: 0.0, concat_end: 10.0, rate: 8 },
+                ]), None).unwrap();
+            conn.execute("INSERT INTO trips(id,start_time_ms,end_time_ms,last_seen_ms) VALUES(?1,0,10000,0)", [&outside_id]).unwrap();
+            conn.execute("INSERT INTO segments(id,trip_id,start_time_ms,duration_s,master_path,last_seen_ms) VALUES(?1,?2,0,10,'sibling/front.mp4',0)",
+                rusqlite::params![uuid::Uuid::new_v4().to_string(), outside_id]).unwrap();
+        }
+        let work = build_work_list(&view, None, &[Tier::Tier8x], &[Channel::Front], JobScope::NewOnly).unwrap();
+        assert!(work.is_empty());
+        assert!(db::timelapse_jobs::list_all(&view.lock().unwrap()).unwrap().is_empty());
+        let parent_view = crate::db::open_view(folder.path(), &child).unwrap();
+        let work = build_work_list(&parent_view, Some(&[parent_id.clone(), outside_id]),
+            &[Tier::Tier8x], &[Channel::Front], JobScope::RebuildAll).unwrap();
+        assert_eq!(work.len(), 1);
+        assert_eq!(work[0].trip_id, parent_id);
+        assert!(folder.path().join("Timelapses/existing.mp4").is_file());
+    }
+
     #[test]
     fn build_work_list_skips_archive_only_trips_under_rebuild_all() {
         let scan_dir = unique_dir("buildlist-archive-only");

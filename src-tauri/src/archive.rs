@@ -16,7 +16,8 @@ mod catalog;
 #[cfg(test)]
 mod collection_tests;
 pub mod discovery;
-mod stored;
+pub(crate) mod reuse;
+pub(crate) mod stored;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -133,7 +134,7 @@ pub async fn open_stored_archive(
             },
         )?;
         let root = dunce::canonicalize(&path)?;
-        let handle = db::open(&root)?;
+        let handle = db::open_view(&root, Path::new(&scope))?;
         let result = stored::hydrate(&handle, &trip_id)?;
         if !result
             .trips

@@ -152,6 +152,39 @@ pub(super) fn read_trip_rows(conn: &Connection) -> Result<Vec<StoredTrip>, AppEr
     Ok(trips)
 }
 
+/// Complete saved trips inside the chosen view retain their original IDs.
+/// Partial merged trips need a clock projection and must not become full trips
+/// merely because their owner is above the selected directory.
+pub(crate) fn visible_trip_ids(db: &crate::db::DbHandle) -> Result<Vec<String>, AppError> {
+    let conn = db
+        .lock()
+        .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+    if db.view_scope().is_none() {
+        let mut query = conn.prepare("SELECT id FROM trips ORDER BY start_time_ms, id")?;
+        let ids = query.query_map([], |row| row.get::<_, String>(0))?;
+        return Ok(ids.collect::<Result<_, _>>()?);
+    }
+    Ok(read_trips(&conn)?
+        .into_iter()
+        .filter(|saved| in_scope(saved, db))
+        .map(|saved| saved.trip.id.to_string())
+        .collect())
+}
+
+fn in_scope(saved: &StoredTrip, db: &crate::db::DbHandle) -> bool {
+    let Some(scope) = db.view_scope() else {
+        return true;
+    };
+    if db.archive_root().starts_with(scope) {
+        return true;
+    }
+    !saved.trip.segments.is_empty()
+        && saved.trip.segments.iter().all(|segment| {
+            resolve_master(db.archive_root(), &saved.masters[&segment.id])
+                .is_ok_and(|path| path.starts_with(scope))
+        })
+}
+
 /// Load existing trips for playback. Only selected-owner metadata is probed;
 /// cached probes are reused and written back beside that owner's database.
 /// This deliberately never calls persist_and_gc or changes trip membership.
@@ -166,7 +199,8 @@ pub(crate) fn hydrate(
             .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
         (read_trips(&conn)?, MetadataCache::load(&conn, root).ok())
     };
-    let inputs = walker::find_video_files_checked(root)?
+    saved.retain(|saved| in_scope(saved, db));
+    let inputs = walker::find_video_files_checked(db.view_scope().unwrap_or(root))?
         .into_iter()
         .filter_map(|path| {
             naming::parse_path(&path)

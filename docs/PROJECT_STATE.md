@@ -6,6 +6,45 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## 0.15 rc.5 implementation in progress (2026-12-13)
+
+Local branch `feat/archive-reuse-015` incorporates the independently tested
+cache-pressure correction through merge `9ea1835`, preserving `a943072` ancestry.
+No protected merge, push or release is implied. Source metadata is 0.15.0-rc.5.
+Docker/NAS remains explicitly deferred. The owner's request authorizes continued
+implementation of the remaining documented 0.15 work, not only documentation.
+
+Implemented in this checkpoint:
+- Discovery retains all stores on the direct ancestor chain, with no arbitrary
+  depth cutoff or ancestor-sibling enumeration.
+- Complete trips within a child view open at their real owner with original IDs.
+  Hydration and the encoding queue exclude sibling/out-of-scope trips. Opening
+  a collection does not create a replacement database in that child.
+- Saved views bypass the automatic full-owner pre-encoding rescan, avoiding
+  regrouping or global GC solely because an existing trip was selected.
+- A read-through resolver supplements missing completed render tuples from
+  complete equivalent memberships, using original output paths without copying
+  video files or timelapse rows. New & unfinished skips those tuples; explicit
+  Rebuild all remains explicit regeneration. Read-only owner snapshots pair
+  saved membership and job rows consistently. Local results remain preferred.
+- GPS can read through a complete equivalent owner when parser, payload hash,
+  ordered normalized source fingerprints and media-health ranges match. The
+  foreign payload is not duplicated in the active owner's database.
+
+Targeted synthetic tests cover an empty nearer store masking a higher owner,
+complementary 8x/16x results across owners, colliding IDs, missing output files,
+child hydration, scoped queuing and GPS provenance/fingerprint invalidation.
+No original media, shared schema 13, output files or legacy stores are rewritten
+by discovery or read-through. This is not a completed 0.15 release: general
+partial-trip clock projections, unindexed media reconciliation, copy-back conflict
+handling, safe merge undo and configurable prioritized background GPS still
+need implementation/verification. Existing optional photo work remains separate.
+Validation at this checkpoint: all 489 native library tests passed (four
+explicit integration tests ignored), including schema-conversion/old-reader
+compatibility and archive-only render preservation. The 39 focused frontend
+checks, TypeScript, 63 IPC bindings/13 migrations and version consistency passed.
+No new installer or hardware acceptance is claimed at this checkpoint.
+
 ## Required 0.15 folder-depth reuse (2026-12-13)
 
 The archive-management acceptance scope now explicitly requires reuse of existing

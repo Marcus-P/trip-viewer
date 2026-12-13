@@ -20,7 +20,7 @@ export interface ArchiveLocation {
 
 export interface ArchiveDiscovery {
   scope: string;
-  ancestor: ArchiveLocation | null;
+  ancestors: ArchiveLocation[];
   owners: ArchiveLocation[];
 }
 

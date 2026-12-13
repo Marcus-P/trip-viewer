@@ -31,8 +31,8 @@ pub struct ArchiveLocation {
 #[serde(rename_all = "camelCase")]
 pub struct ArchiveDiscovery {
     pub scope: PathBuf,
-    /// Nearest owner above the selected scope, if one exists.
-    pub ancestor: Option<ArchiveLocation>,
+    /// All stores on the direct parent chain, nearest first.
+    pub ancestors: Vec<ArchiveLocation>,
     /// Includes an owner at the selected root and all nested boundaries.
     pub owners: Vec<ArchiveLocation>,
 }
@@ -82,11 +82,10 @@ pub fn discover(scope: &Path) -> io::Result<ArchiveDiscovery> {
             "archive scope must be a directory",
         ));
     }
-    let mut ancestor = None;
+    let mut ancestors = Vec::new();
     for parent in scope.ancestors().skip(1) {
         if let Some(owner) = store_at(parent)? {
-            ancestor = Some(owner);
-            break;
+            ancestors.push(owner);
         }
     }
 
@@ -112,7 +111,7 @@ pub fn discover(scope: &Path) -> io::Result<ArchiveDiscovery> {
     }
     Ok(ArchiveDiscovery {
         scope,
-        ancestor,
+        ancestors,
         owners,
     })
 }
@@ -159,7 +158,7 @@ mod tests {
         fs::create_dir_all(root.join("group/Movie/RO")).unwrap();
         let report = discover(&root.join("group/Movie")).unwrap();
         assert_eq!(
-            report.ancestor.unwrap().root,
+            report.ancestors[0].root,
             dunce::canonicalize(root.join("group")).unwrap()
         );
         assert!(report.owners.is_empty());
