@@ -292,7 +292,7 @@ pub fn run() {
             gps::ensure_trip_gps,
             gps::prepare_saved_trip_gps,
             gps::prioritize_trip_gps,
-            gps::cancel_background_gps,
+            gps::configure_background_gps,
             gps::load_trip_gps,
             gps::dump_miltona_gps_debug,
             media_health::load_media_health,

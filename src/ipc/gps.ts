@@ -81,8 +81,8 @@ export function prioritizeTripGps(tripId: string, context: GpsContext): Promise<
   return invoke("prioritize_trip_gps", { tripId, ...context });
 }
 
-export function cancelBackgroundGps(scopeRoot: string): Promise<void> {
-  return invoke("cancel_background_gps", { scopeRoot });
+export function configureBackgroundGps(scopeRoot: string, enabled: boolean): Promise<void> {
+  return invoke("configure_background_gps", { scopeRoot, enabled });
 }
 
 export function prepareSavedTripGps(tripId: string, context: GpsContext): Promise<SavedGpsResult> {

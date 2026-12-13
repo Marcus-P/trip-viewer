@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { cancelBackgroundGps, prepareSavedTripGps } from "../ipc/gps";
+import { configureBackgroundGps, prepareSavedTripGps } from "../ipc/gps";
 import { usePreferences } from "../settings/preferences";
 import { currentLibrarySession } from "./archiveNavigation";
 import { prepareTripGps } from "./gpsPreparation";
@@ -13,12 +13,13 @@ interface Job {
 
 /** One background request, no timers. Completed work is persisted by its real
  * owner. Selection promotes/rejoins the same native request through the IPC registry. */
-class BackgroundQueue {
+export class BackgroundQueue {
   private root: string | null = null;
   private enabled = false;
   private session = -1;
   private generation = 0;
   private running = false;
+  private transition: Promise<unknown> = Promise.resolve();
   private queue = new Map<string, Job>();
   private completed = new Set<string>();
 
@@ -27,7 +28,14 @@ class BackgroundQueue {
       return;
     }
     this.session = session;
-    if (this.root) void cancelBackgroundGps(this.root).catch(() => {});
+    const controlRoot = root ?? this.root;
+    if (controlRoot) {
+      // Await setting changes in order before dispatching new work. A late
+      // disable must not cancel a newer request for the same folder.
+      this.transition = this.transition.catch(() => {}).then(() =>
+        configureBackgroundGps(controlRoot, enabled && root !== null),
+      );
+    }
     this.root = root;
     this.enabled = enabled;
     this.generation++;
@@ -50,6 +58,7 @@ class BackgroundQueue {
     const generation = this.generation;
     const root = this.root;
     void (async () => {
+      await this.transition.catch(() => {});
       while (this.enabled && generation === this.generation && this.queue.size > 0) {
         const job = this.queue.values().next().value!;
         this.queue.delete(job.key);

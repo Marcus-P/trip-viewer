@@ -25,7 +25,10 @@ GPS requests are namespaced by owner, view and trip ID. Native work checks the
 actual saved segment membership and source containment before preparation and
 before final persistence. Library changes cancel queued work; selection promotes
 or joins the same background request at segment boundaries through a condition
-variable, without timed readiness guesses. Background owners never replace the
+variable, without timed readiness guesses. Commands capture the native library
+generation before entering worker queues; reopening the same path cannot admit
+late work from the previous session. Background enable/disable transitions are
+awaited in order before dispatch, and disabled native state rejects late jobs. Background owners never replace the
 active playback slot. Existing decoder validation and a shared two-reader budget
 remain in force. Raw foreign checkpoints stay at their owner; parser, source
 fingerprint, recording mode and health must match. Boundary validation reruns on
@@ -41,7 +44,7 @@ reopening the library retries skipped or failed work. Hardware acceptance and a
 verified downloadable rc.5 package are not implied by this source checkpoint.
 
 Current validation: 506 native tests passed, four explicitly ignored; TypeScript
-and 37 focused GPS/navigation/settings tests passed. 69 IPC bindings resolve and
+and 39 focused GPS/navigation/settings tests passed. 69 IPC bindings resolve and
 13 shared migrations remain registered. Final package checks follow separately.
 
 ## Additive new-recording discovery (2026-12-13)

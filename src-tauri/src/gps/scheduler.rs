@@ -8,6 +8,7 @@ use std::sync::{Condvar, Mutex, OnceLock};
 
 #[derive(Default)]
 struct State {
+    background_enabled: bool,
     preferred: Option<(PathBuf, String)>,
     scope: Option<PathBuf>,
     owners: HashSet<PathBuf>,
@@ -103,20 +104,41 @@ impl Drop for Request {
     }
 }
 
+pub(super) fn generation() -> Result<u64, AppError> {
+    scheduler()
+        .state
+        .lock()
+        .map(|state| state.generation)
+        .map_err(|_| cancelled())
+}
+
 pub(super) fn run<T>(
     db: &crate::db::DbHandle,
     trip: &str,
     background: bool,
+    expected_generation: u64,
     work: impl FnOnce() -> Result<T, AppError>,
 ) -> Result<T, AppError> {
     let scheduler = scheduler();
     let mut state = scheduler.state.lock().map_err(|_| cancelled())?;
+    if state.generation != expected_generation {
+        return Err(cancelled());
+    }
     let scope = db.view_scope().unwrap_or(db.archive_root());
     if state.scope.is_none() && state.generation == 0 {
         state.scope = Some(scope.to_path_buf());
         state.owners.insert(db.archive_root().to_path_buf());
     }
     if state.scope.as_deref() != Some(scope) || !state.owners.contains(db.archive_root()) {
+        return Err(cancelled());
+    }
+    if background
+        && !state.background_enabled
+        && !state
+            .preferred
+            .as_ref()
+            .is_some_and(|(owner, selected)| owner == db.archive_root() && selected == trip)
+    {
         return Err(cancelled());
     }
     state.next += 1;
@@ -187,11 +209,14 @@ pub(super) fn segment_boundary() -> Result<(), AppError> {
     }
 }
 
-pub(crate) fn cancel_background(scope: &Path) {
+pub(crate) fn configure_background(scope: &Path, enabled: bool) {
     let scheduler = scheduler();
     if let Ok(mut state) = scheduler.state.lock() {
         if state.scope.as_deref() == Some(scope) {
-            state.requests.retain(|_, entry| entry.foreground);
+            state.background_enabled = enabled;
+            if !enabled {
+                state.requests.retain(|_, entry| entry.foreground);
+            }
             scheduler.changed.notify_all();
         }
     }
@@ -236,12 +261,18 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let db = crate::db::open(folder.path()).unwrap();
         activate(Some(db.archive_root()), [db.archive_root().to_path_buf()]);
+        let queued_generation = generation().unwrap();
+        activate(Some(db.archive_root()), [db.archive_root().to_path_buf()]);
+        assert!(run(&db, "trip", true, queued_generation, || Ok(())).is_err());
+        configure_background(db.archive_root(), false);
+        assert!(run(&db, "trip", true, generation().unwrap(), || Ok(())).is_err());
+        configure_background(db.archive_root(), true);
         let (entered, ready) = std::sync::mpsc::channel();
         let (resume, next) = std::sync::mpsc::channel();
         std::thread::scope(|scope| {
             let worker_db = db.clone();
             let worker = scope.spawn(move || {
-                run(&worker_db, "trip", true, || {
+                run(&worker_db, "trip", true, generation().unwrap(), || {
                     entered.send(()).unwrap();
                     next.recv().unwrap();
                     segment_boundary()
@@ -254,7 +285,7 @@ mod tests {
             resume.send(()).unwrap();
             assert!(worker.join().unwrap().is_err());
         });
-        assert!(run(&db, "trip", true, || Ok(())).is_err());
+        assert!(run(&db, "trip", true, generation().unwrap(), || Ok(())).is_err());
     }
 }
 

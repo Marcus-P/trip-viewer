@@ -369,12 +369,13 @@ pub async fn ensure_trip_gps(
     webview: tauri::Webview,
     slot: State<'_, ArchiveSlot>,
 ) -> Result<Vec<GpsPoint>, AppError> {
+    let generation = scheduler::generation()?;
     let db = require_db(&slot)?;
     session::context(&db, archive_root.as_deref(), scope_root.as_deref())?;
     let on_progress: Option<tauri::ipc::Channel<TripGpsProgress>> =
         on_progress.map(|id| id.channel_on(webview));
     tauri::async_runtime::spawn_blocking(move || {
-        scheduler::run(&db, &trip_id, false, || {
+        scheduler::run(&db, &trip_id, false, generation, || {
             prepare_request(&db, &trip_id, segments, force.unwrap_or(false), on_progress)
         })
     })
@@ -399,6 +400,7 @@ pub async fn prepare_saved_trip_gps(
     on_progress: Option<tauri::ipc::JavaScriptChannelId>,
     webview: tauri::Webview,
 ) -> Result<PreparedSavedGps, AppError> {
+    let generation = scheduler::generation()?;
     let progress = on_progress.map(|id| id.channel_on::<_, TripGpsProgress>(webview));
     tauri::async_runtime::spawn_blocking(move || {
         let owner = dunce::canonicalize(owner_root)?;
@@ -425,7 +427,7 @@ pub async fn prepare_saved_trip_gps(
         }
         drop(readonly);
         let db = crate::db::open_view(&owner, &scope)?;
-        scheduler::run(&db, &trip_id, true, || {
+        scheduler::run(&db, &trip_id, true, generation, || {
             // Do not consume a newly available undo opportunity automatically.
             if crate::trips::undo::available(&db, &trip_id)? {
                 return Ok(PreparedSavedGps {
@@ -485,8 +487,8 @@ pub async fn prioritize_trip_gps(trip_id: String, archive_root: String, scope_ro
 }
 
 #[tauri::command]
-pub async fn cancel_background_gps(scope_root: String) {
-    scheduler::cancel_background(Path::new(&scope_root));
+pub async fn configure_background_gps(scope_root: String, enabled: bool) {
+    scheduler::configure_background(Path::new(&scope_root), enabled);
 }
 
 fn prepare_request(
