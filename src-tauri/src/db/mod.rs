@@ -144,3 +144,12 @@ pub fn open_in_memory_with_root(archive_root: &Path) -> Result<DbHandle, AppErro
         view_scope: None,
     }))
 }
+
+/// Refuse unknown persisted shapes before preparing a relocated copy. Compare
+/// columns with this build's migrations; SQL formatting is not schema identity.
+pub(crate) fn relocation_reference() -> Result<Connection, AppError> {
+    let mut conn = Connection::open_in_memory()?;
+    migrations::apply(&mut conn)?;
+    extensions::prepare(&mut conn, None)?;
+    Ok(conn)
+}

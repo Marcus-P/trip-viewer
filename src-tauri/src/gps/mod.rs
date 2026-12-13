@@ -1278,6 +1278,56 @@ mod tests {
     }
 
     #[test]
+    fn relocation_reuses_current_gps_without_extracting_the_unmodified_originals() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join("recordings");
+        std::fs::create_dir(&target).unwrap();
+        let (db, requests) = cache_fixture(&target);
+        let marker = root.path().join(".tripviewer");
+        std::fs::create_dir(&marker).unwrap();
+        let before;
+        {
+            let conn = db.lock().unwrap();
+            conn.execute("INSERT INTO segments(id,trip_id,start_time_ms,duration_s,master_path,last_seen_ms) VALUES('seg','trip',0,60,'recordings/front.mp4',0)",[]).unwrap();
+            seed_cached(&conn, root.path(), &requests);
+            let GpsPreparation::Cached(points) =
+                prepare_trip_gps(&conn, root.path(), "trip", &requests, false).unwrap()
+            else {
+                panic!("baseline cache must be current")
+            };
+            before = serde_json::to_string(&points).unwrap();
+            conn.backup(
+                rusqlite::DatabaseName::Main,
+                marker.join("tripviewer.db"),
+                None,
+            )
+            .unwrap();
+            conn.backup(
+                rusqlite::DatabaseName::Attached("extensions"),
+                marker.join("archive-extras-v1.sqlite"),
+                None,
+            )
+            .unwrap();
+        }
+        drop(db);
+        let report = crate::relocation::prepare(root.path(), &target).unwrap();
+        let db = crate::db::open_at_path(
+            &target
+                .join(report.stage_directory)
+                .join("prepared/.tripviewer/tripviewer.db"),
+            &target,
+        )
+        .unwrap();
+        let conn = db.lock().unwrap();
+        let GpsPreparation::Cached(points) =
+            prepare_trip_gps(&conn, &target, "trip", &requests, false).unwrap()
+        else {
+            panic!("relocation must not request GPS extraction")
+        };
+        assert_eq!(serde_json::to_string(&points).unwrap(), before);
+    }
+
+    #[test]
     fn health_reads_and_writes_continue_during_gps_extraction_and_stale_result_is_retried() {
         use std::sync::mpsc;
         use std::time::Duration;

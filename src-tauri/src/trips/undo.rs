@@ -201,6 +201,89 @@ fn receipt(
     Ok(Some((id, before, expected)))
 }
 
+/// Preserve both available and already-unavailable undo states while rebasing
+/// a private archive copy. Use the same typed serialization as normal undo.
+pub(crate) fn relocation_state(conn: &Connection) -> Result<Vec<(i64, bool)>, AppError> {
+    let mut query = conn.prepare(
+        "SELECT rowid,before_json,before_hash,after_hash FROM extensions.trip_merge_receipts",
+    )?;
+    let rows = query
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut states = Vec::new();
+    for (row, raw, before_hash, expected) in rows {
+        let before: Snapshot = serde_json::from_str(&raw)
+            .map_err(|error| AppError::Db(format!("Merge receipt cannot be rebased: {error}")))?;
+        if before.version != 1
+            || before.ids.is_empty()
+            || hash(&before)? != before_hash
+            || before.tables.len() != TABLES.len()
+            || before
+                .tables
+                .iter()
+                .zip(TABLES)
+                .any(|(table, (name, _, _))| table.name != *name)
+        {
+            return Err(AppError::Db(
+                "Unknown or damaged merge receipt; original archive retained".into(),
+            ));
+        }
+        states.push((row, hash(&snapshot(conn, &before.ids)?)? == expected));
+    }
+    Ok(states)
+}
+
+pub(crate) fn rebase_receipts(
+    conn: &Connection,
+    rebase: &crate::relocation::Rebase,
+    states: Vec<(i64, bool)>,
+) -> Result<(), AppError> {
+    for (row, matched) in states {
+        let (raw, expected): (String, String) = conn.query_row(
+            "SELECT before_json,after_hash FROM extensions.trip_merge_receipts WHERE rowid=?1",
+            [row],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let mut before: Snapshot = serde_json::from_str(&raw)
+            .map_err(|error| AppError::Db(format!("Merge receipt cannot be rebased: {error}")))?;
+        for table in &mut before.tables {
+            for (index, column) in table.columns.iter().enumerate() {
+                if !matches!(
+                    column.as_str(),
+                    "master_path" | "output_path" | "file_path" | "source_signature"
+                ) {
+                    continue;
+                }
+                for cells in &mut table.rows {
+                    if let Some(Cell::Text(value)) = cells.get_mut(index) {
+                        *value = if column == "source_signature" {
+                            rebase.signature(value)?
+                        } else {
+                            rebase.path(value)?
+                        };
+                    }
+                }
+            }
+        }
+        let current = hash(&snapshot(conn, &before.ids)?)?;
+        if !matched && current == expected {
+            return Err(AppError::Db(
+                "Relocation would enable an invalidated merge undo".into(),
+            ));
+        }
+        conn.execute("UPDATE extensions.trip_merge_receipts SET before_json=?1,before_hash=?2,after_hash=?3 WHERE rowid=?4",
+            rusqlite::params![json(&before)?,hash(&before)?,if matched { current } else { expected },row])?;
+    }
+    Ok(())
+}
+
 pub(crate) fn available(db: &DbHandle, primary: &str) -> Result<bool, AppError> {
     if crate::archive::view::require_complete(db, primary).is_err() {
         return Ok(false);
@@ -294,6 +377,93 @@ mod tests {
             None,
         )
         .unwrap();
+    }
+
+    #[test]
+    fn relocation_preserves_available_undo_and_rebased_restoration() {
+        let (db, a, b) = fixture();
+        merge(&db, a, b);
+        assert!(available(&db, &a.to_string()).unwrap());
+        {
+            let conn = db.lock().unwrap();
+            let tx = conn.unchecked_transaction().unwrap();
+            let states = relocation_state(&tx).unwrap();
+            let rebase = crate::relocation::Rebase {
+                source: std::env::temp_dir().join("old-owner"),
+                target: std::env::temp_dir().join("old-owner/recordings"),
+            };
+            let mut query = tx.prepare("SELECT id,master_path FROM segments").unwrap();
+            let rows = query
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            drop(query);
+            for (id, path) in rows {
+                tx.execute(
+                    "UPDATE segments SET master_path=?1 WHERE id=?2",
+                    rusqlite::params![rebase.path(&path).unwrap(), id],
+                )
+                .unwrap();
+            }
+            rebase_receipts(&tx, &rebase, states).unwrap();
+            tx.commit().unwrap();
+        }
+        assert!(available(&db, &a.to_string()).unwrap());
+        undo(&db, &a.to_string()).unwrap();
+        let conn = db.lock().unwrap();
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM segments", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            2
+        );
+        for id in [a, b] {
+            let path: String = conn
+                .query_row(
+                    "SELECT master_path FROM segments WHERE id=?1",
+                    [id.to_string()],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert!(std::path::Path::new(&path).is_absolute());
+            assert_eq!(
+                conn.query_row(
+                    "SELECT COUNT(*) FROM tags WHERE trip_id=?1",
+                    [id.to_string()],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn relocation_does_not_reenable_undo_invalidated_by_later_edits() {
+        let (db, a, b) = fixture();
+        merge(&db, a, b);
+        {
+            let conn = db.lock().unwrap();
+            conn.execute("UPDATE tags SET note='later edit'", [])
+                .unwrap();
+            let tx = conn.unchecked_transaction().unwrap();
+            let states = relocation_state(&tx).unwrap();
+            assert!(states.iter().all(|(_, matched)| !matched));
+            rebase_receipts(
+                &tx,
+                &crate::relocation::Rebase {
+                    source: std::env::temp_dir().join("old-owner"),
+                    target: std::env::temp_dir().join("old-owner/recordings"),
+                },
+                states,
+            )
+            .unwrap();
+            tx.commit().unwrap();
+        }
+        assert!(!available(&db, &a.to_string()).unwrap());
     }
 
     #[test]

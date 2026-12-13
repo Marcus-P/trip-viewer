@@ -14,6 +14,7 @@ mod migration_v2;
 mod model;
 mod paths;
 mod places;
+pub mod relocation;
 pub mod scan;
 mod scans;
 mod startup;

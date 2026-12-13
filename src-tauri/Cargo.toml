@@ -4,7 +4,7 @@ description = "Multi-channel dashcam viewer with GPS tracking"
 edition = "2021"
 license = "MIT"
 name = "tripviewer"
-version = "0.15.0-rc.8"
+version = "0.15.0-rc.9"
 
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary
@@ -29,7 +29,7 @@ tauri-plugin-dialog = "2.7.0"
 tauri-plugin-opener = "2"
 tauri-plugin-process = "2"
 tauri-plugin-window-state = "2"
-rusqlite = {version = "0.32", features = ["bundled"] }
+rusqlite = {version = "0.32", features = ["bundled", "backup"] }
 rusqlite_migration = "1"
 symphonia = {version = "0.5", default-features = false, features = ["aac", "isomp4", "mp3"] }
 thiserror = "1"
