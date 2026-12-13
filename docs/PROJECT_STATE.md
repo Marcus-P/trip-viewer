@@ -6,6 +6,30 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Ancestor-to-subtree relocation preflight (2026-12-13)
+
+Owner requested inspection before moving ancestor-owned metadata and completed
+renders into the recording subtree, leaving originals untouched. Their local
+DB is not available in this workspace; no claim about additional owner trips
+can be made until the local aggregate inventory is returned.
+
+Prepared `scripts/audit-archive-relocation.py` and
+[relocation requirements](ARCHIVE_RELOCATION.md). The script is read-only,
+standard-library-only and emits aggregate counts without media paths, GPS or
+annotations. Six synthetic tests cover outside/mixed/unknown membership,
+existing destinations, auxiliary references, missing files, unreferenced/temp
+outputs, foreign/escaping paths and no creation/modification of archive DBs.
+No app code, schema, installer or user archive was changed. Do not rebuild
+installers for this standalone preflight.
+
+Next: owner closes the app and runs the pinned script against their existing
+ancestor and target subtree. Review that report before implementing a cutover.
+Rebase all path-bearing caches/provenance as well as main/render paths; preserve
+merge receipts and hashes, UUIDs and annotations. Keep original data/recovery
+snapshots until verified acceptance; do not retire an ancestor without handling
+remembered app roots that might otherwise recreate its empty DB. The script
+never certifies move readiness and does not perform a move.
+
 ## rc.8 explicit current-folder selection (2026-12-13)
 
 Owner confirmed the previously space-constrained encoding batch finished and

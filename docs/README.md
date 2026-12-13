@@ -14,6 +14,7 @@ The existing logos/icons and source/dependency license notices are retained.
 | [Linux setup](../LINUX_DEV_SETUP.md) | Ubuntu build/runtime requirements and other-distro references |
 | [Architecture](../DESIGN.md) | Current components, clocks, storage and inherited decisions |
 | [Archive-management concept](ARCHIVE_MANAGEMENT.md) | Next-version design: nested owners, portable views, local results and safe merge undo; not implemented in 0.14 |
+| [Archive relocation preflight](ARCHIVE_RELOCATION.md) | Read-only inventory and safety requirements before moving ancestor-owned metadata and renders |
 | [Timelapse alignment](../TIMELAPSE_ALIGNMENT_REDESIGN.md) | Actual curve format versus the historical proposal |
 | [0.6.0 acceptance record](FINAL_060_CHECK.md) | Completed integration test, owner merge, release and cleanup |
 | [Releasing](../RELEASING.md) | Builds, assets, license inventories and owner-only merges |
