@@ -28,6 +28,7 @@ pub struct SavedTripVersion {
     pub timelapse_count: usize,
     pub tag_count: usize,
     pub requires_full_archive: bool,
+    pub partial: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

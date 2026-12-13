@@ -39,7 +39,7 @@ export function TripActionsMenu({ trip, variant = "kebab" }: Props) {
   const collection = useStore((s) => s.collection);
   const owner = useStore((s) => s.currentArchive?.root);
   const isPartial = (entries: CatalogTrip[]): boolean => entries.some((entry) =>
-    (entry.ownerRoot === owner && entry.tripId === trip.id && entry.partial) || isPartial(entry.containedTrips),
+    (entry.ownerRoot === owner && entry.tripId === trip.id && entry.partial) || entry.otherVersions.some((version) => version.ownerRoot === owner && version.tripId === trip.id && version.partial) || isPartial(entry.containedTrips),
   );
   const deleteOriginalsForTrip = useStore((s) => s.deleteOriginalsForTrip);
   const deleteTripCompletely = useStore((s) => s.deleteTripCompletely);

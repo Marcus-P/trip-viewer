@@ -13,6 +13,7 @@ fn version(trip: &CatalogTrip) -> SavedTripVersion {
         timelapse_count: trip.timelapse_count,
         tag_count: trip.tag_count,
         requires_full_archive: trip.requires_full_archive,
+        partial: trip.partial,
     }
 }
 
@@ -37,7 +38,7 @@ pub(super) fn project(mut entries: Vec<CatalogTrip>) -> Vec<CatalogTrip> {
     for mut entry in entries {
         let mut membership = entry.membership.clone();
         membership.sort();
-        if complete(&entry) {
+        if !entry.unresolved_paths && !entry.recordings.is_empty() {
             if let Some(index) = equivalents.get(&membership) {
                 trips[*index].other_versions.push(version(&entry));
                 trips[*index]

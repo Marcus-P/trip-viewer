@@ -766,3 +766,24 @@ fn saved_missing_master_keeps_its_id_and_finds_an_available_camera_sibling() {
         1
     );
 }
+
+
+#[test]
+fn a_partial_parent_merge_and_its_equal_visible_child_appear_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let scope = folder.path().join("chosen");
+    let parent = database(folder.path());
+    let child = database(&scope);
+    let full = Uuid::new_v4();
+    trip(&parent, full, Uuid::new_v4(), "chosen/front.mp4");
+    parent.execute("INSERT INTO segments(id,trip_id,start_time_ms,duration_s,master_path,last_seen_ms) VALUES(?1,?2,12000,10,'outside/front.mp4',0)", params![Uuid::new_v4().to_string(), full.to_string()]).unwrap();
+    let subset = Uuid::new_v4();
+    trip(&child, subset, Uuid::new_v4(), "front.mp4");
+    let catalog = catalog::read(&scope).unwrap();
+    assert_eq!(catalog.trips.len(), 1);
+    assert_eq!(catalog.trips[0].other_versions.len(), 1);
+    assert_eq!(catalog.trips[0].segment_count, 1);
+    assert_ne!(catalog.trips[0].partial, catalog.trips[0].other_versions[0].partial);
+    assert_eq!(parent.query_row("SELECT COUNT(*) FROM segments", [], |row| row.get::<_, i32>(0)).unwrap(), 2);
+    assert_eq!(child.query_row("SELECT COUNT(*) FROM segments", [], |row| row.get::<_, i32>(0)).unwrap(), 1);
+}
