@@ -123,3 +123,60 @@ a checked copy, but deliberately does not activate or retire either archive.
 A complete cutover must still satisfy the requirements above. Development assistance: Codex; archive
 workflow requirements and hands-on acceptance: @Marcus-P. Existing upstream and
 contributor authorship/licenses remain unchanged.
+
+## Activate a reviewed prepared copy on Ubuntu
+
+`scripts/activate-prepared-archive.py` activates an existing rc.9 preparation.
+It is a standalone standard-library Python maintenance helper; the rc.9 app is
+reused and no installer rebuild is needed. The preparation step above must have
+completed first. Keep every Trip Viewer instance and archive database tool closed.
+
+```bash
+python3 scripts/activate-prepared-archive.py \
+    --stage /path/to/recording/subtree/.tripviewer-relocation-UUID \
+    --settings /path/to/app-data/com.tripviewer.evidencetest/settings.json \
+    --apply
+```
+
+Without `--apply`, it validates without publishing directories or updating
+settings. The helper is deliberately limited to Linux and the Evidence Test
+profile. Stable `com.tripviewer.app` settings are not modified. The preparation
+must be private to the current account; local recovery metadata contains paths
+and an exact copy of machine settings and must not be uploaded.
+
+Before publication it checks source/snapshot/prepared database hashes, schema,
+segment identities and physical original-file references, cached source sizes/
+modification times, complete render inventories and both source/copy render
+checksums. This reads the existing rendered files; it never encodes, extracts
+GPS, reparses original video contents or copies the render payload again.
+Changes, target conflicts or open archive handles cause refusal rather than an
+overwrite. For a large render set, checksum validation can take time.
+
+A private activation journal retains the exact original and intended test
+settings. A lock prevents competing helper runs. Atomic no-overwrite directory
+renames publish the prepared render tree first, then the complete database
+folder; original source folders stay in place as the fallback. The helper then
+atomically updates only the test profile's remembered archive root, recent list
+and known-normalized-root marker, preserving FFmpeg/cache/other settings and
+the original settings version (native profiles can validly use version 0 or 1). The
+marker avoids legacy startup ID rebuilding; preparation already verified the
+normalized paths and preserved IDs.
+
+The journal makes an interrupted command resumable even if a directory rename
+completed before its state update. Rerunning the same command validates the
+published/prepared locations and finishes the remaining steps. Unexpected
+settings changes during an incomplete cutover cause refusal. A completed retry
+never overwrites later user preference edits. There is no source cleanup or
+history/schema rewrite. Old/new directory renames and profile update are not
+claimed to be one filesystem transaction; original data and recovery state
+remain available across interruption.
+
+After `activated: true`, start the existing rc.9 app and explicitly verify the
+intended subtree in the folder selector. View scope and owner location remain
+separate concepts; a previously saved broader view can still be selected.
+Check existing timelapse playback and GPS, without re-encoding. Keep the old
+owner as the fallback until acceptance. It is not a second live editing copy:
+subsequent edits should use the activated target. Any retirement/deletion of the
+old owner remains a separate reviewed action, especially with external records.
+Return only the aggregate console report; do not share `PREPARED.json` or
+`ACTIVATION.json`.

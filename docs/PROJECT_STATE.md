@@ -6,6 +6,41 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Reviewed preparation and standalone activation (2026-12-13)
+
+Owner's actual rc.9 preparation succeeded: all 4 trips/40 segments retained,
+39 originals inside the subtree present, the single missing original belongs
+to the external record, and all 27 renders verified (13,124,501,815 bytes).
+Source was retained and activation had not occurred. Do not discard the
+external record or pretend every stored trip belongs to the selected scope.
+
+Prepared `scripts/activate-prepared-archive.py`, a Linux/Evidence Test profile
+maintenance helper; no new native build. It validates existing native recovery
+metadata and source/prepared hashes, original references/fingerprints, render
+inventories and checksums, rejects changes/conflicts/open apps and publishes
+existing prepared directories with atomic no-overwrite renames. No media copy,
+encoding, GPS extraction or source edit/deletion. A private journal/lock makes
+interruption resumable and retains exact old/new test settings. Test backend
+last_archive/recent list and normalized-root marker point at the destination;
+FFmpeg/cache/other preferences and stable-profile settings are preserved.
+Frontend view scope remains independently selectable: verify the exact target
+in the app's folder selector rather than claiming the journal edits WebKit
+localStorage. Keep the original Home archive as fallback; no cleanup authorized.
+
+18 focused synthetic tests passed, including check-only behavior, payload/
+settings retention (native settings schema 0 or 1), interrupted directory moves/settings publication, duplicate
+retry, changed source/prepared/original/render files, target conflicts, unsafe
+paths/privacy and an actual open-DB child process. An end-to-end check activated
+the exact rc.9-native synthetic stage (4/40/27,117 metadata,39 checkpoints,2
+receipts), retained original DB hashes and confirmed resolved renders/test-root
+settings and idempotent retry. These are synthetic checks, not owner activation.
+
+Next: owner keeps all app instances closed and runs the pinned helper with the
+existing stage and Evidence Test settings, then starts the already downloaded
+rc.9 app and verifies the intended root, existing playback and GPS. Return only
+the console JSON, never private PREPARED/ACTIVATION manifests. Any stale source
+or conflict must be investigated without overwriting original or target data.
+
 ## Offline relocation preparation after owner inventory (2026-12-13)
 
 Owner inventory: schema 13, four trips/40 segments; three trips/39 segments
