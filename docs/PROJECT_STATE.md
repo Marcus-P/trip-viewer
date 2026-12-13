@@ -6,6 +6,47 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Offline relocation preparation after owner inventory (2026-12-13)
+
+Owner inventory: schema 13, four trips/40 segments; three trips/39 segments
+inside the intended recording subtree, one trip/one segment outside it. One
+original is missing, but the aggregate audit does not establish whether it is
+the outside segment. All 27 render jobs are done and all 27 MP4s are present.
+117 metadata entries are inside the subtree, with 39 GPS checkpoints, three
+trip GPS/provenance rows, two merge receipts and three manual merge directives.
+No unknown tables, existing target marker/render tree or extra archive files.
+Do not claim everything belongs to the target or delete the outside record.
+
+Isolated branch: `feat/archive-relocation-preparation`. Added an offline
+`--prepare-archive-relocation SOURCE_ROOT TARGET_ROOT` entry, separate from normal
+GUI startup. Preparation creates only a private hidden UUID stage below the
+target; no activation, settings rewrite, source deletion, encoding or GPS/media
+parsing. All four trips and every row/result are retained. External references
+stay absolute to their old locations. Existing destination data, unknown shapes,
+live journals/outstanding jobs, traversal/foreign paths, insufficient disk space
+or an existing preparation cause refusal. The app must be closed before use.
+
+Main/extension snapshots use SQLite backup. The private staged copy rebases
+master/render paths, metadata/health keys, GPS signatures and checkpoint keys.
+Existing Rust snapshot/hash functions preserve both available and invalidated
+merge undo states. Validate path mappings, schema, identities and all non-path
+payloads; copy and checksum all renders with modification times retained. Failed
+handled attempts remove only their own new stage; abrupt interruption leaves
+an inactive stage for inspection. Repeated preparation does not create duplicates.
+A local manifest retains source/snapshot/prepared hashes and render checksums;
+it contains private paths and must not be published. Console report is counts
+and the relative staging directory, including missing-inside/outside counts.
+
+Eight focused native tests passed: the observed 4/40/27 shape with outside
+missing data, 117 actual metadata-cache hits, existing GPS cache reuse without
+extraction, merge undo restoration/invalidity, conflicts, unknown schema, missing
+renders, path rejection and low-space refusal before any source payload read.
+Source databases remain byte-identical in the synthetic tests. No shared schema
+change; no main/develop or PR21 change. Ubuntu packaging and exact-binary CLI
+verification are pending. Do not tell the owner to activate, rename or delete
+anything yet: the requested step is preparation only. A real cutover still
+needs original-source staleness checks and handling of remembered app roots.
+
 ## Ancestor-to-subtree relocation preflight (2026-12-13)
 
 Owner requested inspection before moving ancestor-owned metadata and completed

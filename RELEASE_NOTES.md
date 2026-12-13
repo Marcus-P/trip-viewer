@@ -1,4 +1,17 @@
-# Trip Viewer 0.15.0-rc.8
+# Trip Viewer 0.15.0-rc.9
+
+## Offline archive relocation preparation
+
+- Add an explicit preparation command, separate from GUI startup. Keep original
+  recordings and the source archive unchanged; never encode or re-extract GPS.
+- Snapshot schema-13 main/extension data and preserve every trip, user annotation,
+  cached result and completed render, including records outside the target.
+- Rebase all known paths and GPS/cache provenance; preserve merge undo validity
+  using the existing typed snapshot/hash implementation.
+- Check space/conflicts/schema first, verify identities, payloads and rendered
+  copies, and place the result in a private hidden staging directory.
+- Preparation does not activate a new owner or remove old data. The local
+  recovery manifest contains private paths and must not be shared publicly.
 
 ## Explicit archive folder selection
 

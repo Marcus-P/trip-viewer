@@ -40,6 +40,50 @@ Interpretation:
 - Existing target markers/results, unknown tables and extra archive files need
   deliberate handling rather than overwrite or silent omission.
 
+## Offline prepared copy
+
+A candidate app can now prepare a copy using its normal portable launcher:
+
+```bash
+./start.sh --prepare-archive-relocation /path/to/old/archive /path/to/recording/subtree
+```
+
+Close the app first. This command does not start the GUI or change its settings.
+It supports the verified native schema 13 plus extension schema 1 layout; other
+layouts are refused. The target must be an existing descendant with no active
+archive marker/render directory and no previous preparation. Source directories
+must contain only the known regular database files and no live journals.
+
+The command retains every trip, including unrelated or missing-source records,
+and all user data. Outside-original references remain absolute to the old
+location. It creates `.tripviewer-relocation-<UUID>` below the target, private to
+the current account on Unix. This hidden directory is ignored by normal archive
+scanning. Space is checked before any render payload is read. It contains:
+
+- `original-snapshots/`: SQLite-consistent main and extension recovery copies.
+- `prepared/.tripviewer/`: rebased databases retaining identities and cached
+  payloads, with schema, row/payload and reference validation.
+- `prepared/Timelapses/`: verified render copies, without encoding. All files
+  are retained, including unreferenced/temp files if any; none are classified
+  as disposable. Modification times are preserved.
+- `PREPARED.json`: local source/snapshot/prepared database hashes, render
+  checksums, old/new roots and an aggregate report. This file contains private
+  paths and must not be uploaded. It appears only after preparation succeeds.
+
+GPS/checkpoint provenance and metadata keys are rebased, preserving fingerprints
+and data payloads. Merge receipts use the original typed Rust serialization and
+hashing: available undo stays available and invalidated undo is not reenabled.
+No annotation strings are guessed to be paths or globally replaced.
+
+Handled errors remove only that attempt's newly created stage. An abrupt crash
+can leave an inactive `INCOMPLETE` stage, which needs inspection before retrying.
+Existing data is never overwritten. The old archive and original recordings are
+unchanged. The command intentionally reports `activated: false`: do not open the
+stage as an archive, rename it into place, delete the source or publish its local
+manifest. Preparation is not a cutover. The older read-only inventory remains
+available without a new app build; the preparation command requires a candidate
+that includes it.
+
 ## Safe cutover requirements (not implemented by the inventory)
 
 1. Review the real inventory first. A whole-store move is inappropriate if it
@@ -74,8 +118,8 @@ Interpretation:
    deletion/cleanup is a separate action. A failed/interrupted preparation must
    leave the original archive usable and permit retry without duplication.
 
-No destructive relocation or automatic repair is currently supplied by this
-preflight. The actual local inventory is the next required input. No native app
-or installer rebuild is needed to run it. Development assistance: Codex; archive
+The read-only inventory performs no relocation. Offline preparation now supplies
+a checked copy, but deliberately does not activate or retire either archive.
+A complete cutover must still satisfy the requirements above. Development assistance: Codex; archive
 workflow requirements and hands-on acceptance: @Marcus-P. Existing upstream and
 contributor authorship/licenses remain unchanged.
