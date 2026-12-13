@@ -155,7 +155,8 @@ overwrite. For a large render set, checksum validation can take time.
 A private activation journal retains the exact original and intended test
 settings. A lock prevents competing helper runs. Atomic no-overwrite directory
 renames publish the prepared render tree first, then the complete database
-folder; original source folders stay in place as the fallback. The helper then
+folder; source permission bits are not loosened by publication, and original
+source folders stay in place as the fallback. The helper then
 atomically updates only the test profile's remembered archive root, recent list
 and known-normalized-root marker, preserving FFmpeg/cache/other settings and
 the original settings version (native profiles can validly use version 0 or 1). The

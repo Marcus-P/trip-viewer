@@ -27,10 +27,10 @@ Frontend view scope remains independently selectable: verify the exact target
 in the app's folder selector rather than claiming the journal edits WebKit
 localStorage. Keep the original Home archive as fallback; no cleanup authorized.
 
-18 focused synthetic tests passed, including check-only behavior, payload/
+19 focused synthetic tests passed, including check-only behavior, payload/
 settings retention (native settings schema 0 or 1), interrupted directory moves/settings publication, duplicate
 retry, changed source/prepared/original/render files, target conflicts, unsafe
-paths/privacy and an actual open-DB child process. An end-to-end check activated
+paths/privacy, permission bits and an actual open-DB child process. An end-to-end check activated
 the exact rc.9-native synthetic stage (4/40/27,117 metadata,39 checkpoints,2
 receipts), retained original DB hashes and confirmed resolved renders/test-root
 settings and idempotent retry. These are synthetic checks, not owner activation.

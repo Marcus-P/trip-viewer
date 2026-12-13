@@ -174,6 +174,15 @@ class ArchiveActivationTests(unittest.TestCase):
         self.assertTrue(self.apply()['activated'])
         self.assert_source_unchanged()
 
+    def test_publication_does_not_weaken_original_permission_bits(self):
+        (self.source / '.tripviewer').chmod(0o700)
+        (self.source / '.tripviewer/tripviewer.db').chmod(0o600)
+        (self.source / 'Timelapses/render-0.mp4').chmod(0o600)
+        self.assertTrue(self.apply()['activated'])
+        self.assertEqual((self.target / '.tripviewer').stat().st_mode & 0o777, 0o700)
+        self.assertEqual((self.target / '.tripviewer/tripviewer.db').stat().st_mode & 0o777, 0o600)
+        self.assertEqual((self.target / 'Timelapses/render-0.mp4').stat().st_mode & 0o777, 0o600)
+
     def test_completed_retry_does_not_overwrite_later_user_settings(self):
         self.apply()
         changed = json.loads(self.settings.read_bytes())

@@ -208,6 +208,7 @@ def location(stage_path, target_path, resuming):
 def verify(stage, source, target, manifest, journal, progress):
     assert_closed(source, target)
     source_db = directory(source / '.tripviewer')
+    directory(source / 'Timelapses')
     staged_root = directory(stage / 'prepared')
     db_root = location(staged_root / '.tripviewer', target / '.tripviewer', journal is not None)
     render_root = location(staged_root / 'Timelapses', target / 'Timelapses', journal is not None)
@@ -278,6 +279,29 @@ def verify(stage, source, target, manifest, journal, progress):
     return db_root, render_root
 
 
+def retain_source_mode(source, prepared):
+    # The stage's private parent no longer protects a published directory.
+    # Do not expose bits that the original file/directory did not allow.
+    old = source.stat()
+    new = prepared.stat()
+    mode = stat.S_IMODE(old.st_mode) & stat.S_IMODE(new.st_mode) & 0o777
+    if old.st_gid != new.st_gid:
+        mode &= ~0o070
+    if stat.S_IMODE(new.st_mode) != mode:
+        os.chmod(prepared, mode)
+
+
+def retain_published_modes(source, db_root, render_root, target):
+    if db_root != target / '.tripviewer':
+        retain_source_mode(source / '.tripviewer', db_root)
+        for name in DATABASES:
+            retain_source_mode(source / '.tripviewer' / name, db_root / name)
+    if render_root != target / 'Timelapses':
+        retain_source_mode(source / 'Timelapses', render_root)
+        for path in render_root.rglob('*'):
+            retain_source_mode(source / 'Timelapses' / path.relative_to(render_root), path)
+
+
 def settings_hash(path):
     return digest(path)
 
@@ -327,6 +351,7 @@ def activate(stage, settings, apply=False, progress=False):
         after = base64.b64decode(journal['settings_after_base64'], validate=True)
         require(hashlib.sha256(before).hexdigest() == journal['settings_before_sha256'] and hashlib.sha256(after).hexdigest() == journal['settings_after_sha256'], 'Settings recovery data is damaged.')
         assert_closed(source, target)
+        retain_published_modes(source, db_root, render_root, target)
         if render_root != target / 'Timelapses':
             move_no_replace(render_root, target / 'Timelapses')
         journal['state'] = 'renders_published'
