@@ -35,6 +35,11 @@ the exact rc.9-native synthetic stage (4/40/27,117 metadata,39 checkpoints,2
 receipts), retained original DB hashes and confirmed resolved renders/test-root
 settings and idempotent retry. These are synthetic checks, not owner activation.
 
+Verified public helper source: commit `f5e35c3` on the isolated relocation
+branch; downloaded bytes match SHA256
+`2b379286a84bd81d7acfb841bf068f8748f474a4abd68a4e24bd0bc7767d0323`.
+The already downloaded rc.9 app is reused; no new installer, release or build.
+
 Next: owner keeps all app instances closed and runs the pinned helper with the
 existing stage and Evidence Test settings, then starts the already downloaded
 rc.9 app and verifies the intended root, existing playback and GPS. Return only
