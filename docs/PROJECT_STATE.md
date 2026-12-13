@@ -42,10 +42,34 @@ missing data, 117 actual metadata-cache hits, existing GPS cache reuse without
 extraction, merge undo restoration/invalidity, conflicts, unknown schema, missing
 renders, path rejection and low-space refusal before any source payload read.
 Source databases remain byte-identical in the synthetic tests. No shared schema
-change; no main/develop or PR21 change. Ubuntu packaging and exact-binary CLI
-verification are pending. Do not tell the owner to activate, rename or delete
-anything yet: the requested step is preparation only. A real cutover still
-needs original-source staleness checks and handling of remembered app roots.
+change; no main/develop or PR21 change.
+
+Verified Ubuntu rc.9 preparation download (isolated prerelease, not Latest):
+https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.15.0-rc.9-c73b2ca-ubuntu
+
+Source `c73b2ca`, Ubuntu carrier `8da0174`, run `49171625722` succeeded with
+bundled codec checks. Actual CI tar passed outer/inner/GitHub digest checks,
+source/version/schema/identity checks, safe extraction, configured private
+address marker checks of its extracted app and native X11 window startup.
+Exact-package headless CLI acceptance used synthetic schema-13/extension-1 data:
+4 trips/40 segments, 1 outside missing source, 27 verified render copies,
+117 metadata entries, 39 GPS checkpoints and 2 retained receipts. Original DBs
+and media remained byte-identical; render timestamps were retained and duplicate
+retry was refused. This synthetic result does not resolve the owner's missing
+file association; their own command report will supply that fact.
+Anonymous direct download returned HTTP 200; tag/source matches the pin and
+Latest remains `v0.14.1`.
+
+Tar: `TripViewer-0.15.0-rc.9-c73b2ca-Ubuntu-x86_64.tar.gz`.
+SHA256: `8d4a64035b4b56818374132c15614ad2cc476d1646308d2c7431695a370889c5`.
+Launcher: `TripViewer-0.15-Test-c73b2ca/start.sh`, with explicit
+`--prepare-archive-relocation SOURCE_ROOT TARGET_ROOT` arguments.
+Actual owner preparation remains pending. Close all Trip Viewer instances;
+prepare only and return the aggregate console JSON, not the private manifest.
+Do not tell the owner to activate, rename or delete anything yet: the requested
+step is preparation only. A real cutover still needs original-source staleness
+checks and handling of remembered app roots. Keep the application closed until
+the preparation is reviewed so the staged snapshot does not become stale.
 
 ## Ancestor-to-subtree relocation preflight (2026-12-13)
 
