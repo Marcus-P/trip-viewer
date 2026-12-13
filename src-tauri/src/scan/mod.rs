@@ -575,6 +575,49 @@ mod tests {
     }
 
     #[test]
+    fn protected_clips_in_renamed_recording_folders_do_not_split_a_continuous_trip() {
+        let root = Path::new("archive");
+        let inputs = [
+            ("Group/2026_0101_120000_F.MP4", "2026_0101_120000_F.MP4"),
+            ("Group/RO/2026_0101_120300_F.MP4", "2026_0101_120300_F.MP4"),
+            ("Group/2026_0101_120600_F.MP4", "2026_0101_120600_F.MP4"),
+        ]
+        .into_iter()
+        .map(|(path, name)| GroupingInput {
+            path: root.join(path),
+            parsed: naming::parse(name).unwrap(),
+        })
+        .collect();
+        let grouped = group_recording_sources(inputs, root);
+        assert_eq!(grouped.len(), 1);
+        let mut segments: Vec<_> = grouped.into_iter().flat_map(|trip| trip.segments).collect();
+        assert_eq!(segments.len(), 3);
+        for segment in &mut segments {
+            segment.duration_s = 180.0;
+        }
+        let ids: Vec<_> = segments.iter().map(|segment| segment.id).collect();
+        let trips = remerge_recording_sources(segments, root);
+        assert_eq!(trips.len(), 1);
+        assert_eq!(
+            trips[0]
+                .segments
+                .iter()
+                .map(|segment| segment.id)
+                .collect::<Vec<_>>(),
+            ids
+        );
+        assert_eq!(
+            trips[0]
+                .segments
+                .iter()
+                .filter(|segment| segment.is_event)
+                .count(),
+            1
+        );
+        assert!(trips[0].segments[1].is_event);
+    }
+
+    #[test]
     fn one_viofo_container_retains_existing_ids_and_protected_segments() {
         let root = Path::new("archive");
         let inputs: Vec<_> = ["Movie", "Movie/RO"]

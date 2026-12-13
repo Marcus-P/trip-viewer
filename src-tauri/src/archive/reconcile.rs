@@ -344,6 +344,48 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_ancestor_archive_discovers_one_trip_across_a_renamed_ro_container() {
+        let folder = tempfile::tempdir().unwrap();
+        let scope = folder.path().join("Group");
+        std::fs::create_dir_all(scope.join("RO")).unwrap();
+        let owner = db::open(folder.path()).unwrap();
+        for path in [
+            "2026_0101_120000_F.MP4",
+            "RO/2026_0101_120300_F.MP4",
+            "2026_0101_120600_F.MP4",
+        ] {
+            std::fs::write(scope.join(path), b"synthetic camera source").unwrap();
+        }
+        assert!(super::super::catalog::read(&scope)
+            .unwrap()
+            .trips
+            .is_empty());
+        let result = reconcile_using(&scope, &|_| {
+            let mut value = meta();
+            value.duration_s = 180.0;
+            Ok(value)
+        })
+        .unwrap();
+        assert_eq!((result.added_trips, result.added_segments), (1, 3));
+        assert!(result.issues.is_empty());
+        let catalog = super::super::catalog::read(&scope).unwrap();
+        assert_eq!(catalog.trips.len(), 1);
+        assert_eq!(catalog.trips[0].event_count, 1);
+        assert_eq!(catalog.trips[0].segment_count, 3);
+        assert!(!scope.join(".tripviewer").exists());
+        let repeated = reconcile_using(&scope, &|_| panic!("saved files must be reused")).unwrap();
+        assert_eq!((repeated.added_trips, repeated.retained_segments), (0, 3));
+        assert_eq!(
+            owner
+                .lock()
+                .unwrap()
+                .query_row("PRAGMA user_version", [], |row| row.get::<_, i32>(0))
+                .unwrap(),
+            13
+        );
+    }
+
+    #[test]
     fn invalid_or_changing_sources_do_not_create_a_replacement_store() {
         let folder = tempfile::tempdir().unwrap();
         let source = folder.path().join("2026_0101_120000_F.MP4");

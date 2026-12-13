@@ -17,14 +17,9 @@ pub(crate) fn recording_directory(path: &Path, archive_root: &Path) -> Option<St
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.eq_ignore_ascii_case("RO"))
         {
-            let parent = directory.parent()?;
-            if parent
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.eq_ignore_ascii_case("Movie"))
-            {
-                directory = parent;
-            }
+            // The camera's RO directory remains part of its recording set
+            // when the user has renamed Movie or copied its contents elsewhere.
+            directory = directory.parent()?;
         }
         if directory
             .file_name()
@@ -53,6 +48,8 @@ mod tests {
         for path in [
             "archive/Camera-A/Group/Movie/2026_0101_120000_F.MP4",
             "archive/Camera-A/Group/Movie/RO/2026_0101_120000_001PF.MP4",
+            "archive/Camera-A/Group/RO/2026_0101_120000_F.MP4",
+            "archive/Camera-A/Group/ro/2026_0101_120000_001PF.MP4",
         ] {
             assert_eq!(
                 recording_directory(Path::new(path), root).as_deref(),
@@ -70,6 +67,28 @@ mod tests {
             )
             .as_deref(),
             Some("Group/Custom")
+        );
+    }
+
+    #[test]
+    fn unrelated_ro_folders_and_similar_names_keep_their_actual_directory() {
+        let root = Path::new("archive");
+        assert_eq!(
+            recording_directory(Path::new("archive/Group/RO/other.mp4"), root).as_deref(),
+            Some("Group/RO")
+        );
+        assert_eq!(
+            recording_directory(Path::new("archive/Group/ROAD/2026_0101_120000_F.MP4"), root)
+                .as_deref(),
+            Some("Group/ROAD")
+        );
+        assert_eq!(
+            recording_directory(
+                Path::new("archive/Group/RO/2026_0101_120000_F.MP4"),
+                Path::new("archive/Group/RO")
+            )
+            .as_deref(),
+            Some("")
         );
     }
 
