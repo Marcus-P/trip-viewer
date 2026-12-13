@@ -1,5 +1,22 @@
 # Trip Viewer 0.15.0-rc.5
 
+## Folder-independent archive reuse and background analysis (rc.5 source)
+
+- Reuse original archive owners, completed renders and GPS across folder levels.
+  Keep schema 13, source media, IDs, annotations and original output locations.
+- Play selected parts of merged trips using mapped original-file offsets; filter
+  GPS, tags and bookmarks to the view without replacing the complete saved trip.
+- Reuse raw signed segment GPS across different groupings, then validate against
+  the actual neighbours. Explicit refresh still supports forced reanalysis.
+- Prepare GPS in the background by default; give the selected trip priority at
+  segment boundaries and cancel work from a previous library. Settings → Player
+  can disable it. Identical foreground/background requests share the same work.
+- Coalesce equal visible memberships while keeping saved versions accessible.
+  Explicit Refresh reopens returned stores without scanning or overwriting them.
+- Keep independent edits as saved alternatives. Automatic three-way annotation
+  merging and photo browsing are not included. Docker/NAS remains deferred.
+
+
 ## Additive recording discovery (rc.5 source)
 
 - Add Scan new recordings to saved collections; keep Refresh read-only.
@@ -50,13 +67,14 @@
 - Retain shared schema 13, machine-local settings and the Trips/Folders views.
 
 Source implementation is in progress, not a finished or published stable 0.15.
-General merged-trip subset projections, unindexed-media/copy-back reconciliation,
-safe undo and background GPS scheduling are not certified by these changes.
+Source support now includes partial-trip projections, additive media discovery,
+conservative undo and prioritized background GPS. Actual desktop acceptance is
+still required; independent copied annotation versions are preserved separately.
 Codex assisted with implementation and targeted synthetic checks.
 
 **Source integration checkpoint, not a packaged or stable release.** Existing-archive collection stage of
 [portable archive management](docs/ARCHIVE_MANAGEMENT.md), retaining the complete 0.14.1
-application baseline. The full collection design is not implemented yet.
+application baseline. Automatic merging of independent annotation edits and photo browsing remain separate work.
 
 ## Stable 0.14.1 baseline integration
 

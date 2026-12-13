@@ -33,25 +33,52 @@ is part of this synchronization.
 | Saved-result summaries before selection | Display each saved owner's own timelapse/tag counts, preserving output provenance | Owner snapshot and collection sidebar |
 | Scan and recording-container boundaries | Reject partial inventory replacement and keep independent VIOFO recording containers separate | `scan/scope.rs`, `scan/mod.rs` |
 
+| Ancestor/descendant result reuse | Reuse completed equivalent renders at their original paths and current signed GPS payloads; do not copy video or result rows | `archive/reuse.rs` |
+| Raw GPS reuse across different groupings | Match source fingerprints, parser, mode and health; revalidate raw observations against actual neighbours | `archive/checkpoint_reuse.rs`, GPS checkpoint worker |
+| Merged-trip folder subsets | Project original owner clocks into the selected segments for renders, GPS and bookmarks; retain original IDs | `archive/view.rs`, `gps/scoped.rs`, playback curve mapping |
+| Add previously unregistered recordings | Explicit additive discovery, owner-local commits and collision/unstable-source refusal | `archive/reconcile.rs` |
+| Prioritized background GPS | Default-on setting, one background trip, selection promotion at segment boundaries and library-session cancellation | `gps/scheduler.rs`, `gps/session.rs`, background GPS state |
+| Verified merge undo | Transactional affected-row receipts for unchanged new merges without render jobs | `trips/undo.rs` |
+| Refresh after a copy-back | Re-read saved versions, restart analysis context and reopen the selected owner without scanning or overwriting another version | Archive navigation and collection Refresh |
+
 These are implemented source/preview capabilities, not a declaration that all
 archive-management requirements are finished. Original saved stores, contributor
 authorship and release/version history remain authoritative.
 
-### Still unfinished
+### Validation and deliberate limits
 
-- Hardware validation of partial-trip projections and supported existing renders;
-  unknown legacy curves remain available only in the complete original archive.
-- Hardware validation of additive discovery and overlap/identity refusal. The
-  source now adds new groups explicitly without global GC or regrouping saved trips.
-- Reconcile copied-out/returned subtrees and independently changed annotations,
-  preserving conflicts instead of choosing the newest file automatically.
-- Hardware validation and broader undo capability. New merges without render
-  jobs have transactional receipts and conservative unchanged-state undo;
-  historical/rendered merges or later edits do not offer unsafe restoration.
+The implementation still needs focused desktop acceptance on actual archives,
+particularly partial playback, additive discovery and background selection priority.
+Unknown legacy render curves are preserved and require the complete owner view.
 
-Photo association/viewing and prioritized background GPS for unselected trips
-remain separately documented ideas; this preview does not implement them merely
-by displaying Photo containers or retaining existing GPS results.
+Refresh reopens a selected owner after a subtree/database is returned; the current
+playback is paused and returns to Original. Separate saved versions keep their
+own annotations and renders, and the UI explicitly says changes are not merged
+or overwritten automatically. A three-way annotation merge between separately
+edited copies is not implemented. Never replace or delete a store automatically
+because another store appears newer, larger or has more tags.
+
+Undo is deliberately conservative: only unchanged new merges without timelapse
+jobs receive usable receipts. Historical/rendered merges and later edits remain
+ineligible. Background work skips reversible merges and unconverted legacy fork
+stores; opening such a store explicitly retains the existing verified migration
+and backup policy. Reopening the library retries skipped/failed work, without
+polling. Photos and Docker/NAS are deferred; displaying Photo containers does not
+claim photo association or a photo viewer.
+
+### Using the collection
+
+1. Open a parent or child directory. Existing stores are discovered below it and
+   along the direct ancestor chain; ancestor siblings are not enumerated.
+2. Switch Trips/Folders freely. Selecting a saved trip opens its actual owner;
+   a folder subset does not create another archive or duplicate a render.
+3. Use **Refresh** after copying a subtree back or editing it with another app.
+   Use **Scan new recordings** only to add genuinely new source files. Old saved
+   groups are retained; new groups may be merged explicitly.
+4. In Settings → Player, **Prepare GPS in background** is enabled by default.
+   The selected trip takes priority; other saved trips run one at a time.
+5. The trip menu offers **Undo trip merge** only while its receipt remains safe.
+   A partial trip's menu excludes whole-trip destructive operations.
 
 ### Separable contribution order
 

@@ -6,6 +6,44 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Current 0.15 rc.5 implementation (2026-12-13)
+
+This section supersedes earlier unfinished-source checkpoints below. Work remains
+on isolated `feat/archive-reuse-015`, based on stable 0.14.1; no main/develop merge,
+PR21 change, public push or release has occurred in this work block. Shared schema
+13 and archive-local durable extensions remain the storage boundary.
+
+Implemented: complete and partial owner views; original-path render read-through;
+complete GPS payload provenance checks; raw GPS checkpoint reuse across different
+saved groupings; additive new-recording discovery; unchanged-state no-render merge
+undo; default-on prioritized background GPS; and explicit copy-back Refresh that
+reopens the selected owner instead of retaining an obsolete SQLite connection.
+Equivalent visible subsets are listed once, retaining original saved versions.
+Separate versions retain their own annotations/results; the UI makes that explicit.
+
+GPS requests are namespaced by owner, view and trip ID. Native work checks the
+actual saved segment membership and source containment before preparation and
+before final persistence. Library changes cancel queued work; selection promotes
+or joins the same background request at segment boundaries through a condition
+variable, without timed readiness guesses. Background owners never replace the
+active playback slot. Existing decoder validation and a shared two-reader budget
+remain in force. Raw foreign checkpoints stay at their owner; parser, source
+fingerprint, recording mode and health must match. Boundary validation reruns on
+raw observations; forced refresh bypasses foreign reuse.
+
+Explicit Refresh pauses/reopens the selected saved trip without reindexing media.
+Additive discovery is a separate command. Independent annotation edits are kept
+as alternatives, not merged by timestamp. A three-way merge of edited copied
+stores and photo association/viewing remain unimplemented; Docker/NAS is deferred.
+Undo excludes historical/rendered merges and later changes. Background work skips
+undo-eligible merges and legacy stores until explicitly opened for migration;
+reopening the library retries skipped or failed work. Hardware acceptance and a
+verified downloadable rc.5 package are not implied by this source checkpoint.
+
+Current validation: 506 native tests passed, four explicitly ignored; TypeScript
+and 37 focused GPS/navigation/settings tests passed. 69 IPC bindings resolve and
+13 shared migrations remain registered. Final package checks follow separately.
+
 ## Additive new-recording discovery (2026-12-13)
 
 The collection now exposes Scan new recordings separately from read-only Refresh.
