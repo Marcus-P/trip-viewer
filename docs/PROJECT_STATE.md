@@ -6,6 +6,35 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## rc.6 discovery visibility and RO grouping correction (2026-12-13)
+
+Owner testing confirmed Scan new recordings populates the empty saved view;
+the action was too inconspicuous. It is now a full-width primary action with a
+running label/status and an explicit empty-view instruction. Refresh remains a
+separate read-only saved-state reload. No automatic inventory rewrite was added.
+
+A native regression test reproduced three trips instead of one when a protected
+VIOFO clip sits under RO in a renamed recording directory. The source-container
+helper previously collapsed RO only below a directory literally named Movie.
+It now treats a recognized VIOFO RO directory as part of its parent recording set
+regardless of that parent's name. Explicit RO-root views remain scoped; unrelated
+RO folders, ROAD and other-camera files keep their normal directory semantics.
+Segment IDs, event flags, matching tolerance and the default trip-gap rule remain
+unchanged. Independent recording groups retain their boundaries.
+
+The new regression failed with 3 versus 1 on rc.5 and passes with the correction.
+All 83 scan tests and all three additive-reconciliation tests passed; the latter
+covers empty ancestor inventory, one trip/three segments/one protected segment,
+no replacement child store and no re-probing on a repeated scan. TypeScript and
+targeted navigation/settings tests passed. Native packaging/actual-desktop
+acceptance of rc.6 is pending; do not claim the installed rc.5 already changed.
+
+Persisted split trips are deliberately retained. Existing same-owner Ctrl-click
+selection and Merge can join the three saved parts once, preserving the normal
+merge assessment/strategy dialog. The fix governs discovery/grouping, not a
+silent reorganization of already saved user data. The owner's exact RO layout
+and whether all channel files are protected remain an open clarification.
+
 ## Durable Ubuntu rc.5 download repaired (2026-12-13)
 
 The owner reported that the Cloud file link could not be downloaded and requested

@@ -1,4 +1,17 @@
-# Trip Viewer 0.15.0-rc.5
+# Trip Viewer 0.15.0-rc.6
+
+## Recording discovery visibility and protected VIOFO clips
+
+- Make Scan new recordings a prominent full-width action and show its running
+  state. Explain the action in an empty saved view.
+- Keep recognized VIOFO RO clips with their parent recording set when Movie was
+  renamed or its contents copied into a user-named directory. Retain protected
+  markers, segment IDs and existing time thresholds.
+- Preserve explicit RO-root views and unrelated directory/camera behavior.
+- Existing saved splits remain unchanged; use the existing Merge action to join
+  known parts of the same trip. Shared database schema remains 13.
+
+
 
 Ubuntu rc.5 is locally packaged from application source `036cb25` with separate
 Evidence Test identity and disabled stable-update endpoints. Native build,
