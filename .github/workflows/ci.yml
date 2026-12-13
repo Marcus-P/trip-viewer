@@ -11,15 +11,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      SOURCE_SHA: 036cb254cfdfb4b53d3c2e414f4f49e3c1e5aac1
-      RELEASE_TAG: test-0.15.0-rc.5-036cb25-ubuntu
+      SOURCE_SHA: 0bbd0a91e749374389075c8548b8b2ed6bb56231
+      RELEASE_TAG: test-0.15.0-rc.6-0bbd0a9-ubuntu
       CARGO_BUILD_JOBS: '2'
       NO_STRIP: 'true'
       APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 036cb254cfdfb4b53d3c2e414f4f49e3c1e5aac1
+          ref: 0bbd0a91e749374389075c8548b8b2ed6bb56231
           fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
@@ -51,7 +51,7 @@ jobs:
           chmod -R a+rX "$APPDIR"
           curl --fail --location --show-error https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o "$RUNNER_TEMP/runtime-x86_64"
           export LDAI_RUNTIME_FILE="$RUNNER_TEMP/runtime-x86_64"
-          export LDAI_OUTPUT="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.5_amd64.AppImage"
+          export LDAI_OUTPUT="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.6_amd64.AppImage"
           "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir "$APPDIR"
       - name: Verify bundled codecs and prepare the portable download
         env:
@@ -59,7 +59,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          IMAGE="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.5_amd64.AppImage"
+          IMAGE="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.6_amd64.AppImage"
           report_failure() {
             status=$?
             if [ "$status" != 0 ]; then
@@ -76,7 +76,7 @@ jobs:
           trap report_failure EXIT
           bash scripts/check-appimage-codecs.sh "$IMAGE" > "$RUNNER_TEMP/codec-check.log" 2>&1
           cat "$RUNNER_TEMP/codec-check.log"
-          OUT="$RUNNER_TEMP/archive-download/TripViewer-0.15-Test-036cb25"
+          OUT="$RUNNER_TEMP/archive-download/TripViewer-0.15-Test-0bbd0a9"
           mkdir -p "$OUT"
           cp "$IMAGE" "$OUT/TripViewer-0.15-Test.AppImage"
           chmod 755 "$OUT/TripViewer-0.15-Test.AppImage"
@@ -96,46 +96,34 @@ jobs:
           START
           chmod 755 "$OUT/start.sh"
           cat > "$OUT/README.md" <<'README'
-          # Trip Viewer 0.15.0-rc.5 — Ubuntu test
+          # Trip Viewer 0.15.0-rc.6 — Ubuntu test
 
-          Ubuntu 24.04 x86_64. Close other Trip Viewer instances, extract this directory
-          and run `./start.sh`. Later starts use that same command; no new download or
-          extraction is needed. This is a separate Evidence Test application identity,
-          with stable-update endpoints disabled. It does not install over stable 0.14.1.
+          Ubuntu 24.04 x86_64. Close other Trip Viewer instances. Extract and run ./start.sh.
+          Later starts need no new download or extraction. This separate Evidence Test
+          identity does not replace stable 0.14.1 and has stable-update endpoints disabled.
+          Selected archive databases are real archives; the shared schema remains 13.
 
-          Selected archives are real archives, not isolated copies. Existing ownership,
-          IDs and original media are retained. The shared database stays at schema 13;
-          fork-only results and undo receipts live in the archive-local extension.
-          Verified older fork schemas retain the existing conversion/recovery-backup policy.
+          Scan new recordings is now a prominent button with a visible running state.
+          Recognized VIOFO RO clips share their recording container even when Movie was
+          renamed. Protected flags and segment IDs remain unchanged; time thresholds are
+          not widened. Existing stored groups are preserved. Previously split parts of one
+          trip can be joined using the existing Ctrl-click selection and Merge dialog.
 
-          Open the parent folder you normally use, then one of its child folders. Check
-          Trips/Folders, a previously merged trip and its existing timelapse. Selection
-          must keep its actual owner, without duplicating videos. New & unfinished reuses
-          verified completed results; Rebuild all is still an explicit regeneration.
+          Check a normal / RO / normal recording sequence in your own folder layout.
+          New discovery should keep that continuous sequence together and retain its
+          protected marker. Other independent recording groups must stay separate.
+          No whole-archive rebuild or new timelapse encoding is required for this check.
 
-          Refresh reopens a selected owner after copy-back without scanning media. It
-          pauses playback and returns to Original. Scan new recordings adds only new
-          groups. Independent annotation versions stay selectable; they are not merged
-          or overwritten automatically. Partial views exclude whole-trip deletion/merge.
-
-          Settings → Player → Prepare GPS in background is on by default. Selected trips
-          take priority at segment boundaries. Other saved trips run one at a time.
-          Disable it there if you need to avoid background disk activity.
-
-          Undo trip merge appears only for unchanged new merges without timelapse jobs.
-          Historical merges, rendered merges and later edits remain ineligible.
-
-          This candidate needs your desktop acceptance. Synthetic native/UI tests and
-          bundled codec/startup checks are not a claim of hardware playback validation.
-          Photo browsing, automatic three-way annotation merging and Docker/NAS are not
-          included. See RELEASE_NOTES.md and ARCHIVE_MANAGEMENT.md for scope and limits.
+          All rc.5 archive reuse, partial views, background GPS and bounded undo remain.
+          Photo browsing and automatic merging of independently edited annotations are
+          not included. Actual desktop/archive acceptance is still required.
 
           Codex assisted with development and verification. Original upstream/contributor
           authorship, MIT/dependency/native notices are included in licenses/.
           README
-          printf 'Trip Viewer archive preview\nVersion: 0.15.0-rc.5\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared schema: 13\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
+          printf 'Trip Viewer archive preview\nVersion: 0.15.0-rc.6\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared schema: 13\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
           (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-0.15.0-rc.5-036cb25-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-0.15-Test-036cb25
+          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-0.15.0-rc.6-0bbd0a9-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-0.15-Test-0bbd0a9
           (cd "$RUNNER_TEMP/archive-download" && sha256sum *.tar.gz > SHA256SUMS.txt)
       - name: Upload to the draft for exact-binary startup verification
         env:
@@ -144,5 +132,5 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-0.15.0-rc.5-036cb25-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-0.15.0-rc.6-0bbd0a9-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v0.14.1
