@@ -45,6 +45,22 @@ export function PlayerSettings() {
 
   return (
     <div className="space-y-5">
+      <label className="block text-sm text-neutral-300">
+        <input
+          type="checkbox"
+          checked={preferences.backgroundGps}
+          className="mr-2"
+          onChange={(event) => savePreferences({
+            ...preferences,
+            backgroundGps: event.target.checked,
+          })}
+        />
+        Prepare GPS in background
+        <span className="mt-1 block text-xs text-neutral-500">
+          Selected trips take priority. Other saved trips are prepared one at
+          a time and may use disk bandwidth. Results stay with their archive.
+        </span>
+      </label>
       <label className="block">
         <span className="mb-1.5 block text-xs font-medium text-neutral-300">
           Speed unit

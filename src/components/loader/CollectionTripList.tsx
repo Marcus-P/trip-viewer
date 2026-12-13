@@ -126,6 +126,10 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
         {trip.otherVersions.length > 0 && (
           <details className="px-3 text-xs text-neutral-500">
             <summary className="cursor-pointer">Same recordings in other archives ({trip.otherVersions.length})</summary>
+            <p className="py-1">
+              These versions retain their own annotations and results.
+              Changes are not merged or overwritten automatically.
+            </p>
             {trip.otherVersions.map((reference) => (
               <button
                 key={JSON.stringify([reference.ownerRoot, reference.tripId])}
@@ -181,7 +185,7 @@ export function CollectionTripList({ renderTrip }: { renderTrip: (trip: Trip) =>
         disabled={refreshing || status === "loading"}
         onClick={() => {
           setRefreshing(true);
-          void refreshCollection().catch(report).finally(() => setRefreshing(false));
+          void refreshCollection({ reopen: true }).catch(report).finally(() => setRefreshing(false));
         }}
       >{refreshing ? "Refreshing…" : "Refresh"}</button>
     </div>

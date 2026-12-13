@@ -13,6 +13,7 @@
 
 mod arrangements;
 mod catalog;
+pub(crate) mod checkpoint_reuse;
 #[cfg(test)]
 mod collection_tests;
 pub mod discovery;
@@ -86,10 +87,21 @@ const RECENT_ARCHIVES_MAX: usize = 20;
 
 /// Refreshing a collection never changes the active playback owner.
 #[tauri::command]
-pub async fn read_archive_collection(path: String) -> Result<catalog::CollectionCatalog, AppError> {
-    tauri::async_runtime::spawn_blocking(move || catalog::read(Path::new(&path)))
+pub async fn read_archive_collection(
+    path: String,
+    restart_gps: Option<bool>,
+) -> Result<catalog::CollectionCatalog, AppError> {
+    let result = tauri::async_runtime::spawn_blocking(move || catalog::read(Path::new(&path)))
         .await
-        .map_err(|error| AppError::Internal(format!("collection reader failed: {error}")))?
+        .map_err(|error| AppError::Internal(format!("collection reader failed: {error}")))??;
+    crate::gps::scheduler::refresh(
+        Path::new(&result.root),
+        result.owners.iter()
+            .filter(|owner| owner.error.is_none())
+            .map(|owner| PathBuf::from(&owner.root)),
+        restart_gps.unwrap_or(false),
+    );
+    Ok(result)
 }
 
 /// Commit a successful collection selection without creating a database at
@@ -100,8 +112,9 @@ pub async fn open_archive_collection(
     slot: State<'_, ArchiveSlot>,
     settings: State<'_, AppSettingsHandle>,
 ) -> Result<catalog::CollectionCatalog, AppError> {
-    let result = read_archive_collection(path).await?;
+    let result = read_archive_collection(path, None).await?;
     if !result.owners.is_empty() {
+        crate::gps::scheduler::activate(Some(Path::new(&result.root)), result.owners.iter().filter(|owner| owner.error.is_none()).map(|owner| PathBuf::from(&owner.root)));
         settings.update(|settings| settings.last_archive = None)?;
         replace_slot(&slot, None)?;
     }
@@ -233,6 +246,7 @@ pub async fn open_archive(
     // Commit the active archive only after its remembered path was saved.
     // A settings write failure must leave the previous archive active.
     replace_slot(&slot, Some(handle))?;
+    crate::gps::scheduler::activate(Some(&archive_root), [archive_root.clone()]);
 
     Ok(info)
     }).await.map_err(|e| AppError::Internal(format!("archive open worker failed: {e}")))?
@@ -247,6 +261,7 @@ pub async fn close_archive(
     settings: State<'_, AppSettingsHandle>,
 ) -> Result<(), AppError> {
     replace_slot(&slot, None)?;
+    crate::gps::scheduler::activate(None, []);
     settings.update(|s| s.last_archive = None)?;
     Ok(())
 }

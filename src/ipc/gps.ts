@@ -54,6 +54,71 @@ export type TripGpsProgress =
   | { kind: "segment"; attempt: number; completed: number; total: number;
       updates: { index: number; points: GpsPoint[] }[] };
 
+export interface GpsContext {
+  archiveRoot: string;
+  scopeRoot: string;
+}
+
+export interface SavedGpsResult {
+  trip: Trip | null;
+  points: GpsPoint[];
+  skipped: boolean;
+}
+
+type SharedGps = {
+  promise: Promise<SavedGpsResult>;
+  listeners: Set<(progress: TripGpsProgress) => void>;
+  started?: Extract<TripGpsProgress, { kind: "started" }>;
+  latest?: Extract<TripGpsProgress, { kind: "segment" }>;
+  updates: Map<number, { index: number; points: GpsPoint[] }>;
+};
+
+const backgroundJobs = new Map<string, SharedGps>();
+const gpsKey = (tripId: string, context?: GpsContext) =>
+  JSON.stringify([context?.archiveRoot, context?.scopeRoot, tripId]);
+
+export function prioritizeTripGps(tripId: string, context: GpsContext): Promise<void> {
+  return invoke("prioritize_trip_gps", { tripId, ...context });
+}
+
+export function cancelBackgroundGps(scopeRoot: string): Promise<void> {
+  return invoke("cancel_background_gps", { scopeRoot });
+}
+
+export function prepareSavedTripGps(tripId: string, context: GpsContext): Promise<SavedGpsResult> {
+  const key = gpsKey(tripId, context);
+  const existing = backgroundJobs.get(key);
+  if (existing) return existing.promise;
+  const job: SharedGps = {
+    promise: Promise.resolve({ trip: null, points: [], skipped: true }),
+    listeners: new Set(),
+    updates: new Map(),
+  };
+  const channel = new Channel<TripGpsProgress>();
+  channel.onmessage = (message) => {
+    if (message.kind === "started") {
+      job.started = message;
+      job.latest = undefined;
+      job.updates.clear();
+    } else {
+      job.latest = message;
+      for (const update of message.updates) job.updates.set(update.index, update);
+    }
+    for (const listener of job.listeners) listener(message);
+  };
+  job.promise = invoke<SavedGpsResult>("prepare_saved_trip_gps", {
+    ownerRoot: context.archiveRoot,
+    scopeRoot: context.scopeRoot,
+    tripId,
+    onProgress: channel,
+  });
+  backgroundJobs.set(key, job);
+  void job.promise.finally(() => {
+    if (backgroundJobs.get(key) === job) backgroundJobs.delete(key);
+  }).catch(() => {});
+  return job.promise;
+}
+
 // Serialize refreshes for the same trip. Several cameras can fail in the same
 // turn; an older response must not overwrite a later, more complete exclusion.
 const tripGpsPending = new Map<string, Promise<GpsPoint[]>>();
@@ -72,6 +137,7 @@ export function ensureTripGps(
   excludedLabelsBySegment: Record<string, string[]> = {},
   force = false,
   onProgress?: (progress: TripGpsProgress) => void,
+  context?: GpsContext,
 ): Promise<GpsPoint[]> {
   const segments: TripGpsSegmentRequest[] = trip.segments
     .map((segment) => {
@@ -89,9 +155,39 @@ export function ensureTripGps(
       };
     });
 
-  const previous = tripGpsPending.get(trip.id) ?? Promise.resolve([]);
-  const pending = previous.catch(() => []).then(() => {
-    const args: Record<string, unknown> = { tripId: trip.id, segments, force };
+  const key = gpsKey(trip.id, context);
+  if (context) void prioritizeTripGps(trip.id, context).catch(() => {});
+  const previous = tripGpsPending.get(key) ?? Promise.resolve([]);
+  const pending = previous.catch(() => []).then(async () => {
+    const shared = backgroundJobs.get(key);
+    if (shared && !force && Object.keys(excludedLabelsBySegment).length === 0) {
+      if (onProgress) {
+        shared.listeners.add(onProgress);
+        if (shared.started) onProgress(shared.started);
+        if (shared.latest) {
+          onProgress({ ...shared.latest, updates: [...shared.updates.values()] });
+        }
+      }
+      try {
+        const result = await shared.promise;
+        if (result.trip && !result.skipped) {
+          const saved = result.trip.segments.map((segment) => ({
+            segmentId: segment.id,
+            durationS: segment.durationS,
+            cameraKind: segment.cameraKind,
+            channels: segment.channels
+              .filter(() => !segment.isTombstone && segment.gpsSupported)
+              .map((channel) => ({ label: channel.label, path: channel.filePath })),
+          }));
+          if (JSON.stringify(saved) === JSON.stringify(segments)) return result.points;
+        }
+      } catch {
+        // Retry selected work normally if background preparation failed.
+      } finally {
+        if (onProgress) shared.listeners.delete(onProgress);
+      }
+    }
+    const args: Record<string, unknown> = { tripId: trip.id, segments, force, ...context };
     if (onProgress) {
       const channel = new Channel<TripGpsProgress>();
       channel.onmessage = onProgress;
@@ -99,9 +195,9 @@ export function ensureTripGps(
     }
     return invoke<GpsPoint[]>("ensure_trip_gps", args);
   });
-  tripGpsPending.set(trip.id, pending);
+  tripGpsPending.set(key, pending);
   void pending.finally(() => {
-    if (tripGpsPending.get(trip.id) === pending) tripGpsPending.delete(trip.id);
+    if (tripGpsPending.get(key) === pending) tripGpsPending.delete(key);
   }).catch(() => {});
   return pending;
 }

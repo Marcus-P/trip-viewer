@@ -192,7 +192,7 @@ fn lookup(db: &DbHandle, strict: bool) -> Result<Vec<TimelapseJobRow>, AppError>
     Ok(result)
 }
 
-fn normalized_signature(value: &str, root: &Path) -> Option<serde_json::Value> {
+pub(super) fn normalized_signature(value: &str, root: &Path) -> Option<serde_json::Value> {
     let mut value: serde_json::Value = serde_json::from_str(value).ok()?;
     for segment in value.as_array_mut()? {
         let fields = segment.as_array_mut()?;

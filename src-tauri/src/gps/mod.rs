@@ -1,9 +1,11 @@
 //! GPS extraction — dispatches to a brand-specific decoder based on
 //! `CameraKind` since each dashcam stores GPS in its own proprietary layout.
 
-mod scoped;
 pub mod mai70;
 pub mod miltona;
+pub(crate) mod scheduler;
+mod scoped;
+mod session;
 pub mod shenshu;
 pub mod validation;
 pub mod viofo;
@@ -311,7 +313,11 @@ fn extract_trip_gps_segments_ordered<E>(
         offsets.push(cursor);
         cursor += segment.duration_s;
         selected.push(extract(index, segment)?);
-        let start = if index > 0 && adjacent(index) { index - 1 } else { index };
+        let start = if index > 0 && adjacent(index) {
+            index - 1
+        } else {
+            index
+        };
         validate_viofo_batch_boundaries(&mut selected[start..]);
         let updates = (start..=index)
             .map(|i| TripGpsSegmentUpdate {
@@ -357,39 +363,218 @@ pub async fn ensure_trip_gps(
     trip_id: String,
     segments: Vec<TripGpsSegmentRequest>,
     force: Option<bool>,
+    archive_root: Option<String>,
+    scope_root: Option<String>,
     on_progress: Option<tauri::ipc::JavaScriptChannelId>,
     webview: tauri::Webview,
     slot: State<'_, ArchiveSlot>,
 ) -> Result<Vec<GpsPoint>, AppError> {
     let db = require_db(&slot)?;
+    session::context(&db, archive_root.as_deref(), scope_root.as_deref())?;
     let on_progress: Option<tauri::ipc::Channel<TripGpsProgress>> =
         on_progress.map(|id| id.channel_on(webview));
     tauri::async_runtime::spawn_blocking(move || {
-        let view = crate::archive::view::projection(&db, &trip_id)?;
-        let selected = segments.clone();
-        let segments = if view.is_some() {
-            let full = crate::archive::stored::hydrate_full(&db, &trip_id)?;
-            let trip = full.trips.into_iter().find(|trip| trip.id.to_string() == trip_id)
-                .ok_or_else(|| AppError::Db("Saved trip is no longer available".into()))?;
-            trip.segments.into_iter().map(|segment| {
-                segments.iter().find(|request| request.segment_id == segment.id.to_string()).cloned()
-                    .unwrap_or_else(|| TripGpsSegmentRequest {
-                        segment_id: segment.id.to_string(), duration_s: segment.duration_s,
-                        camera_kind: segment.camera_kind,
-                        channels: segment.channels.into_iter().filter(|_| !segment.is_tombstone && segment.gps_supported)
-                            .map(|channel| TripGpsChannelRequest { label: channel.label, path: channel.file_path }).collect(),
-                    })
-            }).collect()
-        } else { segments };
-        if let Some(view) = &view {
-            return scoped::ensure(&db, &trip_id, &segments, &selected, view,
-                force.unwrap_or(false),
-                |segment| select_segment_gps_parallel(segment, extract_batch_item),
-                |message| { if let Some(channel) = &on_progress { let _ = channel.send(message); } },
-            );
+        scheduler::run(&db, &trip_id, false, || {
+            prepare_request(&db, &trip_id, segments, force.unwrap_or(false), on_progress)
+        })
+    })
+    .await
+    .map_err(|e| AppError::Internal(format!("GPS worker failed: {e}")))?
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedSavedGps {
+    trip: Option<crate::model::Trip>,
+    points: Vec<GpsPoint>,
+    skipped: bool,
+}
+
+/// Prepare an allowed saved owner without replacing the active playback slot.
+#[tauri::command]
+pub async fn prepare_saved_trip_gps(
+    owner_root: String,
+    scope_root: String,
+    trip_id: String,
+    on_progress: Option<tauri::ipc::JavaScriptChannelId>,
+    webview: tauri::Webview,
+) -> Result<PreparedSavedGps, AppError> {
+    let progress = on_progress.map(|id| id.channel_on::<_, TripGpsProgress>(webview));
+    tauri::async_runtime::spawn_blocking(move || {
+        let owner = dunce::canonicalize(owner_root)?;
+        let scope = dunce::canonicalize(scope_root)?;
+        if !scheduler::permits(&scope, &owner) {
+            return Err(AppError::Internal("GPS library session changed".into()));
         }
-        let mut attempt = 0;
-        let points = ensure_trip_gps_unlocked(&db, &trip_id, &segments, force.unwrap_or(false), |work| {
+        if !crate::archive::discovery::store_at(&owner)?.is_some_and(|store| {
+            store.state == crate::archive::discovery::StoreState::DatabaseFound
+        }) {
+            return Err(AppError::Db("Saved GPS owner is unavailable".into()));
+        }
+        let readonly = rusqlite::Connection::open_with_flags(
+            owner.join(".tripviewer/tripviewer.db"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        let version: i32 = readonly.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if version != 13 {
+            return Ok(PreparedSavedGps {
+                trip: None,
+                points: Vec::new(),
+                skipped: true,
+            });
+        }
+        drop(readonly);
+        let db = crate::db::open_view(&owner, &scope)?;
+        scheduler::run(&db, &trip_id, true, || {
+            // Do not consume a newly available undo opportunity automatically.
+            if crate::trips::undo::available(&db, &trip_id)? {
+                return Ok(PreparedSavedGps {
+                    trip: None,
+                    points: Vec::new(),
+                    skipped: true,
+                });
+            }
+            let full = crate::archive::stored::hydrate_full(&db, &trip_id)?;
+            let mut trip = full
+                .trips
+                .into_iter()
+                .find(|trip| trip.id.to_string() == trip_id)
+                .ok_or_else(|| AppError::Db("Saved trip is unavailable".into()))?;
+            if let Some(view) = crate::archive::view::projection(&db, &trip_id)? {
+                trip.segments = trip
+                    .segments
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(index, _)| view.spans.iter().any(|span| span.index == *index))
+                    .map(|(_, segment)| segment)
+                    .collect();
+            }
+            let requests = trip
+                .segments
+                .iter()
+                .map(|segment| TripGpsSegmentRequest {
+                    segment_id: segment.id.to_string(),
+                    duration_s: segment.duration_s,
+                    camera_kind: segment.camera_kind,
+                    channels: segment
+                        .channels
+                        .iter()
+                        .filter(|_| !segment.is_tombstone && segment.gps_supported)
+                        .map(|channel| TripGpsChannelRequest {
+                            label: channel.label.clone(),
+                            path: channel.file_path.clone(),
+                        })
+                        .collect(),
+                })
+                .collect();
+            let points = prepare_request(&db, &trip_id, requests, false, progress)?;
+            Ok(PreparedSavedGps {
+                trip: Some(trip),
+                points,
+                skipped: false,
+            })
+        })
+    })
+    .await
+    .map_err(|error| AppError::Internal(format!("Background GPS failed: {error}")))?
+}
+
+#[tauri::command]
+pub async fn prioritize_trip_gps(trip_id: String, archive_root: String, scope_root: String) {
+    scheduler::promote(Path::new(&scope_root), Path::new(&archive_root), &trip_id);
+}
+
+#[tauri::command]
+pub async fn cancel_background_gps(scope_root: String) {
+    scheduler::cancel_background(Path::new(&scope_root));
+}
+
+fn prepare_request(
+    db: &crate::db::DbHandle,
+    trip_id: &str,
+    segments: Vec<TripGpsSegmentRequest>,
+    force: bool,
+    on_progress: Option<tauri::ipc::Channel<TripGpsProgress>>,
+) -> Result<Vec<GpsPoint>, AppError> {
+    let requested = segments.clone();
+    let expected = {
+        let conn = db
+            .lock()
+            .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+        session::snapshot(&conn, db, trip_id, &requested)?
+    };
+    let validate = |conn: &rusqlite::Connection| -> Result<(), AppError> {
+        scheduler::check_current()?;
+        if session::snapshot(conn, db, trip_id, &requested)? != expected {
+            return Err(AppError::Internal(
+                "Saved trip changed during GPS preparation".into(),
+            ));
+        }
+        Ok(())
+    };
+    let view = crate::archive::view::projection(db, trip_id)?;
+    let selected = segments.clone();
+    let segments = if view.is_some() {
+        let full = crate::archive::stored::hydrate_full(db, trip_id)?;
+        let trip = full
+            .trips
+            .into_iter()
+            .find(|trip| trip.id.to_string() == trip_id)
+            .ok_or_else(|| AppError::Db("Saved trip is no longer available".into()))?;
+        trip.segments
+            .into_iter()
+            .map(|segment| {
+                segments
+                    .iter()
+                    .find(|request| request.segment_id == segment.id.to_string())
+                    .cloned()
+                    .unwrap_or_else(|| TripGpsSegmentRequest {
+                        segment_id: segment.id.to_string(),
+                        duration_s: segment.duration_s,
+                        camera_kind: segment.camera_kind,
+                        channels: segment
+                            .channels
+                            .into_iter()
+                            .filter(|_| !segment.is_tombstone && segment.gps_supported)
+                            .map(|channel| TripGpsChannelRequest {
+                                label: channel.label,
+                                path: channel.file_path,
+                            })
+                            .collect(),
+                    })
+            })
+            .collect()
+    } else {
+        segments
+    };
+    if let Some(view) = &view {
+        let points = scoped::ensure(
+            db,
+            trip_id,
+            &segments,
+            &selected,
+            view,
+            force,
+            |segment| select_segment_gps_parallel(segment, extract_batch_item),
+            |message| {
+                if let Some(channel) = &on_progress {
+                    let _ = channel.send(message);
+                }
+            },
+        )?;
+        let conn = db
+            .lock()
+            .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+        validate(&conn)?;
+        return Ok(points);
+    }
+    let mut attempt = 0;
+    let points = ensure_trip_gps_checked(
+        db,
+        trip_id,
+        &segments,
+        force,
+        |work| {
             attempt += 1;
             let total = work.sources.len();
             if let Some(channel) = &on_progress {
@@ -413,14 +598,14 @@ pub async fn ensure_trip_gps(
                     }
                 },
             )
-        })?;
-        Ok(points)
-    })
-    .await
-    .map_err(|e| AppError::Internal(format!("GPS worker failed: {e}")))?
+        },
+        &validate,
+    )?;
+    Ok(points)
 }
 
 struct GpsWork {
+    reuse_foreign: bool,
     signature: String,
     sources: Vec<TripGpsSegmentSource>,
     available: Vec<bool>,
@@ -473,10 +658,12 @@ fn extract_trip_gps_checkpointed_ordered(
     use crate::db::gps_segment_checkpoints as checkpoints;
     let signatures: Vec<serde_json::Value> = serde_json::from_str(&work.signature)
         .map_err(|e| AppError::Internal(format!("GPS checkpoint signature: {e}")))?;
+    let mut foreign: Option<crate::archive::checkpoint_reuse::Lookup> = None;
     extract_trip_gps_segments_ordered(
         &work.sources,
         adjacent,
         |index, segment| {
+            scheduler::segment_boundary()?;
             let signature = serde_json::to_string(&vec![&signatures[index]])
                 .map_err(|e| AppError::Internal(format!("GPS checkpoint signature: {e}")))?;
             let cached = {
@@ -503,6 +690,23 @@ fn extract_trip_gps_checkpointed_ordered(
                         return Ok(item);
                     }
                     Err(e) => eprintln!("GPS checkpoint invalid; re-extracting segment: {e}"),
+                }
+            }
+            if work.reuse_foreign {
+                let lookup = foreign
+                    .get_or_insert_with(|| crate::archive::checkpoint_reuse::Lookup::new(db));
+                for (payload, owner) in lookup.load(&signature, db.archive_root()) {
+                    let Ok(mut item) = serde_json::from_str::<BatchGps>(&payload) else {
+                        continue;
+                    };
+                    let path = batch_path_mut(&mut item);
+                    let Ok(source) = crate::archive::stored::resolve_master(&owner, path) else {
+                        continue;
+                    };
+                    if segment.paths.iter().any(|path| Path::new(path) == source) {
+                        *path = source.to_string_lossy().into_owned();
+                        return Ok(item);
+                    }
                 }
             }
             let item = select(segment);
@@ -588,6 +792,7 @@ fn prepare_trip_gps(
         return Ok(GpsPreparation::Cached(cached.unwrap_or_default()));
     }
     Ok(GpsPreparation::Extract(GpsWork {
+        reuse_foreign: !force,
         signature,
         sources,
         available,
@@ -597,18 +802,31 @@ fn prepare_trip_gps(
 
 /// Heavy MP4 I/O must run outside both the async IPC executor and the archive
 /// mutex: segment health reads/writes and transport must remain responsive.
+#[cfg(test)]
 fn ensure_trip_gps_unlocked(
     db: &crate::db::DbHandle,
     trip_id: &str,
     segments: &[TripGpsSegmentRequest],
     force: bool,
+    extract: impl FnMut(&GpsWork) -> Result<Vec<GpsPoint>, AppError>,
+) -> Result<Vec<GpsPoint>, AppError> {
+    ensure_trip_gps_checked(db, trip_id, segments, force, extract, |_| Ok(()))
+}
+
+fn ensure_trip_gps_checked(
+    db: &crate::db::DbHandle,
+    trip_id: &str,
+    segments: &[TripGpsSegmentRequest],
+    force: bool,
     mut extract: impl FnMut(&GpsWork) -> Result<Vec<GpsPoint>, AppError>,
+    validate: impl Fn(&rusqlite::Connection) -> Result<(), AppError>,
 ) -> Result<Vec<GpsPoint>, AppError> {
     for attempt in 0..3 {
         let preparation = {
             let conn = db
                 .lock()
                 .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+            validate(&conn)?;
             prepare_trip_gps(
                 &conn,
                 db.archive_root(),
@@ -623,7 +841,10 @@ fn ensure_trip_gps_unlocked(
         };
         if !force {
             if let Some(points) = crate::archive::reuse::find_gps(db, trip_id, &work.signature)? {
-                let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+                let conn = db
+                    .lock()
+                    .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+                validate(&conn)?;
                 if trip_gps_sources(&conn, db.archive_root(), segments)?.0 == work.signature {
                     return Ok(points);
                 }
@@ -634,6 +855,7 @@ fn ensure_trip_gps_unlocked(
         let conn = db
             .lock()
             .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+        validate(&conn)?;
         // Health or fingerprints may change while parsing. Never publish a
         // result under provenance that no longer describes its input files.
         if trip_gps_sources(&conn, db.archive_root(), segments)?.0 != work.signature {
@@ -658,6 +880,7 @@ fn persist_trip_gps(
         sources,
         available,
         cached,
+        ..
     } = work;
     // Preserve archived spans in mixed trips too. Empty/no-GPS segments still
     // contribute their duration, so later segments keep their trip time axis.
@@ -731,7 +954,11 @@ fn trip_gps_sources(
                 )?;
                 ranges = stmt
                     .query_map(rusqlite::params![stored, size, modified], |r| {
-                        Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, String>(2)?))
+                        Ok((
+                            r.get::<_, i64>(0)?,
+                            r.get::<_, Option<i64>>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
                     })?
                     .collect::<Result<Vec<_>, _>>()?
                     .into_iter()
@@ -786,9 +1013,14 @@ pub async fn load_trip_gps(
 ) -> Result<Vec<GpsPoint>, AppError> {
     let db = require_db(&slot)?;
     let view = crate::archive::view::projection(&db, &trip_id)?;
-    let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+    let conn = db
+        .lock()
+        .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
     let points = crate::db::trip_gps::load(&conn, &trip_id)?.unwrap_or_default();
-    Ok(match view { Some(view) => view.points(points), None => points })
+    Ok(match view {
+        Some(view) => view.points(points),
+        None => points,
+    })
 }
 
 /// Write a diagnostic dump of a Miltona file's `gps0` atom. Used by the
@@ -1328,6 +1560,133 @@ mod tests {
         (db, requests)
     }
 
+    #[test]
+    fn regrouped_sources_reuse_raw_checkpoints_without_copying_and_force_still_reparses() {
+        let folder = tempfile::tempdir().unwrap();
+        let child = folder.path().join("child");
+        std::fs::create_dir(&child).unwrap();
+        let file = child.join("front.mp4");
+        std::fs::write(&file, b"synthetic camera source").unwrap();
+        let parent = crate::db::open(folder.path()).unwrap();
+        let owner = crate::db::open(&child).unwrap();
+        for (db, trip, segment, path) in [
+            (&parent, "parent", "original", "child/front.mp4"),
+            (&owner, "trip", "regrouped", "front.mp4"),
+        ] {
+            let conn = db.lock().unwrap();
+            conn.execute(
+                "INSERT INTO trips(id,start_time_ms,end_time_ms,last_seen_ms) VALUES(?1,0,10000,0)",
+                [trip],
+            )
+            .unwrap();
+            conn.execute("INSERT INTO segments(id,trip_id,start_time_ms,duration_s,master_path,last_seen_ms) VALUES(?1,?2,0,10,?3,0)", rusqlite::params![segment, trip, path]).unwrap();
+        }
+        let request = |id: &str| {
+            vec![TripGpsSegmentRequest {
+                segment_id: id.into(),
+                duration_s: 10.0,
+                camera_kind: CameraKind::Generic,
+                channels: vec![TripGpsChannelRequest {
+                    label: "Source".into(),
+                    path: file.to_string_lossy().into_owned(),
+                }],
+            }]
+        };
+        let signature = trip_gps_sources(
+            &parent.lock().unwrap(),
+            parent.archive_root(),
+            &request("original"),
+        )
+        .unwrap()
+        .0;
+        let payload = serde_json::to_string(&fake_batch("child/front.mp4", 2.0)).unwrap();
+        crate::db::gps_segment_checkpoints::upsert(
+            &parent.lock().unwrap(),
+            "parent",
+            "original",
+            &signature,
+            GPS_PARSER_VERSION,
+            &payload,
+        )
+        .unwrap();
+        let view = crate::db::open_view(&child, folder.path()).unwrap();
+        let requests = request("regrouped");
+        let work = match prepare_trip_gps(
+            &view.lock().unwrap(),
+            view.archive_root(),
+            "trip",
+            &requests,
+            false,
+        )
+        .unwrap()
+        {
+            GpsPreparation::Extract(work) => work,
+            _ => panic!("expected extraction"),
+        };
+        let points = extract_trip_gps_checkpointed_using(
+            &view,
+            "trip",
+            &requests,
+            &work,
+            |_| panic!("must reuse raw analysis"),
+            |_, _| {},
+        )
+        .unwrap();
+        assert!(!points.is_empty());
+        assert_eq!(
+            view.lock()
+                .unwrap()
+                .query_row(
+                    "SELECT COUNT(*) FROM extensions.gps_segment_checkpoints",
+                    [],
+                    |row| row.get::<_, i32>(0)
+                )
+                .unwrap(),
+            0
+        );
+        let forced = pending_work(&view, &requests);
+        let mut reads = 0;
+        extract_trip_gps_checkpointed_using(
+            &view,
+            "trip",
+            &requests,
+            &forced,
+            |_| {
+                reads += 1;
+                fake_batch(&file.to_string_lossy(), 3.0)
+            },
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(reads, 1);
+        std::fs::write(&file, b"changed and longer synthetic camera source").unwrap();
+        let changed = match prepare_trip_gps(
+            &view.lock().unwrap(),
+            view.archive_root(),
+            "trip",
+            &requests,
+            false,
+        )
+        .unwrap()
+        {
+            GpsPreparation::Extract(work) => work,
+            _ => panic!("expected extraction"),
+        };
+        extract_trip_gps_checkpointed_using(
+            &view,
+            "trip",
+            &requests,
+            &changed,
+            |_| {
+                reads += 1;
+                fake_batch(&file.to_string_lossy(), 4.0)
+            },
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(reads, 2);
+    }
+
     fn pending_work(db: &crate::db::DbHandle, requests: &[TripGpsSegmentRequest]) -> GpsWork {
         match prepare_trip_gps(
             &db.lock().unwrap(),
@@ -1748,6 +2107,7 @@ mod tests {
             timed(11_000, 0.0, 0.0, 0.0).point,
         ];
         let work = GpsWork {
+            reuse_foreign: false,
             signature: String::new(),
             sources: (0..2)
                 .map(|_| TripGpsSegmentSource {

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { ensureTripGps } from "./gps";
+import { ensureTripGps, prepareSavedTripGps } from "./gps";
 import type { Trip } from "../types/model";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class { onmessage = () => {}; } }));
 const trip = {
@@ -51,4 +51,46 @@ it("attaches a per-request progress channel when requested", async () => {
   });
   await ensureTripGps(trip, {}, false, progress);
   expect(progress).toHaveBeenCalledWith({ kind: "started", attempt: 1, total: 3 });
+});
+
+
+it("binds equal trip IDs to independent owners instead of serializing unrelated archives", async () => {
+  let finish!: (value: unknown) => void;
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command === "prioritize_trip_gps") return Promise.resolve();
+    if ((args as { archiveRoot?: string } | undefined)?.archiveRoot === "/first") {
+      return new Promise((resolve) => { finish = resolve; });
+    }
+    return Promise.resolve([]);
+  });
+  const first = ensureTripGps(trip, {}, false, undefined, { archiveRoot: "/first", scopeRoot: "/first" });
+  const second = ensureTripGps(trip, {}, false, undefined, { archiveRoot: "/second", scopeRoot: "/second" });
+  await second;
+  expect(invoke).toHaveBeenCalledWith("ensure_trip_gps", expect.objectContaining({ archiveRoot: "/second", scopeRoot: "/second" }));
+  finish([]);
+  await first;
+});
+
+it("joins matching background work and replays segment progress without extracting twice", async () => {
+  let finish!: (value: unknown) => void;
+  let progressChannel!: Channel<unknown>;
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command === "prepare_saved_trip_gps") {
+      progressChannel = (args as { onProgress: Channel<unknown> }).onProgress;
+      return new Promise((resolve) => { finish = resolve; });
+    }
+    return Promise.resolve([]);
+  });
+  const context = { archiveRoot: "/shared", scopeRoot: "/shared" };
+  const background = prepareSavedTripGps(trip.id, context);
+  progressChannel.onmessage({ kind: "started", attempt: 1, total: 3 });
+  progressChannel.onmessage({ kind: "segment", attempt: 1, completed: 1, total: 3, updates: [{ index: 0, points: [] }] });
+  const progress = vi.fn();
+  const selected = ensureTripGps(trip, {}, false, progress, context);
+  await vi.waitFor(() => expect(progress).toHaveBeenCalledTimes(2));
+  finish({ trip, points: [{ tOffsetS: 1 }], skipped: false });
+  expect(await selected).toEqual([{ tOffsetS: 1 }]);
+  await background;
+  expect(invoke).toHaveBeenCalledWith("prioritize_trip_gps", { tripId: trip.id, ...context });
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "ensure_trip_gps")).toHaveLength(0);
 });

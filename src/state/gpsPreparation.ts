@@ -1,9 +1,9 @@
-import { ensureTripGps } from "../ipc/gps";
+import { ensureTripGps, prioritizeTripGps } from "../ipc/gps";
 import type { GpsPoint, Trip } from "../types/model";
 import { indexGpsPreview } from "./gpsPreviewIndex";
 import { useStore } from "./store";
 
-type Request = { archive: ReturnType<typeof useStore.getState>["currentArchive"]; baseline: GpsPoint[] | undefined; sources: string; promise: Promise<void> };
+type Request = { key: string; scope: string | null; archive: ReturnType<typeof useStore.getState>["currentArchive"]; baseline: GpsPoint[] | undefined; sources: string; promise: Promise<void> };
 const requests = new Map<string, Request>();
 
 /** Show completed segments immediately, keeping persisted GPS atomic. */
@@ -13,21 +13,24 @@ export function prepareTripGps(
   force = false,
 ): Promise<void> {
   const archive = useStore.getState().currentArchive;
-  const pending = requests.get(trip.id);
+  const scope = useStore.getState().collection?.root ?? archive?.root ?? null;
+  const key = JSON.stringify([archive?.root, scope, trip.id]);
+  const pending = requests.get(key);
   const previous = pending?.archive === archive ? pending : undefined;
   const sources = JSON.stringify(trip.segments);
   // Navigation rejoins the active job, including any forced health refresh.
   // It must not clear its preview or queue another extraction behind it.
   if (previous && previous.sources === sources && !force && Object.keys(excluded).length === 0) {
+    if (archive && scope) void prioritizeTripGps(trip.id, { archiveRoot: archive.root, scopeRoot: scope }).catch(() => {});
     return previous.promise;
   }
   const request: Request = {
-    archive,
+    key, scope, archive,
     baseline: previous ? previous.baseline : useStore.getState().tripGpsByTrip[trip.id],
     sources,
     promise: Promise.resolve(),
   };
-  requests.set(trip.id, request);
+  requests.set(key, request);
   request.promise = runPreparation(trip, excluded, force, request);
   return request.promise;
 }
@@ -38,7 +41,7 @@ async function runPreparation(
   force: boolean,
   request: Request,
 ): Promise<void> {
-  const active = () => requests.get(trip.id) === request && useStore.getState().currentArchive === request.archive;
+  const active = () => requests.get(request.key) === request && useStore.getState().currentArchive === request.archive;
   const resetPreview = () => useStore.setState((s) => {
     const gps = { ...s.tripGpsByTrip };
     if (request.baseline === undefined) delete gps[trip.id];
@@ -83,7 +86,7 @@ async function runPreparation(
         ...s.gpsProgressByTrip,
         [trip.id]: { completed: progress.kind === "started" ? 0 : progress.completed, total: progress.total },
       } }));
-    });
+    }, request.archive && request.scope ? { archiveRoot: request.archive.root, scopeRoot: request.scope } : undefined);
     if (!active()) return;
     useStore.setState((s) => ({
       tripGpsByTrip: { ...s.tripGpsByTrip, [trip.id]: points },
@@ -96,6 +99,6 @@ async function runPreparation(
     }
     throw error;
   } finally {
-    if (requests.get(trip.id) === request) requests.delete(trip.id);
+    if (requests.get(request.key) === request) requests.delete(request.key);
   }
 }

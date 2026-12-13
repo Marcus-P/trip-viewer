@@ -3,6 +3,8 @@ import { scanFolder } from "../ipc/scanner";
 import { useStore } from "./store";
 
 let selection = 0;
+let librarySession = 0;
+export function currentLibrarySession() { return librarySession; }
 let opening = false;
 let openQueue: Promise<unknown> = Promise.resolve();
 const COLLECTION_KEY = "tripviewer.libraryRoot.v1";
@@ -27,6 +29,7 @@ export async function selectArchive(path: string): Promise<CurrentArchive | null
     const info = await task;
     if (request !== selection) return null;
     opening = false;
+    librarySession++;
     rememberCollection(null);
     useStore.setState({ collection: null });
     useStore.getState().setCurrentArchive(info);
@@ -108,6 +111,7 @@ export async function selectCollection(path: string): Promise<void> {
       await selectArchive(path);
       return;
     }
+    librarySession++;
     rememberCollection(collection.root);
     useStore.getState().setCurrentArchive(null);
     useStore.setState({ collection, status: "ready", libraryFirstLoadDone: true });
@@ -148,11 +152,25 @@ export async function selectCollectionTrip(reference: TripReference, options: { 
   }
 }
 
-export async function refreshCollection(): Promise<void> {
+export async function refreshCollection(options: { reopen?: boolean } = {}): Promise<void> {
   const collection = useStore.getState().collection;
   if (!collection || opening) return;
-  const refreshed = await readArchiveCollection(collection.root);
-  if (useStore.getState().collection === collection) {
+  const revision = selection;
+  const previous = useStore.getState();
+  const reference = previous.currentArchive && previous.selectedTripId
+    ? { ownerRoot: previous.currentArchive.root, tripId: previous.selectedTripId }
+    : null;
+  const refreshed = await readArchiveCollection(collection.root, options.reopen ?? false);
+  if (useStore.getState().collection === collection && selection === revision) {
+    if (options.reopen) {
+      librarySession++;
+      // A file copied back over an open SQLite store may have a new identity.
+      // Drop the old snapshot, reopen its owner, and never write it over the new one.
+      useStore.getState().setCurrentArchive(null);
+    }
     useStore.setState({ collection: refreshed });
+    if (options.reopen && reference) {
+      await selectCollectionTrip(reference, { fresh: true });
+    }
   }
 }

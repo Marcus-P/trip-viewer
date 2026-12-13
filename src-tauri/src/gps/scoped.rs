@@ -59,6 +59,7 @@ pub(super) fn ensure(
             return Ok(cached.unwrap_or_default());
         }
         let work = GpsWork {
+            reuse_foreign: !force,
             signature,
             sources,
             available,

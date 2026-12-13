@@ -246,3 +246,17 @@ it("reloads restored saved rows without rescanning a normal archive", async () =
   expect(scanFolder).not.toHaveBeenCalled();
   expect(useStore.getState().collection).toBeNull();
 });
+
+
+it("reopens the selected owner after an explicit copy-back refresh without scanning", async () => {
+  const saved = catalog("/archive");
+  useStore.getState().setCurrentArchive(a);
+  useStore.setState({ collection: saved, trips: result("saved").trips, selectedTripId: "saved" });
+  vi.mocked(readArchiveCollection).mockResolvedValue(catalog("/archive"));
+  vi.mocked(openStoredArchive).mockResolvedValue({ archive: { ...a }, result: result("saved") });
+  await refreshCollection({ reopen: true });
+  expect(readArchiveCollection).toHaveBeenCalledWith("/archive", true);
+  expect(openStoredArchive).toHaveBeenCalledWith({ ownerRoot: a.root, tripId: "saved" }, "/archive");
+  expect(useStore.getState().selectedTripId).toBe("saved");
+  expect(scanFolder).not.toHaveBeenCalled();
+});

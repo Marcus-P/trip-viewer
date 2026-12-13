@@ -3,7 +3,7 @@ import { ensureTripGps } from "../ipc/gps";
 import type { GpsPoint, Trip } from "../types/model";
 import { prepareTripGps } from "./gpsPreparation";
 import { useStore } from "./store";
-vi.mock("../ipc/gps", () => ({ ensureTripGps: vi.fn(), loadTripGps: vi.fn() }));
+vi.mock("../ipc/gps", () => ({ ensureTripGps: vi.fn(), prioritizeTripGps: vi.fn().mockResolvedValue(undefined), loadTripGps: vi.fn() }));
 const trip = { id: "trip", segments: [] } as unknown as Trip;
 const points = [{ tOffsetS: 1, lat: 1 }] as unknown as GpsPoint[];
 beforeEach(() => {

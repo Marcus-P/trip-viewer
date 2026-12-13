@@ -64,6 +64,7 @@ export interface SavedTripVersion extends TripReference {
   timelapseCount: number;
   tagCount: number;
   requiresFullArchive: boolean;
+  partial?: boolean;
 }
 
 export interface CatalogTrip extends TripReference {
@@ -97,8 +98,8 @@ export function openArchiveCollection(path: string): Promise<CollectionCatalog> 
   return invoke("open_archive_collection", { path });
 }
 
-export function readArchiveCollection(path: string): Promise<CollectionCatalog> {
-  return invoke("read_archive_collection", { path });
+export function readArchiveCollection(path: string, restartGps = false): Promise<CollectionCatalog> {
+  return invoke("read_archive_collection", restartGps ? { path, restartGps } : { path });
 }
 
 export function openStoredArchive(reference: TripReference, scope: string): Promise<{

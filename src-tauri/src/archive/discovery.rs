@@ -39,7 +39,7 @@ pub struct ArchiveDiscovery {
 
 /// Distinguish an absent marker from an unreadable or unsafe store. Neither
 /// discovery nor the UI may follow a linked `.tripviewer` or database file.
-fn store_at(root: &Path) -> io::Result<Option<ArchiveLocation>> {
+pub(crate) fn store_at(root: &Path) -> io::Result<Option<ArchiveLocation>> {
     let marker = root.join(".tripviewer");
     let metadata = match fs::symlink_metadata(&marker) {
         Ok(metadata) => metadata,

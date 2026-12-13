@@ -1,3 +1,4 @@
+import { useBackgroundGps } from "./state/backgroundGps";
 import { useEffect, useState } from "react";
 import { FEEDBACK_URL } from "./settings/feedback";
 import { getVersion } from "@tauri-apps/api/app";
@@ -73,6 +74,7 @@ function App() {
   );
   // Must run regardless of sidebar state: the splash below waits for it.
   useArchiveAutoScan();
+  useBackgroundGps();
 
   useEffect(() => {
     getVersion().then(setVersion);

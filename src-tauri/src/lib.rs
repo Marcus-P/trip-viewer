@@ -206,6 +206,7 @@ pub fn run() {
                 if archive_root.is_dir() {
                     match db::open(&archive_root) {
                         Ok(h) => {
+                            gps::scheduler::activate(Some(h.archive_root()), [h.archive_root().to_path_buf()]);
                             db_for_startup = Some(h.clone());
                             if let Ok(mut g) = slot.write() {
                                 *g = Some(h);
@@ -289,6 +290,9 @@ pub fn run() {
             gps::extract_gps,
             gps::extract_gps_batch,
             gps::ensure_trip_gps,
+            gps::prepare_saved_trip_gps,
+            gps::prioritize_trip_gps,
+            gps::cancel_background_gps,
             gps::load_trip_gps,
             gps::dump_miltona_gps_debug,
             media_health::load_media_health,

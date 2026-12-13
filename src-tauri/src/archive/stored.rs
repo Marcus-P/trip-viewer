@@ -215,7 +215,7 @@ fn hydrate_using(
         (read_trips(&conn)?, MetadataCache::load(&conn, root).ok())
     };
     let scope = if scoped {
-        db.view_scope().unwrap_or(root)
+        db.view_scope().filter(|scope| scope.starts_with(root)).unwrap_or(root)
     } else {
         root
     };
