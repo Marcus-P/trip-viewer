@@ -1,4 +1,4 @@
-import type { CollectionCatalog } from "../ipc/archive";
+import type { CollectionCatalog, ReconcileReport } from "../ipc/archive";
 import type { ArchiveScanProgress } from "../ipc/scanner";
 import { create } from "zustand";
 import type { GpsPoint, ScanError, Tag, Trip } from "../types/model";
@@ -179,6 +179,12 @@ export interface AppState
   currentArchive: CurrentArchive | null;
   recordingDirectories: Record<string, string>;
   collection: CollectionCatalog | null;
+  collectionScan: {
+    root: string;
+    phase: "queued" | "scanning" | "ready" | "error";
+    report: ReconcileReport | null;
+    error: string | null;
+  } | null;
 
   setStatus: (s: AppStatus) => void;
   setError: (e: string | null) => void;
@@ -391,6 +397,7 @@ export const useStore = create<AppState>((set) => ({
   currentArchive: null,
   recordingDirectories: {},
   collection: null,
+  collectionScan: null,
 
   setImportStatus: (importStatus) => set({ importStatus }),
   setImportSources: (importSources) => set({ importSources }),

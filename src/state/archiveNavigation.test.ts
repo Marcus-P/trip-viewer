@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { currentArchive, openArchive, openArchiveCollection, openStoredArchive, readArchiveCollection } from "../ipc/archive";
+import { currentArchive, openArchive, openArchiveCollection, openStoredArchive, readArchiveCollection, reconcileArchiveCollection } from "../ipc/archive";
 import { scanFolder } from "../ipc/scanner";
 import * as tripsIpc from "../ipc/trips";
 import type { ScanResult, Trip } from "../types/model";
-import { reloadArchive, restoreArchive, selectArchive, selectCollection, selectCollectionTrip, refreshCollection } from "./archiveNavigation";
+import { reloadArchive, restoreArchive, selectArchive, selectCollection, selectCollectionTrip, refreshCollection, scanCollection, updateCollection } from "./archiveNavigation";
 import { useStore } from "./store";
 
-vi.mock("../ipc/archive", () => ({ currentArchive: vi.fn(), openArchive: vi.fn(), openArchiveCollection: vi.fn(), openStoredArchive: vi.fn(), readArchiveCollection: vi.fn() }));
+vi.mock("../ipc/archive", () => ({ currentArchive: vi.fn(), openArchive: vi.fn(), openArchiveCollection: vi.fn(), openStoredArchive: vi.fn(), readArchiveCollection: vi.fn(), reconcileArchiveCollection: vi.fn() }));
 vi.mock("../ipc/scanner", async (original) => ({
   ...await original<typeof import("../ipc/scanner")>(), scanFolder: vi.fn(),
 }));
@@ -23,7 +23,8 @@ beforeEach(() => {
   vi.mocked(openArchive).mockReset();
   vi.mocked(openArchiveCollection).mockReset();
   vi.mocked(openStoredArchive).mockReset();
-  vi.mocked(readArchiveCollection).mockReset();
+  vi.mocked(readArchiveCollection).mockReset().mockImplementation(async (root) => catalog(root));
+  vi.mocked(reconcileArchiveCollection).mockReset().mockResolvedValue({ addedTrips: 0, addedSegments: 0, retainedSegments: 0, issues: [] });
   vi.mocked(currentArchive).mockReset();
   vi.mocked(scanFolder).mockReset();
   useStore.setState(useStore.getInitialState(), true);
@@ -101,13 +102,13 @@ it("rescans after an in-flight scan when an import has added files", async () =>
   expect(useStore.getState().trips[0].id).toBe("imported");
 });
 
-it("restores the backend's remembered directory and reloads its files on startup", async () => {
+it("restores a remembered existing archive through additive discovery instead of destructive rescanning", async () => {
   vi.mocked(currentArchive).mockResolvedValueOnce(b);
-  vi.mocked(scanFolder).mockResolvedValueOnce(result("restored"));
+  vi.mocked(openArchiveCollection).mockResolvedValue(catalog(b.root));
   await restoreArchive();
-  await reloadArchive();
-  expect(useStore.getState().currentArchive).toEqual(b);
-  expect(scanFolder).toHaveBeenCalledExactlyOnceWith(b.root, expect.any(Function));
+  expect(useStore.getState().collection?.root).toBe(b.root);
+  expect(reconcileArchiveCollection).toHaveBeenCalledExactlyOnceWith(b.root);
+  expect(scanFolder).not.toHaveBeenCalled();
 });
 
 it("does not let a delayed startup response overwrite a user's new selection", async () => {
@@ -190,12 +191,13 @@ const catalog = (root: string) => ({
   root, label: "Collection", owners: [{ root: a.root, schemaVersion: 13, error: null }], trips: [],
 });
 
-it("opens nested archives as a collection without creating or scanning a parent archive", async () => {
+it("opens saved collections and automatically discovers additions without a destructive inventory scan", async () => {
   vi.mocked(openArchiveCollection).mockResolvedValue(catalog("/archive"));
   await selectCollection("/archive");
   expect(openArchive).not.toHaveBeenCalled();
   expect(scanFolder).not.toHaveBeenCalled();
   expect(useStore.getState()).toMatchObject({ collection: { root: "/archive" }, currentArchive: null, status: "ready" });
+  expect(reconcileArchiveCollection).toHaveBeenCalledExactlyOnceWith("/archive");
 });
 
 it("uses the existing creation flow only when there are no saved owners", async () => {
@@ -259,4 +261,118 @@ it("reopens the selected owner after an explicit copy-back refresh without scann
   expect(openStoredArchive).toHaveBeenCalledWith({ ownerRoot: a.root, tripId: "saved" }, "/archive");
   expect(useStore.getState().selectedTripId).toBe("saved");
   expect(scanFolder).not.toHaveBeenCalled();
+});
+
+
+it("shows the saved catalog before discovery completes and joins duplicate scan requests", async () => {
+  const pending = deferred<{ addedTrips: number; addedSegments: number; retainedSegments: number; issues: string[] }>();
+  vi.mocked(openArchiveCollection).mockResolvedValue(catalog("/archive"));
+  vi.mocked(reconcileArchiveCollection).mockReturnValueOnce(pending.promise);
+  const opened = selectCollection("/archive");
+  await vi.waitFor(() => expect(reconcileArchiveCollection).toHaveBeenCalledOnce());
+  expect(useStore.getState()).toMatchObject({ status: "ready", collection: { root: "/archive" }, collectionScan: { phase: "scanning" } });
+  const joined = scanCollection();
+  expect(scanCollection()).toBe(joined);
+  useStore.getState().setCurrentArchive(a);
+  useStore.setState({ selectedTripId: "playing", isPlaying: true, currentTime: 42 });
+  const archive = useStore.getState().currentArchive;
+  pending.resolve({ addedTrips: 1, addedSegments: 3, retainedSegments: 2, issues: [] });
+  await Promise.all([opened, joined]);
+  expect(reconcileArchiveCollection).toHaveBeenCalledOnce();
+  expect(openStoredArchive).not.toHaveBeenCalled();
+  expect(useStore.getState().currentArchive).toBe(archive);
+  expect(useStore.getState()).toMatchObject({ selectedTripId: "playing", isPlaying: true, currentTime: 42,
+    collectionScan: { phase: "ready", report: { addedTrips: 1, addedSegments: 3 } } });
+});
+
+it("serializes native scans and skips a queued folder superseded by a newer selection", async () => {
+  const pending = deferred<{ addedTrips: number; addedSegments: number; retainedSegments: number; issues: string[] }>();
+  vi.mocked(openArchiveCollection).mockImplementation(async (root) => catalog(root));
+  vi.mocked(reconcileArchiveCollection).mockReturnValueOnce(pending.promise);
+  const first = selectCollection("/first");
+  await vi.waitFor(() => expect(reconcileArchiveCollection).toHaveBeenCalledOnce());
+  const middle = selectCollection("/middle");
+  await vi.waitFor(() => expect(useStore.getState().collection?.root).toBe("/middle"));
+  const latest = selectCollection("/latest");
+  await vi.waitFor(() => expect(useStore.getState().collectionScan).toMatchObject({ root: "/latest", phase: "queued" }));
+  expect(reconcileArchiveCollection).toHaveBeenCalledOnce();
+  pending.resolve({ addedTrips: 99, addedSegments: 99, retainedSegments: 0, issues: [] });
+  await Promise.all([first, middle, latest]);
+  expect(vi.mocked(reconcileArchiveCollection).mock.calls.map(([root]) => root)).toEqual(["/first", "/latest"]);
+  expect(readArchiveCollection).toHaveBeenCalledExactlyOnceWith("/latest");
+  expect(useStore.getState()).toMatchObject({ collection: { root: "/latest" }, collectionScan: { root: "/latest", phase: "ready", report: { addedTrips: 0 } } });
+});
+
+it("does not accept an old report when the same folder is reopened", async () => {
+  const pending = deferred<{ addedTrips: number; addedSegments: number; retainedSegments: number; issues: string[] }>();
+  vi.mocked(openArchiveCollection).mockResolvedValue(catalog("/same"));
+  vi.mocked(reconcileArchiveCollection).mockReturnValueOnce(pending.promise);
+  const first = selectCollection("/same");
+  await vi.waitFor(() => expect(reconcileArchiveCollection).toHaveBeenCalledOnce());
+  const second = selectCollection("/same");
+  await vi.waitFor(() => expect(useStore.getState().collectionScan?.phase).toBe("queued"));
+  pending.resolve({ addedTrips: 99, addedSegments: 99, retainedSegments: 0, issues: [] });
+  await Promise.all([first, second]);
+  expect(reconcileArchiveCollection).toHaveBeenCalledTimes(2);
+  expect(readArchiveCollection).toHaveBeenCalledOnce();
+  expect(useStore.getState().collectionScan).toMatchObject({ phase: "ready", report: { addedTrips: 0 } });
+});
+
+it("ignores an old scan failure after switching to a normal archive", async () => {
+  const pending = deferred<never>();
+  vi.mocked(openArchiveCollection).mockResolvedValue(catalog("/old"));
+  vi.mocked(reconcileArchiveCollection).mockReturnValueOnce(pending.promise);
+  const old = selectCollection("/old");
+  await vi.waitFor(() => expect(reconcileArchiveCollection).toHaveBeenCalledOnce());
+  vi.mocked(openArchive).mockResolvedValue(b);
+  await selectArchive(b.root);
+  pending.reject(new Error("old disk disconnected"));
+  await old;
+  expect(useStore.getState()).toMatchObject({ collection: null, collectionScan: null, currentArchive: b, error: null });
+});
+
+it("keeps saved results usable after a discovery failure and permits an explicit retry", async () => {
+  vi.mocked(openArchiveCollection).mockResolvedValue(catalog("/archive"));
+  vi.mocked(reconcileArchiveCollection).mockRejectedValueOnce(new Error("disk unavailable"));
+  await selectCollection("/archive");
+  expect(useStore.getState()).toMatchObject({ status: "ready", collection: { root: "/archive" },
+    collectionScan: { phase: "error", error: "disk unavailable" } });
+  expect(scanFolder).not.toHaveBeenCalled();
+  await scanCollection();
+  expect(reconcileArchiveCollection).toHaveBeenCalledTimes(2);
+  expect(useStore.getState().collectionScan).toMatchObject({ phase: "ready", error: null });
+});
+
+it("does not repeat discovery for owner/trip navigation or a saved-state refresh", async () => {
+  vi.mocked(openArchiveCollection).mockResolvedValue(catalog("/archive"));
+  await selectCollection("/archive");
+  vi.mocked(openStoredArchive).mockResolvedValue({ archive: a, result: result("saved") });
+  await selectCollectionTrip({ ownerRoot: a.root, tripId: "saved" });
+  await refreshCollection();
+  expect(reconcileArchiveCollection).toHaveBeenCalledOnce();
+});
+
+it("manual update reopens copied-back state and also looks for new recordings", async () => {
+  useStore.getState().setCurrentArchive(a);
+  useStore.setState({ collection: catalog("/archive"), trips: result("saved").trips, selectedTripId: "saved" });
+  vi.mocked(openStoredArchive).mockResolvedValue({ archive: { ...a }, result: result("saved") });
+  await updateCollection();
+  expect(readArchiveCollection).toHaveBeenNthCalledWith(1, "/archive", true);
+  expect(openStoredArchive).toHaveBeenCalledWith({ ownerRoot: a.root, tripId: "saved" }, "/archive");
+  expect(reconcileArchiveCollection).toHaveBeenCalledExactlyOnceWith("/archive");
+  expect(scanFolder).not.toHaveBeenCalled();
+});
+
+
+it("does not start an extra scan from a late manual refresh after reopening the same root", async () => {
+  const old = deferred<ReturnType<typeof catalog>>();
+  useStore.setState({ collection: catalog("/same") });
+  vi.mocked(readArchiveCollection).mockReturnValueOnce(old.promise);
+  const update = updateCollection();
+  vi.mocked(openArchiveCollection).mockResolvedValue(catalog("/same"));
+  await selectCollection("/same");
+  expect(reconcileArchiveCollection).toHaveBeenCalledOnce();
+  old.resolve(catalog("/same"));
+  await update;
+  expect(reconcileArchiveCollection).toHaveBeenCalledOnce();
 });

@@ -4,11 +4,13 @@ import { reloadArchive, selectCollection } from "../../state/archiveNavigation";
 import { useStore } from "../../state/store";
 
 /**
- * Sidebar archive/collection picker. Existing stores are indexed read-only.
- * A folder without saved stores uses the original archive creation flow.
+ * Sidebar archive/collection picker. Existing groups are reused; selecting
+ * a collection also discovers new recordings additively. A folder without
+ * saved stores uses the original archive creation flow.
  *
- * Automatic scanning of restored and newly selected archives lives in
- * `useArchiveAutoScan`, which App calls unconditionally: this component
+ * Collection discovery is owned by archiveNavigation. Automatic full scans
+ * for newly created archives live in `useArchiveAutoScan`, which App calls
+ * unconditionally: this component
  * is unmounted while the sidebar is collapsed, and the startup splash
  * waits for that scan, so it must not depend on the sidebar being open.
  */

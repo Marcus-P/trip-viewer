@@ -1,4 +1,14 @@
-import { currentArchive, openArchive, openArchiveCollection, openStoredArchive, readArchiveCollection, type TripReference, type CurrentArchive } from "../ipc/archive";
+import {
+  currentArchive,
+  openArchive,
+  openArchiveCollection,
+  openStoredArchive,
+  readArchiveCollection,
+  reconcileArchiveCollection,
+  type ReconcileReport,
+  type TripReference,
+  type CurrentArchive,
+} from "../ipc/archive";
 import { resetGpsSession } from "../ipc/gps";
 import { scanFolder } from "../ipc/scanner";
 import { useStore } from "./store";
@@ -18,6 +28,8 @@ function rememberCollection(root: string | null) {
   }
 }
 const scans = new WeakMap<CurrentArchive, Promise<boolean>>();
+const collectionScans = new Map<number, Promise<ReconcileReport | null>>();
+let collectionScanQueue: Promise<unknown> = Promise.resolve();
 
 /** Serialize native opens so the last choice also wins in settings.json. */
 export async function selectArchive(path: string): Promise<CurrentArchive | null> {
@@ -33,7 +45,7 @@ export async function selectArchive(path: string): Promise<CurrentArchive | null
     librarySession++;
     resetGpsSession();
     rememberCollection(null);
-    useStore.setState({ collection: null });
+    useStore.setState({ collection: null, collectionScan: null });
     useStore.getState().setCurrentArchive(info);
     return info;
   } catch (error) {
@@ -57,7 +69,8 @@ export async function restoreArchive(): Promise<void> {
     }
     const info = await currentArchive();
     if (request === selection && !opening && useStore.getState().currentArchive === initial) {
-      useStore.getState().setCurrentArchive(info);
+      if (info) await selectCollection(info.root);
+      else useStore.getState().setCurrentArchive(null);
     }
   } catch (error) {
     if (request === selection && !opening && useStore.getState().currentArchive === initial) {
@@ -98,7 +111,7 @@ export function reloadArchive(options: { fresh?: boolean } = {}): Promise<boolea
   return task;
 }
 
-/** Existing stores remain authoritative; choosing a collection never scans it. */
+/** Show saved results first, then add new recordings without replacing inventories. */
 export async function selectCollection(path: string): Promise<void> {
   const request = ++selection;
   opening = true;
@@ -117,7 +130,8 @@ export async function selectCollection(path: string): Promise<void> {
     resetGpsSession();
     rememberCollection(collection.root);
     useStore.getState().setCurrentArchive(null);
-    useStore.setState({ collection, status: "ready", libraryFirstLoadDone: true });
+    useStore.setState({ collection, collectionScan: null, status: "ready", libraryFirstLoadDone: true });
+    await scanCollection();
   } catch (error) {
     if (request === selection) {
       opening = false;
@@ -155,9 +169,9 @@ export async function selectCollectionTrip(reference: TripReference, options: { 
   }
 }
 
-export async function refreshCollection(options: { reopen?: boolean } = {}): Promise<void> {
+export async function refreshCollection(options: { reopen?: boolean } = {}): Promise<boolean> {
   const collection = useStore.getState().collection;
-  if (!collection || opening) return;
+  if (!collection || opening) return false;
   const revision = selection;
   const previous = useStore.getState();
   const reference = previous.currentArchive && previous.selectedTripId
@@ -176,5 +190,88 @@ export async function refreshCollection(options: { reopen?: boolean } = {}): Pro
     if (options.reopen && reference) {
       await selectCollectionTrip(reference, { fresh: true });
     }
+    return true;
+  }
+  return false;
+}
+
+
+/** One additive scan per open session. Serialize metadata work and skip queued
+ * folders that have already been replaced. Selection within the same library
+ * keeps playing; completion updates the catalog without reopening the player. */
+export function scanCollection(): Promise<ReconcileReport | null> {
+  const collection = useStore.getState().collection;
+  if (!collection || opening) return Promise.resolve(null);
+  const session = librarySession;
+  const active = () => librarySession === session
+    && useStore.getState().collection?.root === collection.root;
+  const pending = collectionScans.get(session);
+  if (pending) return pending;
+
+  useStore.setState({
+    collectionScan: {
+      root: collection.root,
+      phase: "queued",
+      report: null,
+      error: null,
+    },
+  });
+  const task = collectionScanQueue.catch(() => {}).then(async () => {
+    if (!active()) return null;
+    useStore.setState({
+      collectionScan: {
+        root: collection.root,
+        phase: "scanning",
+        report: null,
+        error: null,
+      },
+    });
+    let report: ReconcileReport | null = null;
+    try {
+      report = await reconcileArchiveCollection(collection.root);
+      if (!active()) return null;
+      const refreshed = await readArchiveCollection(collection.root);
+      if (!active()) return null;
+      useStore.setState({
+        collection: refreshed,
+        collectionScan: {
+          root: collection.root,
+          phase: "ready",
+          report,
+          error: null,
+        },
+      });
+      return report;
+    } catch (error) {
+      if (active()) {
+        useStore.setState({
+          collectionScan: {
+            root: collection.root,
+            phase: "error",
+            report,
+            error: error instanceof Error ? error.message : String(error),
+          },
+        });
+      }
+      return null;
+    }
+  });
+  collectionScans.set(session, task);
+  collectionScanQueue = task;
+  void task.finally(() => {
+    if (collectionScans.get(session) === task) collectionScans.delete(session);
+  }).catch(() => {});
+  return task;
+}
+
+/** Explicit refresh also reopens returned stores before discovering new files. */
+export async function updateCollection(): Promise<void> {
+  const collection = useStore.getState().collection;
+  if (!collection || opening) return;
+  const session = librarySession;
+  const refreshed = await refreshCollection({ reopen: true });
+  if (refreshed && librarySession === session + 1
+    && useStore.getState().collection?.root === collection.root) {
+    await scanCollection();
   }
 }
