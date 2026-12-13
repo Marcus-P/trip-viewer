@@ -1,4 +1,5 @@
 import { currentArchive, openArchive, openArchiveCollection, openStoredArchive, readArchiveCollection, type TripReference, type CurrentArchive } from "../ipc/archive";
+import { resetGpsSession } from "../ipc/gps";
 import { scanFolder } from "../ipc/scanner";
 import { useStore } from "./store";
 
@@ -30,6 +31,7 @@ export async function selectArchive(path: string): Promise<CurrentArchive | null
     if (request !== selection) return null;
     opening = false;
     librarySession++;
+    resetGpsSession();
     rememberCollection(null);
     useStore.setState({ collection: null });
     useStore.getState().setCurrentArchive(info);
@@ -112,6 +114,7 @@ export async function selectCollection(path: string): Promise<void> {
       return;
     }
     librarySession++;
+    resetGpsSession();
     rememberCollection(collection.root);
     useStore.getState().setCurrentArchive(null);
     useStore.setState({ collection, status: "ready", libraryFirstLoadDone: true });
@@ -164,6 +167,7 @@ export async function refreshCollection(options: { reopen?: boolean } = {}): Pro
   if (useStore.getState().collection === collection && selection === revision) {
     if (options.reopen) {
       librarySession++;
+      resetGpsSession();
       // A file copied back over an open SQLite store may have a new identity.
       // Drop the old snapshot, reopen its owner, and never write it over the new one.
       useStore.getState().setCurrentArchive(null);

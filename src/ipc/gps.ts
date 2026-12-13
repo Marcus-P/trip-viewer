@@ -74,8 +74,16 @@ type SharedGps = {
 };
 
 const backgroundJobs = new Map<string, SharedGps>();
+let gpsSession = 0;
+
+/** A delayed IPC response from a previous opening must not join fresh work,
+ * even when owner paths and trip IDs are unchanged. */
+export function resetGpsSession() {
+  gpsSession++;
+  backgroundJobs.clear();
+}
 const gpsKey = (tripId: string, context?: GpsContext) =>
-  JSON.stringify([context?.archiveRoot, context?.scopeRoot, tripId]);
+  JSON.stringify([gpsSession, context?.archiveRoot, context?.scopeRoot, tripId]);
 
 export function prioritizeTripGps(tripId: string, context: GpsContext): Promise<void> {
   return invoke("prioritize_trip_gps", { tripId, ...context });

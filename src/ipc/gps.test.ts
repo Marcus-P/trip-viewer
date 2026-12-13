@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { ensureTripGps, prepareSavedTripGps } from "./gps";
+import { ensureTripGps, prepareSavedTripGps, resetGpsSession } from "./gps";
 import type { Trip } from "../types/model";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class { onmessage = () => {}; } }));
 const trip = {
@@ -93,4 +93,20 @@ it("joins matching background work and replays segment progress without extracti
   await background;
   expect(invoke).toHaveBeenCalledWith("prioritize_trip_gps", { tripId: trip.id, ...context });
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "ensure_trip_gps")).toHaveLength(0);
+});
+
+
+it("does not join an old background response after reopening the same library", async () => {
+  let finish!: (value: unknown) => void;
+  vi.mocked(invoke).mockImplementation((command) => {
+    if (command === "prepare_saved_trip_gps") return new Promise((resolve) => { finish = resolve; });
+    return Promise.resolve([]);
+  });
+  const context = { archiveRoot: "/same", scopeRoot: "/same" };
+  const old = prepareSavedTripGps(trip.id, context);
+  resetGpsSession();
+  expect(await ensureTripGps(trip, {}, false, undefined, context)).toEqual([]);
+  expect(invoke).toHaveBeenCalledWith("ensure_trip_gps", expect.objectContaining(context));
+  finish({ trip, points: [{ tOffsetS: 9 }], skipped: false });
+  await old;
 });
