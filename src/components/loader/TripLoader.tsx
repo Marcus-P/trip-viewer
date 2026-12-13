@@ -32,7 +32,6 @@ export function TripLoader() {
   const currentArchive = useStore((s) => s.currentArchive);
   const collection = useStore((s) => s.collection);
   const [discovering, setDiscovering] = useState(false);
-
   const [choosing, setChoosing] = useState(false);
 
   async function onPick(folder: string) {
@@ -81,7 +80,7 @@ export function TripLoader() {
       </button>
       {collection && currentArchive && collection.root !== currentArchive.root && (
         <details className="mt-1 text-xs text-neutral-500">
-          <summary>Archive storage outside this folder</summary>
+          <summary>Active archive storage</summary>
           <p className="mt-1 break-all">Database: {currentArchive.root}/.tripviewer/tripviewer.db</p>
           <p className="break-all">New timelapses: {currentArchive.root}/Timelapses</p>
           <p className="mt-1">The selected folder remains the viewing scope. Keep this archive's data when copying recordings.</p>

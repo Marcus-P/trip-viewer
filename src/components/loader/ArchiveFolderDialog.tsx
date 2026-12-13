@@ -70,7 +70,7 @@ export function ArchiveFolderDialog({ initialPath, onChoose, onClose }: {
 
   return (
     <div className="fixed inset-0 z-[5000] flex items-center justify-center bg-black/70 p-4">
-      <section ref={panel} role="dialog" aria-modal="true" aria-labelledby="archive-folder-title" className="flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col rounded-lg border border-neutral-700 bg-neutral-900 p-5 text-neutral-200 shadow-2xl">
+      <section ref={panel} role="dialog" aria-modal="true" aria-labelledby="archive-folder-title" className="flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col overflow-y-auto rounded-lg border border-neutral-700 bg-neutral-900 p-5 text-neutral-200 shadow-2xl">
         <h2 id="archive-folder-title" className="text-base font-semibold">Open archive folder</h2>
         <form className="mt-3 flex gap-2" onSubmit={(event) => { event.preventDefault(); void navigate(path); }}>
           <input ref={pathInput} disabled={busy} aria-label="Folder path" value={path} onChange={(event) => setPath(event.target.value)} className="min-w-0 flex-1 rounded border border-neutral-700 bg-neutral-950 px-2 py-1 text-sm" />
