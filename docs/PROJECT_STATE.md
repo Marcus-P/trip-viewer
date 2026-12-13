@@ -38,7 +38,24 @@ TypeScript and 51 focused frontend tests passed, including repeated-request
 coalescing, obsolete queued roots, same-path reopen, late errors, playback-state
 preservation, manual copy-back refresh, restored directories and sidebar states.
 Native code is unchanged from rc.6; existing native reconciliation/compatibility
-evidence is reused. rc.7 desktop packaging and owner acceptance remain pending.
+evidence is reused. Owner desktop acceptance remains pending.
+
+Ubuntu rc.7 is published as an isolated prerelease (not Latest):
+https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.15.0-rc.7-21c2ba5-ubuntu
+
+Application source `21c2ba5`, Ubuntu-only carrier `485e061`, run `49154602185`.
+The actual CI package passed checksum verification, native window startup via
+X11 event, isolated test identity and configured private-address marker checks.
+Bundled codec checks passed in CI. Anonymous asset download returned HTTP 200;
+the release tag points to the pinned source and Latest remains `v0.14.1`.
+Main, develop and PR21 were not changed.
+
+Tar: `TripViewer-0.15.0-rc.7-21c2ba5-Ubuntu-x86_64.tar.gz`.
+SHA256: `097aa53acd35b6ceaecfd503ddad0adeae34f8e2b4e0d41063466ca94cf0c977`.
+Extracted launcher: `TripViewer-0.15-Test-21c2ba5/start.sh`.
+After the owner's current encode finishes, acceptance needs only opening saved
+directories and checking automatic discovery and compact navigation; no repeat
+timelapse encoding is required for this frontend change.
 
 ## Verified Ubuntu rc.6 acceptance download (2026-12-13)
 
