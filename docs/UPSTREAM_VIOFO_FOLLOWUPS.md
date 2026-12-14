@@ -1,0 +1,64 @@
+# Upstream VIOFO handoff
+
+The [maintainer's current request](https://github.com/chrisl8/trip-viewer/pull/21#issuecomment-7682980367)
+supersedes earlier speculation about preferred scope. His camera branch is the
+test target; this is separate from ongoing fork0.15 development.
+
+| Work | Base and scope | State |
+| --- | --- | --- |
+| Camera acceptance | [chrisl8/viofo-support](https://github.com/chrisl8/trip-viewer/tree/c27cfa2c68968ccf45ff3ae558ee885d7db61d97); parser, GPS/parking/RO, sparse non-VIOFO tracks and VIOFO parking trip boundaries | Source checks pass; A229/A129 camera checks pending |
+| Linux media startup | [contrib/linux-media-env](https://github.com/Marcus-P/trip-viewer/tree/contrib/linux-media-env), upstream main base;3files/+122 | Original @gubiq implementation/authorship retained;3native tests pass; new-base AppImage gate pending |
+| NVENC verification | [contrib/nvenc-runtime-check](https://github.com/Marcus-P/trip-viewer/tree/contrib/nvenc-runtime-check), upstream main base;3source files/+216/-24 | Isolated from camera/cache/playback changes;99focused tests and synthetic CPU encode/decode pass; no physical NVIDIA certification |
+| Protected indicators | [contrib/protected-clip-indicators](https://github.com/Marcus-P/trip-viewer/tree/contrib/protected-clip-indicators), camera branch base;2files/+10 | Trip count and persistent amber outline; TypeScript/25frontend tests pass; visual acceptance pending |
+| Playback | Re-extract only required synchronization/audio/recovery fixes after the first two reliability contributions | Not prepared as a new PR yet; keep database work separate |
+| Camera pairing | Separate change after the accepted3-second baseline | Five-second offsets are not a blocker; no change in this handoff |
+| GPS cache | Discuss persistence, invalidation and schema13 compatibility in an issue first | Draft only; no new cache implementation for upstream |
+
+No PR is opened or closed, comment posted, stable merge performed or shared
+archive schema changed by this preparation. Chris retains scope and merge
+decisions. Original contributor commits, MIT notices and source licenses remain.
+
+## Focused real-recording acceptance
+
+Test the exact camera source above, with a separate application identity and
+disabled updater endpoints. Do not substitute fork0.15 or add the Linux/NVENC/UI
+follow-ups before reporting a baseline result. An [Ubuntu acceptance download](https://github.com/Marcus-P/trip-viewer/releases/tag/viofo-support-c27cfa2-ubuntu)
+is available separately as version0.3.4-rc.49250135809. It changes build/test identity
+and updater configuration and bundles GStreamer for portability; it adds no
+libva/DMABuf startup workaround or fork playback/cache logic. Bundled H.264/H.265/GL
+checks and native-window startup of the exact downloaded file pass. These are
+not hardware playback acceptance. The [pinned build recipe](https://github.com/Marcus-P/trip-viewer/blob/4adfd72774ba90a50c82df680f002014453f965f/.github/workflows/ci.yml)
+records all overlays. For a self-build, use the [upstream prerequisites and build
+guide](https://github.com/chrisl8/trip-viewer/blob/c27cfa2c68968ccf45ff3ae558ee885d7db61d97/README.md#development)
+with the pinned source; the acceptance recipe documents isolated configuration.
+
+Use a small existing recording set, including ordinary, RO and parking clips
+where available. Check Original x1 playback/audio, play/pause, seeking, fullscreen,
+GPS and transitions between driving and parking trips. One parking point and
+its upstream stale/grey-marker presentation are expected. Selected protected
+segments may still use the old selection color until the separate indicator PR.
+No long timelapse re-encoding or new recordings are requested. Report exact
+source/package, OS, camera and observed results; automated tests do not establish
+hardware synchronization or validate the other contributor's camera.
+
+## GPS-cache issue draft — not posted
+
+**Title:** Discuss GPS cache persistence and invalidation before a separate PR
+
+Following your request in PR21, I'd like to agree the scope before preparing
+another GPS-cache contribution. My goal is to reuse completed GPS work and make
+partial progress reusable without raising the shared archive schema above13 or
+preventing older applications from reopening an archive.
+
+Upstream already persists complete trip tracks. The separate question is how to
+handle per-segment progress and invalidate results when source files, grouping or
+decoding rules change. A camera-independent implementation should preserve sparse
+tracks and should not treat an interrupted extraction as a completed empty result.
+
+Would you prefer a first contribution limited to reuse of the existing trip GPS
+storage, or would archive-local, separately versioned segment checkpoints also
+fit your intended scope? I will keep the persistence design separate from the
+camera and playback contributions until we agree this.
+
+This is a proposal, not a claim that upstream has accepted a sidecar design or
+agreed to adopt the fork's current implementation. No issue is posted yet.

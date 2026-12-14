@@ -6,6 +6,74 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Owner stopped relocation work; upstream VIOFO review takes priority (2026-12-14)
+
+The owner reported successful activation: schema13,4trips/40segments and all27
+verified renders retained without recalculation, with source and displaced target
+DB retained. The next native open exposed an unresolved external-source record
+blocking additive discovery and hydration of unrelated valid trips. Inspection
+identified strict `resolve_master` calls over whole saved inventories. No code
+change for that post-activation failure was applied. The owner explicitly stopped
+this one-time relocation work and intends to remove generated archive data and
+recalculate instead. Local deletion is not confirmed or performed here. Do not
+resume relocation repair, publish another relocation installer or delete recovery
+data. Keep existing offline preparation/helper commits isolated on their current
+branch and exclude that one-time CLI/helper from the next0.15 integration; retain
+accepted generic folder-selection and archive-management features.
+
+The maintainer's [13December PR21 comment](https://github.com/chrisl8/trip-viewer/pull/21#issuecomment-7682980367)
+is now the contribution handoff: test his `viofo-support` branch, not the complete
+fork or PR21 compatibility branch. Source is
+`c27cfa2c68968ccf45ff3ae558ee885d7db61d97`,6commits ahead of main01e20d6a,
+18files/+2714/-132. It retains contributor commits/authorship and adds VIOFO-only
+drive/parking trip boundaries. One file-level parking location and the remaining
+3-second pairing window are explicitly not merge blockers. Protected indicators
+belong in a small separate PR; Linux libva/DMABuf, NVENC verification and playback
+are requested as separate contributions in that order. GPS cache persistence
+must be discussed in an issue before further upstream-targeted implementation.
+Chris plans to close PR21 after his branch merges; do not close/change it here.
+
+Exact upstream camera source is mirrored as `test/chris-viofo-support`; source
+checks:355Rust tests pass/1ignored,25frontend tests pass, TypeScript and frontend
+build pass. A reused fork dependency directory initially lacked plugin-updater;
+using the existing upstream-compatible dependency directory resolved that local
+setup error without changing source. These are synthetic/source checks, not
+physical-camera playback acceptance.
+
+Separate `contrib/linux-media-env` starts from upstream main, preserving @gubiq's
+original commit via cherry-pick:3files/+122,3focused native tests pass. No playback,
+camera or DB change; a new upstream-base AppImage gate remains pending before
+calling it ready. `contrib/protected-clip-indicators` starts from the camera branch:
+2files/+10, amber event outline survives active/selection fill and a trip-level
+count uses the existing flag;25frontend tests and TypeScript pass. It must not be
+presented as an independent main-based PR before the camera base merges.
+
+`contrib/nvenc-runtime-check` extracts existing f7bb990 onto upstream main:
+3files/+216/-24, excluding unrelated formatting and camera/cache/playback code.
+99focused timelapse tests pass/2ignored; the opt-in two-clip synthetic HEVC CPU
+8x encode/decode also passes. Rust1.99 strict Clippy reports the unchanged main
+baseline `drain_collect` at scan/grouping.rs152; only that existing lint is
+allowed in the scoped check. No physical NVIDIA acceptance is claimed.
+
+Verified public camera-branch acceptance download:
+[viofo-support-c27cfa2-ubuntu](https://github.com/Marcus-P/trip-viewer/releases/tag/viofo-support-c27cfa2-ubuntu).
+Source/tagc27cfa2,version0.3.4-rc.49250135809,carrier4adfd72,CI49250135809.
+The first package build caught omitted media-framework bundling; the corrected
+build explicitly includes GStreamer for this portable test, with no libva/DMABuf
+startup fix. Build/test identity and update configuration are overlaid, not fork
+playback/cache logic. H.264/H.265/GL codec checks and exact downloaded native-window
+startup pass; production identity is absent in isolated XDG data.756extracted
+files pass the configured private-address marker scan. Tar168556739bytes,SHA256
+`0d79e0fffd408f46ab62d117c3637c57e167a0d580f2bc090724cf0de3d6abf7`.
+Anonymous tar URL returns200 and the public checksum matches the verified local
+artifact. Prerelease is published, source tag matches the exact application pin,
+Latest remainsv0.14.1; no stable updater metadata. Actual A229/A129 acceptance
+still requires the owner/contributor's footage. Do not claim synchronization
+from the synthetic codec/startup tests.
+
+See [upstream follow-ups](UPSTREAM_VIOFO_FOLLOWUPS.md) for scopes and handoff.
+Stable main/develop,0.15 application source and PR20/21 remain unchanged.
+
 ## Reviewed duplicate target database; retained cutover (2026-12-14)
 
 Owner diagnosis resolves the layout: both prepared and destination DB directories
