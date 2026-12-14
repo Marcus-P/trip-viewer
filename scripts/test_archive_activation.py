@@ -100,6 +100,65 @@ class ArchiveActivationTests(unittest.TestCase):
         self.assertEqual((self.target / 'clip.mp4').read_bytes(), b'original unmodified')
         self.assertEqual(len(list((self.source / 'Timelapses').glob('*.mp4'))), 2)
 
+    def test_diagnosis_distinguishes_empty_destination_collision_without_media_reads(self):
+        (self.target / 'Timelapses').mkdir()
+        original = activation.digest
+        def no_video(path):
+            if path.suffix == '.mp4':
+                raise AssertionError('diagnosis must not read video payloads')
+            return original(path)
+        with mock.patch.object(activation, 'digest', side_effect=no_video):
+            report = activation.diagnose(self.stage, self.settings)
+        self.assertEqual(report['directory_states'], {'database': 'prepared_only', 'render': 'both_exist'})
+        self.assertTrue(report['destination_renders']['empty'])
+        self.assertTrue(report['prepared_renders']['matches_expected_inventory_and_size'])
+        self.assertFalse(report['files_changed'])
+        self.assertFalse((self.stage / activation.JOURNAL).exists())
+        self.assertEqual(self.settings.read_bytes(), self.settings_before)
+        self.assertNotIn(str(self.source), json.dumps(report))
+        self.assert_source_unchanged()
+
+    def test_diagnosis_detects_nonempty_destination_and_missing_preparation(self):
+        (self.target / '.tripviewer').mkdir()
+        (self.target / '.tripviewer/unknown-file').write_bytes(b'preserve')
+        report = activation.diagnose(self.stage, self.settings)
+        self.assertEqual(report['directory_states']['database'], 'both_exist')
+        self.assertFalse(report['destination_database']['empty'])
+        self.assertEqual(report['destination_database']['unexpected_entry_count'], 1)
+        for path in self.renders.iterdir():
+            path.unlink()
+        self.renders.rmdir()
+        report = activation.diagnose(self.stage, self.settings)
+        self.assertEqual(report['directory_states']['render'], 'neither_exists')
+        self.assertEqual((self.target / '.tripviewer/unknown-file').read_bytes(), b'preserve')
+
+    def test_diagnosis_recognizes_completed_publication(self):
+        self.apply()
+        report = activation.diagnose(self.stage, self.settings)
+        self.assertEqual(report['directory_states'], {'database': 'destination_only', 'render': 'destination_only'})
+        self.assertEqual(report['journal']['state'], 'complete')
+        self.assertTrue(report['test_settings']['remembers_target'])
+        self.assertTrue(report['destination_renders']['matches_expected_inventory_and_size'])
+
+    def test_diagnosis_separates_header_changes_from_changed_database_rows(self):
+        with sqlite3.connect(self.source / '.tripviewer/tripviewer.db') as db:
+            db.execute('PRAGMA user_version=13')
+        report = activation.diagnose(self.stage, self.settings)
+        self.assertFalse(report['source_databases']['tripviewer.db']['matches_preparation'])
+        self.assertTrue(report['source_databases']['tripviewer.db']['logical_contents_match_snapshot'])
+        with sqlite3.connect(self.source / '.tripviewer/tripviewer.db') as db:
+            db.execute("INSERT INTO trips VALUES('different-data')")
+        report = activation.diagnose(self.stage, self.settings)
+        self.assertFalse(report['source_databases']['tripviewer.db']['logical_contents_match_snapshot'])
+
+    def test_diagnosis_does_not_certify_a_changed_recovery_snapshot(self):
+        (self.snapshots / 'tripviewer.db').write_bytes(b'changed recovery file')
+        report = activation.diagnose(self.stage, self.settings)
+        status = report['source_databases']['tripviewer.db']
+        self.assertTrue(status['matches_preparation'])
+        self.assertFalse(status['snapshot_checksum_valid'])
+        self.assertIsNone(status['logical_contents_match_snapshot'])
+
     def test_check_only_does_not_publish_directories_or_change_settings(self):
         result = activation.activate(self.stage, self.settings)
         self.assertFalse(result['activated'])

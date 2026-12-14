@@ -6,6 +6,30 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Activation layout refusal; local diagnosis required (2026-12-14)
+
+Owner's activation returned `activated:false`, `source_retained:true` and the
+original generic conflicting/missing-directory error. Code inspection places
+that error in the layout check before publication in that attempt; it does not
+establish whether an earlier partial publication or another app created target
+data. The owner's actual prepared/destination layout is not available here.
+Do not delete, overwrite or silently adopt any destination based on this message.
+
+Added `--diagnose` to the standalone activation helper, mutually exclusive with
+`--apply`. It reports each database/render location, empty/nonempty inventory,
+known DB counts/schema/checksum matches, source/snapshot status, journal and
+remembered-root booleans. It does not write or read video contents. Header-only
+source changes can be distinguished from SQL-content changes when a verified
+snapshot exists; this is not automatic permission to activate a changed store.
+Role-specific errors now distinguish both-present from both-absent directories.
+
+24 focused Python tests passed: the prior activation suite plus empty/nonempty
+collisions, missing preparation, completed publication, header-versus-row changes,
+invalid recovery snapshots and an assertion that diagnosis never hashes videos.
+No native application change or new build. Next: owner runs pinned --diagnose
+with the existing stage/settings and returns only its aggregate JSON. Continue
+cutover recovery from that evidence without guessing which copy is authoritative.
+
 ## Reviewed preparation and standalone activation (2026-12-13)
 
 Owner's actual rc.9 preparation succeeded: all 4 trips/40 segments retained,

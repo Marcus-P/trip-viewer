@@ -195,10 +195,11 @@ def load_plan(stage, settings):
     return stage, source, target, manifest, manifest_hash, settings, journal
 
 
-def location(stage_path, target_path, resuming):
+def location(stage_path, target_path, resuming, role="archive"):
     staged = stage_path.exists()
     published = target_path.exists()
-    require(staged != published, 'Conflicting or missing prepared directories; nothing was overwritten.')
+    require(not (staged and published), f'Both prepared and destination {role} directories exist; nothing was overwritten. Run --diagnose.')
+    require(staged or published, f'Neither prepared nor destination {role} directory exists; nothing was overwritten. Run --diagnose.')
     if published:
         require(resuming, 'The destination already exists; refusing to overwrite it.')
         return directory(target_path)
@@ -210,8 +211,8 @@ def verify(stage, source, target, manifest, journal, progress):
     source_db = directory(source / '.tripviewer')
     directory(source / 'Timelapses')
     staged_root = directory(stage / 'prepared')
-    db_root = location(staged_root / '.tripviewer', target / '.tripviewer', journal is not None)
-    render_root = location(staged_root / 'Timelapses', target / 'Timelapses', journal is not None)
+    db_root = location(staged_root / '.tripviewer', target / '.tripviewer', journal is not None, 'database')
+    render_root = location(staged_root / 'Timelapses', target / 'Timelapses', journal is not None, 'render')
     for root in (source_db, db_root):
         require({path.name for path in root.iterdir()} == set(DATABASES), 'Unknown database files or live journals require inspection first.')
         for name in DATABASES:
@@ -302,6 +303,125 @@ def retain_published_modes(source, db_root, render_root, target):
             retain_source_mode(source / 'Timelapses' / path.relative_to(render_root), path)
 
 
+def safe_file_hash(path):
+    return digest(path) if path.is_file() and not path.is_symlink() else None
+
+
+def database_summary(root, checksums):
+    info = {'exists': root.exists(), 'symlink': root.is_symlink()}
+    if not root.is_dir() or root.is_symlink():
+        return info
+    entries = list(root.iterdir())
+    info['entry_count'] = len(entries)
+    info['empty'] = not entries
+    info['unexpected_entry_count'] = sum(path.name not in DATABASES for path in entries)
+    info['databases'] = {}
+    journals = any(path.name.endswith(('-wal', '-shm', '-journal')) for path in entries)
+    for name in DATABASES:
+        path = root / name
+        value = safe_file_hash(path)
+        details = {'exists': path.exists(), 'matches_prepared_checksum': value == checksums.get(name) if value else False}
+        if value and not journals:
+            try:
+                with closing(connection(path)) as db:
+                    details['schema_version'] = db.execute('PRAGMA user_version').fetchone()[0]
+                    names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                    counts = {}
+                    for table in ('trips', 'segments', 'timelapse_jobs', 'tags', 'places',
+                                  'metadata_cache_v1', 'gps_segment_checkpoints', 'trip_bookmarks', 'trip_merge_receipts'):
+                        if table in names:
+                            counts[table] = db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
+                    details['row_counts'] = counts
+            except sqlite3.Error:
+                details['database_readable'] = False
+        info['databases'][name] = details
+    return info
+
+
+def render_summary(root, expected, expected_bytes):
+    info = {'exists': root.exists(), 'symlink': root.is_symlink()}
+    if not root.is_dir() or root.is_symlink():
+        return info
+    files = set()
+    size = 0
+    links = 0
+    for path in root.rglob('*'):
+        if path.is_symlink():
+            links += 1
+        elif path.is_file():
+            files.add(path.relative_to(root).as_posix())
+            size += path.stat().st_size
+    info.update({'empty': not any(root.iterdir()), 'file_count': len(files),
+                 'total_bytes': size, 'linked_entry_count': links,
+                 'missing_expected_files': len(expected - files),
+                 'extra_files': len(files - expected),
+                 'matches_expected_inventory_and_size': files == expected and size == expected_bytes})
+    return info
+
+
+def database_content_identity(path):
+    # Compare live SQL content without revealing it. Header-only byte changes
+    # can be distinguished from actual row/schema changes; this grants no move.
+    value = hashlib.sha256()
+    with closing(connection(path)) as db:
+        for pragma in ('user_version', 'application_id', 'encoding'):
+            value.update(repr(db.execute('PRAGMA ' + pragma).fetchone()).encode())
+        for statement in db.iterdump():
+            value.update(statement.encode('utf-8'))
+            value.update(b'\n')
+    return value.digest()
+
+
+def diagnose(stage, settings):
+    stage, source, target, manifest, manifest_hash, settings, journal = load_plan(stage, settings)
+    prepared = stage / 'prepared'
+    expected = {value['path'] for value in manifest['render_checksums']}
+    items = manifest['database_checksums']
+    require(len(items) == 2 and {value['name'] for value in items} == set(DATABASES), 'Unexpected database checksum inventory.')
+    checksums = {value['name']: value['prepared_sha256'] for value in items}
+    report = {'operation': 'read_only_activation_diagnosis', 'files_changed': False,
+              'video_contents_read': False, 'directory_states': {}, 'source_databases': {}}
+    for name, part in (('database', '.tripviewer'), ('render', 'Timelapses')):
+        staged, published = (prepared / part).exists(), (target / part).exists()
+        report['directory_states'][name] = ('both_exist' if staged and published else
+            'neither_exists' if not staged and not published else
+            'prepared_only' if staged else 'destination_only')
+    report['prepared_database'] = database_summary(prepared / '.tripviewer', checksums)
+    report['destination_database'] = database_summary(target / '.tripviewer', checksums)
+    for label, root in (('prepared_renders', prepared / 'Timelapses'), ('destination_renders', target / 'Timelapses')):
+        report[label] = render_summary(root, expected, manifest['report']['verified_render_bytes'])
+    source_journals = any(path.name.endswith(('-wal', '-shm', '-journal')) for path in (source / '.tripviewer').iterdir())
+    for item in manifest['database_checksums']:
+        name = item['name']
+        current = source / '.tripviewer' / name
+        snapshot = stage / 'original-snapshots' / name
+        matches = safe_file_hash(current) == item['source_sha256']
+        snapshot_matches = safe_file_hash(snapshot) == item['snapshot_sha256']
+        logical = True if matches and snapshot_matches else None
+        if not matches and snapshot_matches and current.is_file() and not current.is_symlink() and not source_journals:
+            try:
+                logical = database_content_identity(current) == database_content_identity(snapshot)
+            except sqlite3.Error:
+                logical = None
+        report['source_databases'][name] = {'matches_preparation': matches,
+            'snapshot_checksum_valid': snapshot_matches, 'logical_contents_match_snapshot': logical}
+    try:
+        assert_closed(source, target)
+        report['applications_closed'] = True
+    except ActivationError:
+        report['applications_closed'] = False
+    state = journal.get('state') if journal else None
+    known_states = ('checked', 'renders_published', 'archive_published', 'complete')
+    report['journal'] = {'exists': journal is not None,
+                         'state': state if state in known_states else 'unrecognized' if journal else None}
+    data = read_json(settings)
+    root = data.get('last_archive')
+    report['test_settings'] = {'schema_version': data.get('schema_version') if type(data.get('schema_version')) is int else None,
+        'remembers_source': isinstance(root, str) and Path(root).resolve() == source,
+        'remembers_target': isinstance(root, str) and Path(root).resolve() == target}
+    return report
+
+
 def settings_hash(path):
     return digest(path)
 
@@ -374,10 +494,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage', type=Path, required=True)
     parser.add_argument('--settings', type=Path, required=True)
-    parser.add_argument('--apply', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--apply', action='store_true')
+    mode.add_argument('--diagnose', action='store_true')
     args = parser.parse_args()
     try:
-        report = activate(args.stage, args.settings, args.apply, progress=True)
+        report = diagnose(args.stage, args.settings) if args.diagnose else activate(args.stage, args.settings, args.apply, progress=True)
     except (ActivationError, OSError, sqlite3.Error, ValueError, KeyError, TypeError) as error:
         # Never include paths or payloads from SQLite/OS/JSON exception messages.
         message = str(error) if isinstance(error, ActivationError) else 'Activation stopped. Source archive retained; rerun the same command with all apps closed or report this failure.'

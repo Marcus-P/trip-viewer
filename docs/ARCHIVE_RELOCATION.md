@@ -181,3 +181,31 @@ subsequent edits should use the activated target. Any retirement/deletion of the
 old owner remains a separate reviewed action, especially with external records.
 Return only the aggregate console report; do not share `PREPARED.json` or
 `ACTIVATION.json`.
+
+## Diagnose a stopped directory publication
+
+A directory conflict must be inspected before retrying or changing files:
+
+```bash
+python3 scripts/activate-prepared-archive.py \
+    --stage /path/to/recording/subtree/.tripviewer-relocation-UUID \
+    --settings /path/to/app-data/com.tripviewer.evidencetest/settings.json \
+    --diagnose
+```
+
+This mode does not activate, move, create a lock/journal, edit settings or read
+video payloads. Its aggregate report distinguishes both directories existing,
+both absent, prepared-only and destination-only for the database and renders.
+It describes empty/nonempty destinations, known database row counts/schema,
+prepared DB checksum matches, render inventory/size and journal/profile state.
+It also distinguishes changed source-file bytes from unchanged SQL contents
+when a valid recovery snapshot allows that comparison. That distinction is
+information only: no changed source or destination is automatically accepted.
+The report contains no actual paths, media names, annotations or coordinates.
+Do not upload the recovery manifests to diagnose this error.
+
+The original generic conflict error occurred before this failed attempt's
+publication steps, but cannot rule out a pre-existing partial activation or
+another application's destination files. Existing targets and all source data
+must be preserved until the actual layout is known. A stopped `--apply` can
+leave its private lock file; diagnosis itself creates nothing.
