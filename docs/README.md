@@ -10,6 +10,7 @@ The existing logos/icons and source/dependency license notices are retained.
 | [Consistency review](CONSISTENCY_REVIEW.md) | Version, docs, IPC, schema, packaging and CI findings |
 | [User guide](USER_GUIDE.md) | Player, map, timeline, bookmarks, camera visibility and library workflows |
 | [VIOFO filenames](VIOFO_FILENAMES.md) | Mixed filename formats, automatic recognition and firmware-evidence limits |
+| [Linux PR handoff](handoff/LINUX_MEDIA_PR.md) | Verified three-file Linux contribution, AppImage evidence, complete PR text and prefilled submission form |
 | [Upstream VIOFO follow-ups](UPSTREAM_VIOFO_FOLLOWUPS.md) | Maintainer's camera-branch acceptance and separate Linux/NVENC/playback/UI contributions |
 | [Compatibility](COMPATIBILITY.md) | Camera/platform evidence and limits of functional testing |
 | [Linux setup](../LINUX_DEV_SETUP.md) | Ubuntu build/runtime requirements and other-distro references |

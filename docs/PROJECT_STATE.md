@@ -6,6 +6,48 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Linux contribution validated; GitHub submission blocked (2026-12-14)
+
+Owner explicitly requested finishing the three-file Linux contribution, its
+AppImage gate and a separate upstream PR, retaining upstream style/authorship.
+Source branch remains `contrib/linux-media-env` at287b915, based on current
+upstream main01e20d6a: exactly3files/+122/-0. No application edits were added;
+new module hashb545483e1e3b6aa6fab7c8ce4d2ee07645fe62f8bf7046ff93396bf58d0738be
+matches original8f83b2d byte-for-byte. GitHub resolves the original Git author
+to @gubiq; Claude co-author trailer and cherry-pick provenance remain intact.
+
+Reuse unchanged-SHA3native unit-test evidence. Newly completed gates:
+- Default-main `Upstream freshness` dispatch49351077103 passes for explicit
+  source_ref `origin/contrib/linux-media-env`; strict local check passes too.
+  The workflow is available on remote main; older pending-CI notes are historical.
+- Ubuntu AppImage/package/codecs run49350884616 succeeds, carrier7216287,
+  version0.3.4-rc.49350884616. Main-based source has no VIOFO camera branch.
+- Exact downloaded AppImage was executed under Xvfb in3cases: default preload,
+  explicit preload opt-out plus explicit WebKit value, and explicit WebKit value
+  while preloading remains enabled. Native-window events establish readiness;
+  proc environment/maps prove re-exec marker, actual host-libva mappings,
+  existing LD_PRELOAD preservation and explicit-variable behavior. Correct
+  isolated profile exists and production profile is absent in all3cases.
+-756extracted files pass configured private-address marker checks. No recordings
+  or archives were opened; hardware GPU acceleration/performance is unverified.
+
+Public prerelease [linux-media-287b915-ubuntu](https://github.com/Marcus-P/trip-viewer/releases/tag/linux-media-287b915-ubuntu)
+contains tar168535728bytes,SHA256
+`05764ea1d8b0cd279c2e4b81b0624553e28c9e964cc54c275248d5c0ad7c82f8`.
+Anonymous tar URL returns200 and public/local checksums match. Separate test
+identity/update configuration and GStreamer bundling are acceptance-tooling
+only, outside the3source files. Latest remainsv0.14.1.
+
+Attempted authorized upstream PR creation with exact base/head/title/body.
+GitHub returned `Resource not accessible by integration (createPullRequest)`.
+No upstream PR was created; verified empty head-filtered PR list. This is a
+GitHub integration capability refusal, not automatic approval review or Chris
+rejecting the code. Do not retry with another token/identity or substitute a
+large fork PR. [Complete handoff](handoff/LINUX_MEDIA_PR.md) has the fully
+prefilled compare/create form, exact3file review check and whole Markdown body.
+Only remaining submission step is the owner's authenticated web-form click.
+NVENC/UI/playback are separate and not automatically published by this task.
+
 ## Posted owner reply and measured contribution scopes (2026-12-14)
 
 Verified the [owner-posted PR21 reply](https://github.com/chrisl8/trip-viewer/pull/21#issuecomment-7697507157)
