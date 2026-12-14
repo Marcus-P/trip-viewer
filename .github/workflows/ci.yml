@@ -55,7 +55,10 @@ jobs:
                   'minHeight': 600, 'visible': False,
                   'backgroundColor': '#0a0a0a'
               }]},
-              'bundle': {'createUpdaterArtifacts': False},
+              'bundle': {
+                  'createUpdaterArtifacts': False,
+                  'linux': {'appimage': {'bundleMediaFramework': True}}
+              },
               'plugins': {'updater': {'endpoints': []}}
           }
           Path('src-tauri/tauri.viofo-support-test.conf.json').write_text(json.dumps(config, indent=2) + '\n')
@@ -131,7 +134,9 @@ jobs:
           Application source: chrisl8/trip-viewer viofo-support,
           c27cfa2c68968ccf45ff3ae558ee885d7db61d97, without fork playback,
           GPS-cache or Linux-media fixes. Only build tooling, test identity and
-          update configuration are overlaid. This is not fork version 0.15.
+          update configuration are overlaid. The portable test also bundles
+          GStreamer plugins; it adds no libva/DMABuf startup workaround.
+          This is not fork version 0.15.
 
           Ubuntu 24.04 x86_64. Close other Trip Viewer windows and run ./start.sh.
           Later starts reuse the extraction. Separate com.tripviewer.viofosupportcheck
