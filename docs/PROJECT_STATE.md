@@ -6,6 +6,19 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Owner submitted Linux PR23; verified (2026-12-14)
+
+[Upstream PR23](https://github.com/chrisl8/trip-viewer/pull/23) is now open,
+not a draft and not merged. The owner submitted it through the web form after
+the integration's createPullRequest refusal. Verified target
+`chrisl8/trip-viewer:main`, source `Marcus-P:contrib/linux-media-env` at287b915,
+exactly3files/+122/-0: lib.rs2, linux_media_env.rs118, main.rs2. The published
+body matches the prepared Markdown completely. One commit retains @gubiq as
+Git author, Claude co-author trailer and original cherry-pick provenance.
+No API-created duplicate, PR21 modification or merge was performed. Earlier
+submission-blocked/prefill instructions below are historical, not a request to
+open another PR. Existing AppImage/native/freshness evidence remains valid.
+
 ## Linux contribution validated; GitHub submission blocked (2026-12-14)
 
 Owner explicitly requested finishing the three-file Linux contribution, its

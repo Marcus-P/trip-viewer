@@ -7,7 +7,7 @@ test target; this is separate from ongoing fork0.15 development.
 | Work | Base and scope | State |
 | --- | --- | --- |
 | Camera acceptance | [chrisl8/viofo-support](https://github.com/chrisl8/trip-viewer/tree/c27cfa2c68968ccf45ff3ae558ee885d7db61d97); parser, GPS/parking/RO, sparse non-VIOFO tracks and VIOFO parking trip boundaries | Source checks pass; A2292CH/3CH playback/parking-GPS, RO playback and new-recording drive/parking trip separation confirmed; audible echo open; new-branch A129 checks pending |
-| Linux media startup | [contrib/linux-media-env](https://github.com/Marcus-P/trip-viewer/tree/contrib/linux-media-env), upstream main base;3files/+122 | Original @gubiq implementation/authorship retained;3unit tests, AppImage/codecs,3actual-image startup cases and freshness pass; [PR form ready](handoff/LINUX_MEDIA_PR.md), automatic submission blocked by GitHub integration |
+| Linux media startup | [contrib/linux-media-env](https://github.com/Marcus-P/trip-viewer/tree/contrib/linux-media-env), upstream main base;3files/+122 | Original @gubiq implementation/authorship retained;3unit tests, AppImage/codecs,3actual-image startup cases and freshness pass; [PR23 open](https://github.com/chrisl8/trip-viewer/pull/23), source/scope/body/authorship verified |
 | NVENC verification | [contrib/nvenc-runtime-check](https://github.com/Marcus-P/trip-viewer/tree/contrib/nvenc-runtime-check), upstream main base;3source files/+216/-24 | Isolated from camera/cache/playback changes;99focused tests and synthetic CPU encode/decode pass; no physical NVIDIA certification |
 | Protected indicators | [contrib/protected-clip-indicators](https://github.com/Marcus-P/trip-viewer/tree/contrib/protected-clip-indicators), camera branch base;2files/+10 | Trip count and persistent amber outline; TypeScript/25frontend tests pass; visual acceptance pending |
 | Playback | Re-extract only required synchronization/audio/recovery fixes after the first two reliability contributions | Not prepared as a new PR yet; keep database work separate |
@@ -32,10 +32,10 @@ is verified complete in the normal PR conversation immediately after the
 maintainer's comment, quoting the relevant request. Publication does not prove
 that the maintainer has read it.
 
-1. Submit the [fully prepared Linux-only PR](handoff/LINUX_MEDIA_PR.md) using the
-   authenticated GitHub web form. AppImage/runtime/source-review gates pass;
-   the integration denied automatic createPullRequest. Keep its three-file
-   +122diff independent of camera, playback and fork release configuration.
+1. [Linux-only PR23](https://github.com/chrisl8/trip-viewer/pull/23) was submitted
+   by the owner and verified complete:3files/+122/-0. AppImage/runtime/source-review
+   gates pass. Keep this PR independent and avoid duplicate submissions or merges
+   without the relevant maintainer's decision.
 2. Prepare NVENC against current main after the first contribution: three-file
    +216/-24diff, with existing focused tests/real-FFmpeg evidence retained.
 3. Extract playback by concrete fault, starting with isolating the reported audio
