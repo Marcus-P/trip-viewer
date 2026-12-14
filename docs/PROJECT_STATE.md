@@ -35,9 +35,13 @@ source audio issue or another audible instance. Runtime cause remains unverified
 No playback correction, package rebuild or external message was performed for
 this report. Keep it with the requested separate playback follow-up; do not
 silently add changes to the baseline camera test. No complete synchronization/
-audio acceptance is claimed. Explicit RO recognition is still unreported;
-drive/parking trip separation is now confirmed as described above. The other
-contributor's new-branch hardware result remains pending.
+audio acceptance is claimed. The owner additionally confirmed that the RO
+recording plays successfully. This confirms RO playback, not acceptance of the
+separate selected-segment/trip-level protected indicator. Drive/parking trip
+separation is also confirmed as described above. The other contributor's
+new-branch hardware result remains pending. The owner requested a reply draft
+to the maintainer with these results and the open audio finding; no message
+was posted by the agent.
 
 ## Owner stopped relocation work; upstream VIOFO review takes priority (2026-12-14)
 
