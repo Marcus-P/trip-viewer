@@ -36,6 +36,10 @@ zero destination checkpoints and a missing older receipt table. Both source DBs
 and displaced DB hashes were unchanged; new counts/renders/profile root and
 idempotent retry passed. These checks are not owner cutover acceptance.
 
+Verified public helper source: commit `731e2e5`; downloaded bytes match SHA256
+`ad487053c76119189eac865b0a4e7208f1b7e61783be3aaec65a1d1735632eef`.
+The extra retention flag is explicit; default activation remains conflict-safe.
+
 No new app build or installer needed. Next: owner keeps all app/DB tools closed,
 runs the pinned activation helper with --apply --retain-existing-database against
 the existing stage, then uses the already downloaded rc.9 app to verify the
