@@ -18,6 +18,39 @@ No PR is opened or closed, comment posted, stable merge performed or shared
 archive schema changed by this preparation. Chris retains scope and merge
 decisions. Original contributor commits, MIT notices and source licenses remain.
 
+## Measured review size and next handoffs
+
+Against upstream main01e20d6a, current PR21 changes9348lines in63files
+(+8805/-543). The maintainer's extracted camera branchc27cfa2 changes2846lines
+in18files (+2714/-132), approximately70percent less. These figures include
+comments, documentation and tests, including inline tests. The direct transition
+between PR21 and that branch removes6293lines and adds613; new maintainer changes
+mean this is not a simple subset calculation.
+
+The [owner's test reply](https://github.com/chrisl8/trip-viewer/pull/21#issuecomment-7697507157)
+is verified complete in the normal PR conversation immediately after the
+maintainer's comment, quoting the relevant request. Publication does not prove
+that the maintainer has read it.
+
+1. Finish the Linux-only AppImage gate and source review. Keep its three-file
+   +122diff independent of camera, playback and fork release configuration.
+2. Prepare NVENC against current main after the first contribution: three-file
+   +216/-24diff, with existing focused tests/real-FFmpeg evidence retained.
+3. Extract playback by concrete fault, starting with isolating the reported audio
+   issue. The old combined frontend/playback/IPC cluster is +2115/-155 across
+   sixteen files; do not import it wholesale. Existing mute enforcement is a
+   candidate, not a proven fix for the owner's current echo. Speed/timelapse audio
+   policy, cache, settings and unrelated UI are outside that initial fix.
+4. Bring the separate +10protected-indicator commit onto the accepted camera
+   base/current main. It does not depend on Linux, NVENC or new cache persistence.
+5. Discuss GPS-cache persistence in an issue before preparing that contribution.
+
+Each PR contains one coherent behavior correction and relevant tests/docs;
+refresh upstream ancestry and check the actual diff before handoff. Preserve
+upstream layout/comments and original contributor authorship. Playback fixes may
+share essential transport invariants: verify that split rather than promising
+an arbitrary size or introducing another framework. No new PR has been opened.
+
 ## Focused real-recording acceptance
 
 Test the exact camera source above, with a separate application identity and

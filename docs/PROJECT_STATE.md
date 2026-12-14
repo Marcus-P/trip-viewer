@@ -6,6 +6,47 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Posted owner reply and measured contribution scopes (2026-12-14)
+
+Verified the [owner-posted PR21 reply](https://github.com/chrisl8/trip-viewer/pull/21#issuecomment-7697507157)
+as the next normal Conversation comment after the maintainer's request. The
+quoted test request, source/setup/build context, all5result bullets, complete
+audio finding and follow-up/GPS-issue paragraph are present; no truncation or
+accidental posting instructions. This verifies publication, not that anyone has
+read it. The agent did not post/edit the message.
+
+Fresh upstream main01e20d6a and camera branchc27cfa2 are unchanged. Git diff
+against the same main baseline: PR21=63files/+8805/-543=9348changed lines;
+maintainer camera branch=18files/+2714/-132=2846,about70percent fewer changed
+lines. Direct old-PR-to-camera comparison=56files/+613/-6293; it includes the
+maintainer's new parking boundaries and sparse-track work, so it is not just a
+subtraction of identical code. Counts include tests/comments/docs, including
+inline Rust tests; they are diff sizes, not a pure runtime-code metric.
+
+Prepared independent scopes: Linux main-based3files/+122/-0; NVENC main-based
+3files/+216/-24; protected indicators camera-based2files/+10/-0. GitHub cross-fork
+comparison confirms the first two touch only their intended3files. The indicator
+commit must stay on the camera base or be brought alone onto main after that
+base merges; never bring the camera history again as unrelated PR diff.
+
+Next preparation order follows the maintainer: finish the Linux contribution's
+pending new-base AppImage gate, then NVENC, then coherent playback fixes. The
+indicator is an independent small follow-up after the camera base is accepted.
+Refresh the base before each handoff; preserve authorship and upstream style.
+No whole-fork/0.15 merge, broad formatter run, GPS cache, settings or release
+machinery in those source contributions. GPS persistence remains issue-first.
+
+The full old frontend/playback/IPC cluster alone measures16files/+2115/-155;
+this is not an acceptable automatic playback PR extraction. Inspect dependencies
+and reproduce/isolate the audible issue before applying a fix. Existing audio
+code explicitly enforces mute/defaultMuted/volume, but also contains speed/source
+muting policy; the latter is a separate behavior decision, not an implicit part
+of fixing doubled audio. Keep fullscreen, seeking/synchronization and recovery
+separable when genuinely independent; retain necessary transport invariants in
+one coherent change rather than splitting them only to hit a line target. No
+small final playback size or echo fix is established yet. No application edits,
+new PRs, external messages or package builds were performed in this review.
+
 ## First owner results for the maintainer's camera branch (2026-12-14)
 
 Owner reports against the delivered upstream camera candidate c27cfa2,
