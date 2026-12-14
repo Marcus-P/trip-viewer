@@ -209,3 +209,40 @@ publication steps, but cannot rule out a pre-existing partial activation or
 another application's destination files. Existing targets and all source data
 must be preserved until the actual layout is known. A stopped `--apply` can
 leave its private lock file; diagnosis itself creates nothing.
+
+## Retain an additional scan-only destination database
+
+The owner reviewed a concrete collision: the target already contained schema-13
+main/extension data with four trips/39 segments and metadata for the same
+recordings, but no timelapse jobs, annotations, places, bookmarks or raw GPS
+checkpoints. The prepared owner retained four trips/40 segments (including the
+external record), all 27 rendered jobs, 117 metadata entries and 39 checkpoints.
+These are distinct saved versions; matching row counts alone never authorize
+replacement or merging.
+
+For this reviewed case, add `--retain-existing-database` to `--apply` (or to a
+check-only invocation). The helper requires known table layouts, no live
+journals, zero target render jobs/annotations/scan results/bookmarks/merge
+receipts, and original recording references covered by the prepared owner's
+full-path inventory. Additional manual grouping must already be represented
+by the prepared grouping. Unknown tables, new recordings or unique user data
+cause refusal. Existing derived GPS/metadata is retained in the exact backup;
+it is not guessed into the prepared owner's clocks or trip groups.
+
+After verifying the source, prepared data and renders, an activation journal
+records the existing target's checksums and original root context. The entire
+old `.tripviewer` directory is atomically renamed, without replacement, into
+`previous-target-database` inside the private stage. This preserves both database
+files byte-for-byte; nothing is deleted. Only then are the already prepared
+renders and database directory published. Permission restrictions from both
+source and retained target are respected. Settings are updated last.
+
+A stopped run can resume even if the old directory rename completed before its
+journal-state update. Retained hashes are checked, and open handles to the
+retained/staged databases also block publication. New target collisions or
+changes to the backup cause refusal rather than an overwrite. A completed retry
+reports `previous_target_database_retained: true` when the saved checksum set
+still matches. Keep the private recovery directory and the original Home owner
+until real playback/GPS acceptance; no source or backup cleanup is performed.
+The old target is a recovery version, not an automatically merged second live
+owner. Its recorded root context must be respected when restoring it.

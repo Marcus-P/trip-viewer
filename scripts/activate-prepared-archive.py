@@ -24,6 +24,7 @@ import time
 
 DATABASES = ('tripviewer.db', 'archive-extras-v1.sqlite')
 JOURNAL = 'ACTIVATION.json'
+DESTINATION_BACKUP = 'previous-target-database'
 
 
 class ActivationError(Exception):
@@ -120,7 +121,7 @@ def exclusive_activation(stage):
         os.close(fd)
 
 
-def assert_closed(source, target):
+def assert_closed(source, target, extra_roots=()):
     for proc in Path('/proc').iterdir():
         if not proc.name.isdigit() or int(proc.name) == os.getpid():
             continue
@@ -134,7 +135,8 @@ def assert_closed(source, target):
                     opened = Path(os.readlink(fd))
                 except OSError:
                     continue
-                if opened in {root / '.tripviewer' / name for root in (source, target) for name in DATABASES}:
+                if opened in ({root / '.tripviewer' / name for root in (source, target) for name in DATABASES}
+                              | {root / name for root in extra_roots for name in DATABASES}):
                     raise ActivationError('A database tool still has this archive open. Close it before activation.')
         except (FileNotFoundError, PermissionError, ProcessLookupError):
             continue
@@ -206,12 +208,88 @@ def location(stage_path, target_path, resuming, role="archive"):
     return directory(stage_path)
 
 
-def verify(stage, source, target, manifest, journal, progress):
-    assert_closed(source, target)
+def archive_tables(db):
+    return {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+
+
+def recorded_rows(db, table):
+    if table not in archive_tables(db):
+        return []
+    return list(db.execute('SELECT * FROM ' + table + ' ORDER BY rowid'))
+
+
+def validate_destination_candidate(root, prepared, target):
+    directory(root)
+    require({path.name for path in root.iterdir()} == set(DATABASES), 'Existing target has additional files or journals; retained data needs review.')
+    for name in DATABASES:
+        regular(root / name)
+    info = {'directory': DESTINATION_BACKUP, 'original_root': str(target),
+            'file_sha256': {name: digest(root / name) for name in DATABASES}, 'row_counts': {}}
+    allowed_main = {'trips', 'segments', 'timelapse_jobs', 'tags', 'places', 'scan_runs', 'trip_gps', 'manual_trip_merges'}
+    allowed_extra = {'metadata_cache_v1', 'gps_segment_checkpoints', 'trip_gps_provenance',
+                     'trip_bookmarks', 'media_health_ranges', 'trip_merge_receipts'}
+    with closing(connection(prepared / 'tripviewer.db')) as main, closing(connection(prepared / 'archive-extras-v1.sqlite')) as extra:
+        known_paths = {original_path(target, row[0]) for row in main.execute("SELECT master_path FROM segments WHERE master_path != ''")}
+        known_paths.update(original_path(target, row[0]) for row in extra.execute('SELECT file_path FROM metadata_cache_v1'))
+        with closing(connection(root / 'tripviewer.db')) as old:
+            require(old.execute('PRAGMA user_version').fetchone()[0] == 13, 'Existing target shared schema is not 13.')
+            require(old.execute('PRAGMA quick_check').fetchall() == [('ok',)], 'Existing target consistency check failed.')
+            names = archive_tables(old)
+            require({'trips', 'segments', 'timelapse_jobs'} <= names <= allowed_main, 'Unknown existing target tables require review.')
+            for table in ('timelapse_jobs', 'tags', 'places', 'scan_runs'):
+                require(not recorded_rows(old, table), 'Existing target has rendered jobs, annotations or scan results requiring a merge review; nothing was displaced.')
+            for path, in old.execute('SELECT master_path FROM segments'):
+                require(path and original_path(target, path) in known_paths, 'Existing target references recordings not covered by the prepared archive.')
+            if 'manual_trip_merges' in names and recorded_rows(old, 'manual_trip_merges'):
+                existing_merges = set(old.execute('SELECT absorbed_trip_id,primary_trip_id FROM manual_trip_merges'))
+                prepared_merges = set(main.execute('SELECT absorbed_trip_id,primary_trip_id FROM manual_trip_merges')) if 'manual_trip_merges' in archive_tables(main) else set()
+                require(existing_merges <= prepared_merges, 'Existing target has additional manual grouping requiring a merge review.')
+            for table in ('trips', 'segments', 'trip_gps'):
+                if table in names:
+                    info['row_counts'][table] = old.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
+        with closing(connection(root / 'archive-extras-v1.sqlite')) as old:
+            require(old.execute('PRAGMA user_version').fetchone()[0] == 1, 'Existing target extension schema is not 1.')
+            require(old.execute('PRAGMA quick_check').fetchall() == [('ok',)], 'Existing target extension consistency check failed.')
+            require(archive_tables(old) <= allowed_extra, 'Unknown target extension data requires review.')
+            for table in ('trip_bookmarks', 'trip_merge_receipts'):
+                require(not recorded_rows(old, table), 'Existing target has bookmarks or merge history requiring a merge review; nothing was displaced.')
+            for table in sorted(archive_tables(old)):
+                info['row_counts'][table] = old.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
+    return info
+
+
+def validate_retained_directory(root, plan):
+    directory(root)
+    require({path.name for path in root.iterdir()} == set(DATABASES), 'Retained target inventory changed; all copies were kept for review.')
+    require(set(plan['file_sha256']) == set(DATABASES), 'Invalid previous-target recovery inventory.')
+    for name in DATABASES:
+        require(digest(root / name) == encoded_hash(plan['file_sha256'][name]), 'Existing target changed during activation; its data was retained for review.')
+
+
+def retention_location(stage, target, plan):
+    require(plan['directory'] == DESTINATION_BACKUP and plan['original_root'] == str(target), 'Previous-target recovery location does not match this archive.')
+    backup = stage / DESTINATION_BACKUP
+    if backup.exists():
+        validate_retained_directory(backup, plan)
+        return backup
+    require((stage / 'prepared/.tripviewer').exists(), 'The previous target backup is missing after publication.')
+    validate_retained_directory(target / '.tripviewer', plan)
+    return target / '.tripviewer'
+
+
+def verify(stage, source, target, manifest, journal, progress, destination_backup=None):
+    assert_closed(source, target, (stage / 'prepared/.tripviewer', stage / DESTINATION_BACKUP))
     source_db = directory(source / '.tripviewer')
     directory(source / 'Timelapses')
     staged_root = directory(stage / 'prepared')
-    db_root = location(staged_root / '.tripviewer', target / '.tripviewer', journal is not None, 'database')
+    if destination_backup:
+        retained = retention_location(stage, target, destination_backup)
+    else:
+        retained = None
+    if retained == target / '.tripviewer':
+        db_root = directory(staged_root / '.tripviewer')
+    else:
+        db_root = location(staged_root / '.tripviewer', target / '.tripviewer', journal is not None, 'database')
     render_root = location(staged_root / 'Timelapses', target / 'Timelapses', journal is not None, 'render')
     for root in (source_db, db_root):
         require({path.name for path in root.iterdir()} == set(DATABASES), 'Unknown database files or live journals require inspection first.')
@@ -406,14 +484,19 @@ def diagnose(stage, settings):
         report['source_databases'][name] = {'matches_preparation': matches,
             'snapshot_checksum_valid': snapshot_matches, 'logical_contents_match_snapshot': logical}
     try:
-        assert_closed(source, target)
+        assert_closed(source, target, (stage / 'prepared/.tripviewer', stage / DESTINATION_BACKUP))
         report['applications_closed'] = True
     except ActivationError:
         report['applications_closed'] = False
     state = journal.get('state') if journal else None
-    known_states = ('checked', 'renders_published', 'archive_published', 'complete')
+    known_states = ('checked', 'destination_retained', 'renders_published', 'archive_published', 'complete')
     report['journal'] = {'exists': journal is not None,
                          'state': state if state in known_states else 'unrecognized' if journal else None}
+    if journal and journal.get('destination_backup'):
+        retained = database_summary(stage / DESTINATION_BACKUP, journal['destination_backup']['file_sha256'])
+        for details in retained.get('databases', {}).values():
+            details['matches_retention_checksum'] = details.pop('matches_prepared_checksum')
+        report['retained_destination_database'] = retained
     data = read_json(settings)
     root = data.get('last_archive')
     report['test_settings'] = {'schema_version': data.get('schema_version') if type(data.get('schema_version')) is int else None,
@@ -426,38 +509,54 @@ def settings_hash(path):
     return digest(path)
 
 
-def result(manifest, activated, already=False):
+def result(manifest, activated, already=False, journal=None):
     report = manifest['report']
-    return {'activated': activated, 'already_activated': already, 'source_retained': all((Path(manifest['source']) / '.tripviewer' / name).is_file() for name in DATABASES) and (Path(manifest['source']) / 'Timelapses').is_dir(),
+    output = {'activated': activated, 'already_activated': already, 'source_retained': all((Path(manifest['source']) / '.tripviewer' / name).is_file() for name in DATABASES) and (Path(manifest['source']) / 'Timelapses').is_dir(),
             'shared_schema': 13, 'trips_preserved': report['trips_preserved'],
             'segments_preserved': report['segments_preserved'],
             'outside_target_segments_preserved': report['outside_target_segments_preserved'],
             'verified_render_files': report['verified_render_files'],
             'verified_render_bytes': report['verified_render_bytes'],
             'recalculation_performed': False}
+    if journal and journal.get('destination_backup'):
+        plan = journal['destination_backup']
+        backup = Path(manifest['target']) / report['stage_directory'] / DESTINATION_BACKUP
+        output['previous_target_database_retained'] = backup.is_dir() and all(safe_file_hash(backup / name) == plan['file_sha256'][name] for name in DATABASES)
+        output['previous_target_trips'] = plan['row_counts'].get('trips', 0)
+        output['previous_target_segments'] = plan['row_counts'].get('segments', 0)
+    return output
 
 
-def activate(stage, settings, apply=False, progress=False):
+def activate(stage, settings, apply=False, progress=False, retain_existing_database=False):
     stage, source, target, manifest, manifest_hash, settings, journal = load_plan(stage, settings)
     if journal and journal['state'] == 'complete':
         directory(target / '.tripviewer')
         directory(target / 'Timelapses')
-        return result(manifest, True, already=True)
+        return result(manifest, True, already=True, journal=journal)
     if not apply:
         planned_settings(regular(settings).read_bytes(), target, 0)
-        verify(stage, source, target, manifest, journal, progress)
+        plan = journal.get('destination_backup') if journal else None
+        if plan is None and retain_existing_database and (target / '.tripviewer').exists():
+            require(journal is None and not (stage / DESTINATION_BACKUP).exists(), 'An unrelated or interrupted target backup needs review.')
+            plan = validate_destination_candidate(target / '.tripviewer', stage / 'prepared/.tripviewer', target)
+        verify(stage, source, target, manifest, journal, progress, plan)
         return result(manifest, False)
     with exclusive_activation(stage):
         # Re-read after acquiring the lock: another activation might have ended.
         stage, source, target, manifest, manifest_hash, settings, journal = load_plan(stage, settings)
         if journal and journal['state'] == 'complete':
-            return result(manifest, True, already=True)
+            return result(manifest, True, already=True, journal=journal)
         if journal is None:
             before = regular(settings).read_bytes()
             after = planned_settings(before, target, int(time.time() * 1000))
         else:
             require(settings_hash(settings) in {journal['settings_before_sha256'], journal['settings_after_sha256']}, 'Test settings changed during an incomplete activation; retained settings require review.')
-        db_root, render_root = verify(stage, source, target, manifest, journal, progress)
+        plan = journal.get('destination_backup') if journal else None
+        if plan is None and retain_existing_database and (target / '.tripviewer').exists():
+            require(journal is None and not (stage / DESTINATION_BACKUP).exists(), 'An unrelated or interrupted target backup needs review.')
+            assert_closed(source, target, (stage / 'prepared/.tripviewer',))
+            plan = validate_destination_candidate(target / '.tripviewer', stage / 'prepared/.tripviewer', target)
+        db_root, render_root = verify(stage, source, target, manifest, journal, progress, plan)
         if journal is None:
             require(regular(settings).read_bytes() == before, 'Test settings changed during validation; no activation was started.')
             journal = {'version': 1, 'state': 'checked', 'manifest_sha256': manifest_hash,
@@ -466,12 +565,25 @@ def activate(stage, settings, apply=False, progress=False):
                        'settings_after_base64': base64.b64encode(after).decode(),
                        'settings_before_sha256': hashlib.sha256(before).hexdigest(),
                        'settings_after_sha256': hashlib.sha256(after).hexdigest()}
+            if plan:
+                journal['destination_backup'] = plan
             save_journal(stage, journal, replace=False)
         before = base64.b64decode(journal['settings_before_base64'], validate=True)
         after = base64.b64decode(journal['settings_after_base64'], validate=True)
         require(hashlib.sha256(before).hexdigest() == journal['settings_before_sha256'] and hashlib.sha256(after).hexdigest() == journal['settings_after_sha256'], 'Settings recovery data is damaged.')
-        assert_closed(source, target)
+        assert_closed(source, target, (db_root, stage / DESTINATION_BACKUP))
+        if plan:
+            retained = retention_location(stage, target, plan)
+            if retained == target / '.tripviewer':
+                move_no_replace(retained, stage / DESTINATION_BACKUP)
+                validate_retained_directory(stage / DESTINATION_BACKUP, plan)
+            journal['state'] = 'destination_retained'
+            save_journal(stage, journal)
         retain_published_modes(source, db_root, render_root, target)
+        if plan and db_root != target / '.tripviewer':
+            retain_source_mode(stage / DESTINATION_BACKUP, db_root)
+            for name in DATABASES:
+                retain_source_mode(stage / DESTINATION_BACKUP / name, db_root / name)
         if render_root != target / 'Timelapses':
             move_no_replace(render_root, target / 'Timelapses')
         journal['state'] = 'renders_published'
@@ -480,14 +592,14 @@ def activate(stage, settings, apply=False, progress=False):
             move_no_replace(db_root, target / '.tripviewer')
         journal['state'] = 'archive_published'
         save_journal(stage, journal)
-        assert_closed(source, target)
+        assert_closed(source, target, (stage / DESTINATION_BACKUP,))
         current = settings_hash(settings)
         require(current in {journal['settings_before_sha256'], journal['settings_after_sha256']}, 'Test settings changed before publication; original archive retained.')
         if current != journal['settings_after_sha256']:
             atomic_write(settings, after, replace=True)
         journal['state'] = 'complete'
         save_journal(stage, journal)
-        return result(manifest, True)
+        return result(manifest, True, journal=journal)
 
 
 def main():
@@ -497,9 +609,10 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--apply', action='store_true')
     mode.add_argument('--diagnose', action='store_true')
+    parser.add_argument('--retain-existing-database', action='store_true', help='Retain a covered scan-only target database in the private recovery stage before publication.')
     args = parser.parse_args()
     try:
-        report = diagnose(args.stage, args.settings) if args.diagnose else activate(args.stage, args.settings, args.apply, progress=True)
+        report = diagnose(args.stage, args.settings) if args.diagnose else activate(args.stage, args.settings, args.apply, progress=True, retain_existing_database=args.retain_existing_database)
     except (ActivationError, OSError, sqlite3.Error, ValueError, KeyError, TypeError) as error:
         # Never include paths or payloads from SQLite/OS/JSON exception messages.
         message = str(error) if isinstance(error, ActivationError) else 'Activation stopped. Source archive retained; rerun the same command with all apps closed or report this failure.'

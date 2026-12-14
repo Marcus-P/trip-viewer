@@ -6,6 +6,44 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Reviewed duplicate target database; retained cutover (2026-12-14)
+
+Owner diagnosis resolves the layout: both prepared and destination DB directories
+exist, only prepared renders exist, source/snapshots/prepared DB hashes match,
+apps are closed and no activation journal exists. Prepared: 4 trips/40 segments,
+27 jobs,117 metadata,39 checkpoints,2 receipts. Destination: 4 trips/39 segments,
+0 jobs/tags/places/bookmarks,117 metadata,0 checkpoints and no receipt table.
+Its exact origin is not established; do not call it empty or safe to delete.
+Test settings version 0 remember neither old nor new owner, which is valid.
+
+Added explicit `--retain-existing-database` for this reviewed scan-only collision.
+Before moving anything, validate known schemas/tables, zero target user/render/
+scan results, represented grouping and full physical recording-path coverage.
+Preserve any derived target GPS/metadata bytes in a private, journaled
+`previous-target-database` directory. No content is merged by basename, time or
+row-count similarity. Publish the verified prepared owner only after retaining
+the entire old target directory. Original Home data and all renders remain
+untouched. No schema change, video copy, encoding or GPS extraction.
+
+35 focused Python tests passed: the earlier activation/diagnosis suite plus
+retention without mutation in check-only mode, byte-exact backup and derived
+GPS retention, permission restrictions, interrupted retention/publication,
+recovery-copy changes, covered/uncovered recording references, unique user
+annotations/bookmarks/render/grouping refusal and an actual open retained-DB
+child process. End-to-end synthetic acceptance used a fresh exact rc.9-native
+stage and reproduced destination 4/39/0 versus prepared 4/40/27 with117 metadata,
+zero destination checkpoints and a missing older receipt table. Both source DBs
+and displaced DB hashes were unchanged; new counts/renders/profile root and
+idempotent retry passed. These checks are not owner cutover acceptance.
+
+No new app build or installer needed. Next: owner keeps all app/DB tools closed,
+runs the pinned activation helper with --apply --retain-existing-database against
+the existing stage, then uses the already downloaded rc.9 app to verify the
+exact target view, existing playback and GPS. Return aggregate console JSON;
+never upload private recovery manifests. Retain Home and both recovery versions
+until acceptance. If a stricter local check finds additional target edits or
+unknown data, stop and investigate rather than overriding the guard.
+
 ## Activation layout refusal; local diagnosis required (2026-12-14)
 
 Owner's activation returned `activated:false`, `source_retained:true` and the

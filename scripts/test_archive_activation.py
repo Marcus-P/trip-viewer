@@ -159,6 +159,179 @@ class ArchiveActivationTests(unittest.TestCase):
         self.assertFalse(status['snapshot_checksum_valid'])
         self.assertIsNone(status['logical_contents_match_snapshot'])
 
+    def scan_target(self):
+        root = self.target / '.tripviewer'
+        root.mkdir()
+        for name in activation.DATABASES:
+            (root / name).write_bytes((self.db / name).read_bytes())
+        with sqlite3.connect(root / 'tripviewer.db') as db:
+            db.execute("DELETE FROM segments WHERE id='outside'")
+            db.execute('CREATE TABLE timelapse_jobs(status TEXT)')
+            db.execute('CREATE TABLE tags(note TEXT)')
+            db.execute('CREATE TABLE places(note TEXT)')
+            db.execute('CREATE TABLE scan_runs(note TEXT)')
+        return root
+
+    def retain_apply(self):
+        return activation.activate(self.stage, self.settings, apply=True, retain_existing_database=True)
+
+    def test_retains_covered_scan_target_byte_for_byte_before_publication(self):
+        old = self.scan_target()
+        before = {name: sha(old / name) for name in activation.DATABASES}
+        old.chmod(0o700)
+        result = self.retain_apply()
+        self.assertTrue(result['activated'])
+        self.assertTrue(result['previous_target_database_retained'])
+        self.assertEqual(result['previous_target_segments'], 1)
+        self.assertEqual({name: sha(self.stage / activation.DESTINATION_BACKUP / name) for name in activation.DATABASES}, before)
+        self.assertEqual((self.target / '.tripviewer').stat().st_mode & 0o777, 0o700)
+        with sqlite3.connect(self.target / '.tripviewer/tripviewer.db') as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM segments').fetchone()[0], 2)
+        self.assert_source_unchanged()
+        self.assertTrue(self.retain_apply()['already_activated'])
+        report = activation.diagnose(self.stage, self.settings)
+        self.assertTrue(report['retained_destination_database']['databases']['tripviewer.db']['matches_retention_checksum'])
+
+    def test_previous_target_derived_gps_is_preserved_in_recovery_copy(self):
+        old = self.scan_target()
+        with sqlite3.connect(old / 'tripviewer.db') as db:
+            db.execute('CREATE TABLE trip_gps(trip_id TEXT,points_json TEXT)')
+            db.execute("INSERT INTO trip_gps VALUES('inside','old derived payload')")
+        before = sha(old / 'tripviewer.db')
+        self.assertTrue(self.retain_apply()['activated'])
+        retained = self.stage / activation.DESTINATION_BACKUP / 'tripviewer.db'
+        self.assertEqual(sha(retained), before)
+        with sqlite3.connect(retained) as db:
+            self.assertEqual(db.execute('SELECT points_json FROM trip_gps').fetchone()[0], 'old derived payload')
+
+    def test_additional_target_grouping_is_not_silently_displaced(self):
+        old = self.scan_target()
+        with sqlite3.connect(old / 'tripviewer.db') as db:
+            db.execute('CREATE TABLE manual_trip_merges(absorbed_trip_id TEXT,primary_trip_id TEXT,created_ms INTEGER)')
+            db.execute("INSERT INTO manual_trip_merges VALUES('other','inside',0)")
+        with self.assertRaises(activation.ActivationError):
+            self.retain_apply()
+        self.assertTrue(old.is_dir())
+        self.assertFalse((self.stage / activation.DESTINATION_BACKUP).exists())
+
+    def test_retention_check_only_does_not_move_existing_target(self):
+        old = self.scan_target()
+        before = sha(old / 'tripviewer.db')
+        result = activation.activate(self.stage, self.settings, retain_existing_database=True)
+        self.assertFalse(result['activated'])
+        self.assertEqual(sha(old / 'tripviewer.db'), before)
+        self.assertFalse((self.stage / activation.DESTINATION_BACKUP).exists())
+        self.assertFalse((self.stage / activation.JOURNAL).exists())
+
+    def test_recovery_after_retaining_target_before_state_update(self):
+        old = self.scan_target()
+        before = sha(old / 'tripviewer.db')
+        original = activation.move_no_replace
+        def interrupted(source, target):
+            original(source, target)
+            if target == self.stage / activation.DESTINATION_BACKUP:
+                raise OSError('synthetic interruption after target retention')
+        with mock.patch.object(activation, 'move_no_replace', side_effect=interrupted):
+            with self.assertRaises(OSError):
+                self.retain_apply()
+        self.assertEqual(sha(self.stage / activation.DESTINATION_BACKUP / 'tripviewer.db'), before)
+        self.assertFalse(old.exists())
+        self.assertEqual(self.settings.read_bytes(), self.settings_before)
+        self.assertTrue(self.retain_apply()['activated'])
+        self.assert_source_unchanged()
+
+    def test_recovery_after_new_database_publication_with_old_target_retained(self):
+        self.scan_target()
+        original = activation.move_no_replace
+        def interrupted(source, target):
+            original(source, target)
+            if target == self.target / '.tripviewer':
+                raise OSError('synthetic interruption after archive publication')
+        with mock.patch.object(activation, 'move_no_replace', side_effect=interrupted):
+            with self.assertRaises(OSError):
+                self.retain_apply()
+        self.assertTrue((self.stage / activation.DESTINATION_BACKUP).is_dir())
+        self.assertTrue(self.retain_apply()['activated'])
+        self.assert_source_unchanged()
+
+    def test_unique_target_annotations_are_not_displaced(self):
+        old = self.scan_target()
+        with sqlite3.connect(old / 'tripviewer.db') as db:
+            db.execute("INSERT INTO tags VALUES('new user annotation')")
+        before = sha(old / 'tripviewer.db')
+        with self.assertRaises(activation.ActivationError):
+            self.retain_apply()
+        self.assertEqual(sha(old / 'tripviewer.db'), before)
+        self.assertFalse((self.stage / activation.DESTINATION_BACKUP).exists())
+        self.assert_source_unchanged()
+
+    def test_uncovered_target_recordings_are_not_displaced(self):
+        old = self.scan_target()
+        with sqlite3.connect(old / 'tripviewer.db') as db:
+            db.execute("INSERT INTO segments VALUES('different','different-recording.mp4')")
+        with self.assertRaises(activation.ActivationError):
+            self.retain_apply()
+        self.assertTrue(old.is_dir())
+        self.assertFalse((self.stage / activation.DESTINATION_BACKUP).exists())
+
+    def test_target_bookmarks_and_render_jobs_are_not_displaced(self):
+        old = self.scan_target()
+        with sqlite3.connect(old / 'archive-extras-v1.sqlite') as db:
+            db.execute('CREATE TABLE trip_bookmarks(trip_id TEXT,time_ms INTEGER)')
+            db.execute("INSERT INTO trip_bookmarks VALUES('inside',500)")
+        with self.assertRaises(activation.ActivationError):
+            self.retain_apply()
+        self.assertTrue(old.is_dir())
+        with sqlite3.connect(old / 'archive-extras-v1.sqlite') as db:
+            db.execute('DELETE FROM trip_bookmarks')
+        with sqlite3.connect(old / 'tripviewer.db') as db:
+            db.execute("INSERT INTO timelapse_jobs VALUES('done')")
+        with self.assertRaises(activation.ActivationError):
+            self.retain_apply()
+        self.assertFalse((self.stage / activation.DESTINATION_BACKUP).exists())
+
+    def test_open_retained_database_blocks_resume(self):
+        self.scan_target()
+        original = activation.move_no_replace
+        def interrupted(source, target):
+            original(source, target)
+            if target == self.stage / activation.DESTINATION_BACKUP:
+                raise OSError('synthetic interruption')
+        with mock.patch.object(activation, 'move_no_replace', side_effect=interrupted):
+            with self.assertRaises(OSError):
+                self.retain_apply()
+        retained = self.stage / activation.DESTINATION_BACKUP / 'tripviewer.db'
+        child = subprocess.Popen([sys.executable, '-c',
+            "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); print('ready',flush=True); sys.stdin.read()",
+            str(retained)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(child.stdout.readline().strip(), 'ready')
+            with self.assertRaises(activation.ActivationError):
+                self.retain_apply()
+            self.assertFalse((self.target / '.tripviewer').exists())
+        finally:
+            child.stdin.close()
+            child.wait(timeout=5)
+            child.stdout.close()
+        self.assertTrue(self.retain_apply()['activated'])
+
+    def test_retention_refuses_changed_recovery_copy_on_resume(self):
+        self.scan_target()
+        original = activation.move_no_replace
+        def interrupted(source, target):
+            original(source, target)
+            if target == self.stage / activation.DESTINATION_BACKUP:
+                raise OSError('synthetic interruption')
+        with mock.patch.object(activation, 'move_no_replace', side_effect=interrupted):
+            with self.assertRaises(OSError):
+                self.retain_apply()
+        retained = self.stage / activation.DESTINATION_BACKUP / 'tripviewer.db'
+        with sqlite3.connect(retained) as db:
+            db.execute("INSERT INTO trips VALUES('changed')")
+        with self.assertRaises(activation.ActivationError):
+            self.retain_apply()
+        self.assertFalse((self.target / '.tripviewer').exists())
+
     def test_check_only_does_not_publish_directories_or_change_settings(self):
         result = activation.activate(self.stage, self.settings)
         self.assertFalse(result['activated'])
