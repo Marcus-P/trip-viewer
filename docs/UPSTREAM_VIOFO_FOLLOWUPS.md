@@ -6,7 +6,7 @@ test target; this is separate from ongoing fork0.15 development.
 
 | Work | Base and scope | State |
 | --- | --- | --- |
-| Camera acceptance | [chrisl8/viofo-support](https://github.com/chrisl8/trip-viewer/tree/c27cfa2c68968ccf45ff3ae558ee885d7db61d97); parser, GPS/parking/RO, sparse non-VIOFO tracks and VIOFO parking trip boundaries | Source checks pass; A229/A129 camera checks pending |
+| Camera acceptance | [chrisl8/viofo-support](https://github.com/chrisl8/trip-viewer/tree/c27cfa2c68968ccf45ff3ae558ee885d7db61d97); parser, GPS/parking/RO, sparse non-VIOFO tracks and VIOFO parking trip boundaries | Source checks pass; partial A2292CH/3CH playback/parking-GPS acceptance with audible echo open; RO/trip boundaries and new-branch A129 checks pending |
 | Linux media startup | [contrib/linux-media-env](https://github.com/Marcus-P/trip-viewer/tree/contrib/linux-media-env), upstream main base;3files/+122 | Original @gubiq implementation/authorship retained;3native tests pass; new-base AppImage gate pending |
 | NVENC verification | [contrib/nvenc-runtime-check](https://github.com/Marcus-P/trip-viewer/tree/contrib/nvenc-runtime-check), upstream main base;3source files/+216/-24 | Isolated from camera/cache/playback changes;99focused tests and synthetic CPU encode/decode pass; no physical NVIDIA certification |
 | Protected indicators | [contrib/protected-clip-indicators](https://github.com/Marcus-P/trip-viewer/tree/contrib/protected-clip-indicators), camera branch base;2files/+10 | Trip count and persistent amber outline; TypeScript/25frontend tests pass; visual acceptance pending |
@@ -40,6 +40,15 @@ segments may still use the old selection color until the separate indicator PR.
 No long timelapse re-encoding or new recordings are requested. Report exact
 source/package, OS, camera and observed results; automated tests do not establish
 hardware synchronization or validate the other contributor's camera.
+
+Owner's first Ubuntu results confirm two-/three-channel playback, seeking,
+play/pause and visually synchronized three-channel playback after fullscreen
+play/pause. Parking locations show the expected initial fix then a fixed grey
+marker. Doubled parking announcements after seeking and echo in indicators/music
+remain open. The source intends only the primary panel to be audible; runtime
+cause and picture drift are not established by the audio observation alone.
+This is partial acceptance, not a clean synchronization/audio sign-off. Explicit
+RO recognition and drive/parking trip boundaries still need a reported result.
 
 ## GPS-cache issue draft — not posted
 

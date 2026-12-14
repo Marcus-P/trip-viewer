@@ -6,6 +6,32 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## First owner results for the maintainer's camera branch (2026-12-14)
+
+Owner reports against the delivered upstream camera candidate c27cfa2,
+version0.3.4-rc.49250135809 on Ubuntu: both parking recordings play and remain
+visible. The parking position appears initially, then becomes grey and stays
+fixed as expected. The precise freshness interval was not established in this
+report. Ordinary two- and three-channel playback, timeline seeking and play/pause
+work; after fullscreen play/pause, three-channel pictures appear synchronized.
+
+Open finding: after seeking in the parking recordings, the owner hears the
+parking announcement twice and interprets this as drift. Indicators and music
+also sound doubled/reverberant during the other playback checks. Record that
+audible result without treating it alone as proof of picture drift or dismissing
+the owner's observation. Source inspection finds exactly one intended audible
+panel: VideoGrid passes isMaster only to effectivePrimary; ChannelPanel renders
+muted={!isMaster}. No code elsewhere writes muted/volume. This rules out a
+deliberate all-camera-audio policy, not a runtime mute/decoder problem, embedded
+source audio issue or another audible instance. Runtime cause remains unverified.
+
+No playback correction, package rebuild or external message was performed for
+this report. Keep it with the requested separate playback follow-up; do not
+silently add changes to the baseline camera test. No complete synchronization/
+audio acceptance is claimed. Explicit RO recognition and drive/parking trip
+boundary results are still unreported. The other contributor's new-branch
+hardware result remains pending.
+
 ## Owner stopped relocation work; upstream VIOFO review takes priority (2026-12-14)
 
 The owner reported successful activation: schema13,4trips/40segments and all27
