@@ -15,6 +15,13 @@ fixed as expected. The precise freshness interval was not established in this
 report. Ordinary two- and three-channel playback, timeline seeking and play/pause
 work; after fullscreen play/pause, three-channel pictures appear synchronized.
 
+Follow-up owner confirmation: new recordings including a parking clip were added
+to the existing test archive. Opening the delivered candidate automatically
+created separate driving and parking trips. The maintainer's new mode-boundary
+rule is therefore confirmed with real footage in that startup/discovery case;
+no manual split was required. This does not establish regrouping behavior for
+all previously saved/merged archives or validate the other camera's footage.
+
 Open finding: after seeking in the parking recordings, the owner hears the
 parking announcement twice and interprets this as drift. Indicators and music
 also sound doubled/reverberant during the other playback checks. Record that
@@ -28,9 +35,9 @@ source audio issue or another audible instance. Runtime cause remains unverified
 No playback correction, package rebuild or external message was performed for
 this report. Keep it with the requested separate playback follow-up; do not
 silently add changes to the baseline camera test. No complete synchronization/
-audio acceptance is claimed. Explicit RO recognition and drive/parking trip
-boundary results are still unreported. The other contributor's new-branch
-hardware result remains pending.
+audio acceptance is claimed. Explicit RO recognition is still unreported;
+drive/parking trip separation is now confirmed as described above. The other
+contributor's new-branch hardware result remains pending.
 
 ## Owner stopped relocation work; upstream VIOFO review takes priority (2026-12-14)
 
