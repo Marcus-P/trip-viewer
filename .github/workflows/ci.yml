@@ -1,26 +1,37 @@
-name: Archive relocation Ubuntu acceptance download
+name: Upstream VIOFO branch Ubuntu acceptance download
 on:
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: archive-sidebar-015-download
+  group: chris-viofo-support-download
   cancel-in-progress: false
 jobs:
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
     env:
-      SOURCE_SHA: c73b2ca542486148458ac0719a38a7575187502e
-      RELEASE_TAG: test-0.15.0-rc.9-c73b2ca-ubuntu
+      SOURCE_SHA: c27cfa2c68968ccf45ff3ae558ee885d7db61d97
+      RELEASE_TAG: viofo-support-c27cfa2-ubuntu
       CARGO_BUILD_JOBS: '2'
       NO_STRIP: 'true'
       APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: c73b2ca542486148458ac0719a38a7575187502e
+          repository: chrisl8/trip-viewer
+          ref: c27cfa2c68968ccf45ff3ae558ee885d7db61d97
+          path: app
           fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          repository: Marcus-P/trip-viewer
+          ref: 9100d82626686576902a340e3fdef7cb94d8723a
+          path: tooling
+          fetch-depth: 1
       - uses: actions/setup-node@v5
         with:
           node-version: lts/*
@@ -28,8 +39,27 @@ jobs:
       - name: Verify the tested source and candidate metadata
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          node scripts/check-upstream.mjs
-          node scripts/check-version.mjs
+          node ../tooling/scripts/check-upstream.mjs
+          cp ../tooling/scripts/prepare-release-licenses.py ../tooling/scripts/native_diagnostics.py ../tooling/scripts/check-appimage-codecs.sh scripts/
+          cp ../tooling/THIRD_PARTY_NOTICES.md THIRD_PARTY_NOTICES.md
+          python3 - <<'PYCFG'
+          import json, os
+          from pathlib import Path
+          config = {
+              'productName': 'Trip Viewer VIOFO Support Test',
+              'version': '0.3.4-rc.' + os.environ['GITHUB_RUN_ID'],
+              'identifier': 'com.tripviewer.viofosupportcheck',
+              'app': {'windows': [{
+                  'title': 'Trip Viewer VIOFO Support c27cfa2',
+                  'width': 1280, 'height': 760, 'minWidth': 720,
+                  'minHeight': 600, 'visible': False,
+                  'backgroundColor': '#0a0a0a'
+              }]},
+              'bundle': {'createUpdaterArtifacts': False},
+              'plugins': {'updater': {'endpoints': []}}
+          }
+          Path('src-tauri/tauri.viofo-support-test.conf.json').write_text(json.dumps(config, indent=2) + '\n')
+          PYCFG
       - name: Install Ubuntu packaging dependencies
         run: |
           sudo apt-get update -qq
@@ -41,17 +71,17 @@ jobs:
         env:
           GSTREAMER_PLUGINS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer-1.0
           GSTREAMER_HELPERS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0
-        run: npm run tauri -- build --bundles appimage --config src-tauri/tauri.evidence-test.conf.json
+        run: npm run tauri -- build --bundles appimage --config src-tauri/tauri.viofo-support-test.conf.json
       - name: Normalize generated distribution permissions and finalize
         shell: bash
         run: |
           set -euo pipefail
-          APPDIR="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test.AppDir"
+          APPDIR="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer VIOFO Support Test.AppDir"
           test -x "$APPDIR/AppRun"
           chmod -R a+rX "$APPDIR"
           curl --fail --location --show-error https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o "$RUNNER_TEMP/runtime-x86_64"
           export LDAI_RUNTIME_FILE="$RUNNER_TEMP/runtime-x86_64"
-          export LDAI_OUTPUT="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.9_amd64.AppImage"
+          export LDAI_OUTPUT="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer VIOFO Support Test_portable.AppImage"
           "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir "$APPDIR"
       - name: Verify bundled codecs and prepare the portable download
         env:
@@ -59,7 +89,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          IMAGE="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test_0.15.0-rc.9_amd64.AppImage"
+          IMAGE="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer VIOFO Support Test_portable.AppImage"
           report_failure() {
             status=$?
             if [ "$status" != 0 ]; then
@@ -76,12 +106,12 @@ jobs:
           trap report_failure EXIT
           bash scripts/check-appimage-codecs.sh "$IMAGE" > "$RUNNER_TEMP/codec-check.log" 2>&1
           cat "$RUNNER_TEMP/codec-check.log"
-          OUT="$RUNNER_TEMP/archive-download/TripViewer-0.15-Test-c73b2ca"
+          OUT="$RUNNER_TEMP/archive-download/TripViewer-Viofo-Support-c27cfa2"
           mkdir -p "$OUT"
-          cp "$IMAGE" "$OUT/TripViewer-0.15-Test.AppImage"
-          chmod 755 "$OUT/TripViewer-0.15-Test.AppImage"
+          cp "$IMAGE" "$OUT/TripViewer-Viofo-Support.AppImage"
+          chmod 755 "$OUT/TripViewer-Viofo-Support.AppImage"
           cp -a release-assets "$OUT/licenses"
-          APPDIR="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage/Trip Viewer Evidence Test.AppDir"
+          APPDIR="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer VIOFO Support Test.AppDir"
           if [ -d "$APPDIR/usr/share/doc" ]; then
             tar -czf "$OUT/licenses/BUNDLED_NATIVE_COPYRIGHTS.tar.gz" -C "$APPDIR/usr/share/doc" .
           fi
@@ -90,45 +120,38 @@ jobs:
           set -euo pipefail
           cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
           if [[ ! -x squashfs-root/AppRun ]]; then
-              ./TripViewer-0.15-Test.AppImage --appimage-extract >/dev/null
+              ./TripViewer-Viofo-Support.AppImage --appimage-extract >/dev/null
           fi
           exec ./squashfs-root/AppRun "$@"
           START
           chmod 755 "$OUT/start.sh"
           cat > "$OUT/README.md" <<'README'
-          # Trip Viewer 0.15.0-rc.9 — Ubuntu test
+          # Upstream VIOFO support — isolated Ubuntu test
 
-          Ubuntu 24.04 x86_64. Let an existing encode finish before downloading/extracting
-          or starting this version. Close the previous test app and run ./start.sh.
-          Later starts need no new download or extraction. This separate Evidence Test
-          identity does not replace stable 0.14.1 and has stable-update endpoints disabled.
-          Selected archive databases are real archives; the shared schema remains 13.
+          Application source: chrisl8/trip-viewer viofo-support,
+          c27cfa2c68968ccf45ff3ae558ee885d7db61d97, without fork playback,
+          GPS-cache or Linux-media fixes. Only build tooling, test identity and
+          update configuration are overlaid. This is not fork version 0.15.
 
-          Offline preparation (close Trip Viewer first):
-          ./start.sh --prepare-archive-relocation /path/to/old/archive /path/to/recording/subtree
+          Ubuntu 24.04 x86_64. Close other Trip Viewer windows and run ./start.sh.
+          Later starts reuse the extraction. Separate com.tripviewer.viofosupportcheck
+          settings and disabled update endpoints do not replace the stable app.
+          Archive files are real and shared schema remains 13. Select the intended
+          recording folder explicitly, never Home as a substitute archive root.
 
-          This does not open the GUI, activate a new owner or change app settings.
-          It creates a private hidden staging copy below the target, preserving
-          all trips (including unrelated/missing-original records), annotations,
-          GPS/metadata/checkpoints, merge history and completed video bytes.
-          Paths/provenance and merge hashes are rebased using the existing code.
-          Original archives and recordings remain untouched; no encoding or GPS
-          extraction runs. Space/conflicts/schema are checked before copying.
-          The source must have native schema 13 and extension schema 1 with no
-          extra archive files/live journals. Existing preparations are not duplicated.
+          Check Original x1 playback/audio, seeking, fullscreen and GPS; inspect
+          parking/drive trip boundaries and RO recognition. The separate protected
+          indicator and five-second camera pairing are not included. One parking
+          location per clip and the existing grey/stale marker are expected.
+          No long timelapse encoding run is needed for this camera-branch test.
 
-          Expect activated:false and source_retained:true in the aggregate report.
-          Do not rename staging directories, delete old archives or upload the
-          local PREPARED.json recovery manifest, which contains private paths.
-          A real cutover remains separate and needs source-staleness and remembered
-          root handling. The normal GUI remains available with no arguments.
-
-          Codex assisted with development and verification. Original upstream/contributor
-          authorship, MIT/dependency/native notices are included in licenses/.
+          Source notices and contributor authorship are retained in licenses/.
+          Codex assisted preparation and automated verification, not hardware acceptance.
           README
-          printf 'Trip Viewer archive preview\nVersion: 0.15.0-rc.9\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.evidencetest\nShared schema: 13\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
+          VERSION="$(node -p "require('./src-tauri/tauri.viofo-support-test.conf.json').version")"
+          printf 'Upstream VIOFO support acceptance\nVersion: %s\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.viofosupportcheck\nShared schema: 13\n' "$VERSION" "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
           (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-0.15.0-rc.9-c73b2ca-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-0.15-Test-c73b2ca
+          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-Viofo-Support-c27cfa2-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-Viofo-Support-c27cfa2
           (cd "$RUNNER_TEMP/archive-download" && sha256sum *.tar.gz > SHA256SUMS.txt)
       - name: Upload to the draft for exact-binary startup verification
         env:
@@ -137,5 +160,5 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-0.15.0-rc.9-c73b2ca-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-Viofo-Support-c27cfa2-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v0.14.1
