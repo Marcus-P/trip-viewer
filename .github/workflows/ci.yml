@@ -1,172 +1,62 @@
-name: Linux media startup Ubuntu acceptance download
+name: NVENC runtime contribution validation
 on:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: linux-media-startup-download
+  group: nvenc-runtime-validation
   cancel-in-progress: false
 jobs:
-  package:
+  validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: app
     env:
-      SOURCE_SHA: 287b915ad8b8d9075977cac56046000ef5cc3f41
-      RELEASE_TAG: linux-media-287b915-ubuntu
+      SOURCE_SHA: 7455150e953fa6c924b992405d9e748eec23f3fa
       CARGO_BUILD_JOBS: '2'
-      NO_STRIP: 'true'
-      APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
       - uses: actions/checkout@v5
         with:
           repository: Marcus-P/trip-viewer
-          ref: 287b915ad8b8d9075977cac56046000ef5cc3f41
+          ref: 7455150e953fa6c924b992405d9e748eec23f3fa
           path: app
           fetch-depth: 0
       - uses: actions/checkout@v5
         with:
           repository: Marcus-P/trip-viewer
-          ref: 9100d82626686576902a340e3fdef7cb94d8723a
+          ref: 02cc8fc22fd13fb75c96e90948b6255ecbd47a4e
           path: tooling
           fetch-depth: 1
       - uses: actions/setup-node@v5
         with:
           node-version: lts/*
       - uses: dtolnay/rust-toolchain@stable
-      - name: Verify the tested source and candidate metadata
+      - name: Verify the exact contribution and upstream ancestry
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           node ../tooling/scripts/check-upstream.mjs
-          cp ../tooling/scripts/prepare-release-licenses.py ../tooling/scripts/native_diagnostics.py ../tooling/scripts/check-appimage-codecs.sh scripts/
-          cp ../tooling/THIRD_PARTY_NOTICES.md THIRD_PARTY_NOTICES.md
-          python3 - <<'PYCFG'
-          import json, os
-          from pathlib import Path
-          config = {
-              'productName': 'Trip Viewer Linux Media Test',
-              'version': '0.3.4-rc.' + os.environ['GITHUB_RUN_ID'],
-              'identifier': 'com.tripviewer.linuxmediacheck',
-              'app': {'windows': [{
-                  'title': 'Trip Viewer Linux Media 287b915',
-                  'width': 1280, 'height': 760, 'minWidth': 720,
-                  'minHeight': 600, 'visible': False,
-                  'backgroundColor': '#0a0a0a'
-              }]},
-              'bundle': {
-                  'createUpdaterArtifacts': False,
-                  'linux': {'appimage': {'bundleMediaFramework': True}}
-              },
-              'plugins': {'updater': {'endpoints': []}}
-          }
-          Path('src-tauri/tauri.linux-media-test.conf.json').write_text(json.dumps(config, indent=2) + '\n')
-          PYCFG
-      - name: Install Ubuntu packaging dependencies
+      - name: Install native test dependencies and FFmpeg
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf xdg-utils xvfb gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-tools ffmpeg
-      - run: npm ci
-      - name: Preserve source and dependency notices
-        run: python3 scripts/prepare-release-licenses.py
-      - name: Build the isolated Ubuntu AppImage
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev ffmpeg
+      - name: Test timelapse and capability handling
+        run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib timelapse::
+      - name: Verify a real synthetic CPU encode and output decode
         env:
-          GSTREAMER_PLUGINS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer-1.0
-          GSTREAMER_HELPERS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0
-        run: npm run tauri -- build --bundles appimage --config src-tauri/tauri.linux-media-test.conf.json
-      - name: Normalize generated distribution permissions and finalize
+          TRIPVIEWER_TEST_FFMPEG: /usr/bin/ffmpeg
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib real_ffmpeg_renders_two_hevc_segments_at_8x -- --ignored --nocapture
+      - name: Record the exact tested scope
         shell: bash
         run: |
-          set -euo pipefail
-          APPDIR="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer Linux Media Test.AppDir"
-          test -x "$APPDIR/AppRun"
-          chmod -R a+rX "$APPDIR"
-          curl --fail --location --show-error https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o "$RUNNER_TEMP/runtime-x86_64"
-          export LDAI_RUNTIME_FILE="$RUNNER_TEMP/runtime-x86_64"
-          export LDAI_OUTPUT="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer Linux Media Test_portable.AppImage"
-          "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir "$APPDIR"
-      - name: Verify bundled codecs and prepare the portable download
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          IMAGE="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer Linux Media Test_portable.AppImage"
-          report_failure() {
-            status=$?
-            if [ "$status" != 0 ]; then
-              for log in "$RUNNER_TEMP/codec-check.log" "$RUNNER_TEMP/archive-smoke.log"; do
-                if [ -f "$log" ]; then
-                  tail -n 25 "$log"
-                  echo "::error::$(tail -n 5 "$log" | tr '\n' ' ')"
-                fi
-              done
-              echo "::error::Archive verification failed with status $status"
-            fi
-            exit "$status"
-          }
-          trap report_failure EXIT
-          bash scripts/check-appimage-codecs.sh "$IMAGE" > "$RUNNER_TEMP/codec-check.log" 2>&1
-          cat "$RUNNER_TEMP/codec-check.log"
-          OUT="$RUNNER_TEMP/archive-download/TripViewer-Linux-Media-287b915"
-          mkdir -p "$OUT"
-          cp "$IMAGE" "$OUT/TripViewer-Linux-Media.AppImage"
-          chmod 755 "$OUT/TripViewer-Linux-Media.AppImage"
-          cp -a release-assets "$OUT/licenses"
-          APPDIR="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer Linux Media Test.AppDir"
-          if [ -d "$APPDIR/usr/share/doc" ]; then
-            tar -czf "$OUT/licenses/BUNDLED_NATIVE_COPYRIGHTS.tar.gz" -C "$APPDIR/usr/share/doc" .
-          fi
-          cat > "$OUT/start.sh" <<'START'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-          if [[ ! -x squashfs-root/AppRun ]]; then
-              ./TripViewer-Linux-Media.AppImage --appimage-extract >/dev/null
-          fi
-          export APPIMAGE="$PWD/TripViewer-Linux-Media.AppImage"
-          exec ./squashfs-root/AppRun "$@"
-          START
-          chmod 755 "$OUT/start.sh"
-          cat > "$OUT/README.md" <<'README'
-          # Linux media startup — isolated Ubuntu test
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## NVENC runtime verification
+          Source: $SOURCE_SHA
 
-          Application source: Marcus-P/trip-viewer contrib/linux-media-env,
-          287b915ad8b8d9075977cac56046000ef5cc3f41. Upstream main01e20d6 plus
-          the original @gubiq startup fix, with author/co-author credit retained.
-          The source contribution is only3files/+122. This main-based test does
-          not contain the separate VIOFO camera branch.
-
-          Ubuntu24.04 x86_64. Run ./start.sh; later starts reuse extraction.
-          The launcher exports APPIMAGE for the extracted portable layout so
-          host-libva startup is exercised. The test bundles GStreamer plugins,
-          uses separate com.tripviewer.linuxmediacheck settings and disables
-          update endpoints. It does not replace stable0.14.1. Shared schema13.
-          Selected archives are real data; choose a supported-camera folder
-          explicitly. The source contribution contains no packaging overrides.
-
-          Default behavior sets WEBKIT_GST_DMABUF_SINK_DISABLED=1 only if unset.
-          APPIMAGE starts preload available host libva and re-exec once.
-          TRIPVIEWER_SYSTEM_LIBVA=0 opts out of host-libva preloading.
-          Explicit WEBKIT_GST_DMABUF_SINK_DISABLED values remain respected.
-
-          Automated software-codec/native-startup checks do not certify GPU
-          driver compatibility, acceleration or physical-camera synchronization.
-          Original source/dependency/native notices are included in licenses/.
-          Codex assisted source isolation, package preparation and verification.
-          README
-          VERSION="$(node -p "require('./src-tauri/tauri.linux-media-test.conf.json').version")"
-          printf 'Linux media startup acceptance\nVersion: %s\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.linuxmediacheck\nShared schema: 13\n' "$VERSION" "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
-          (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-Linux-Media-287b915-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-Linux-Media-287b915
-          (cd "$RUNNER_TEMP/archive-download" && sha256sum *.tar.gz > SHA256SUMS.txt)
-      - name: Upload to the draft for exact-binary startup verification
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-Linux-Media-287b915-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v0.14.1
+          Independent upstream-main contribution: 3 files, +216/-24.
+          Focused timelapse tests and real synthetic CPU encode/decode passed.
+          No archive or original recording was used. No NVIDIA hardware certification.
+          No installer, updater metadata or artifacts published by this validation.
+          EOF
