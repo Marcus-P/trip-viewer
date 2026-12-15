@@ -6,7 +6,7 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
-## Independent NVENC/UI handoffs and a bounded review menu (2026-12-14)
+## Independent NVENC/UI handoffs and a bounded review menu (2026-12-14/15)
 
 Owner requested proceeding with NVENC before PR23 merges, reuse of the existing
 player where sensible, an explanation of the protected indicator, and preparation
