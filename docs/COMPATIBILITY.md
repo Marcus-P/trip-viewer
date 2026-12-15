@@ -1,5 +1,11 @@
 # Camera compatibility and validation scope
 
+The current stable 0.14.1 source retains shared schema 13; legacy fork 0.13 used
+schema 17. Camera and platform results below are evidence for their recorded
+versions, not certification of every later extraction. The
+[adoption plan](UPSTREAM_ADOPTION_PLAN.md#compatibility-and-breaking-change-assessment)
+records current source differences, old-writer risks and required round trips.
+
 ## What the maintainer has actually tested
 
 **The Marcus-P fork maintainer’s hands-on camera testing covers VIOFO A229 Pro

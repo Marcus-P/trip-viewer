@@ -9,13 +9,14 @@ updater and roadmap statements do not describe this fork automatically.
 
 ## Version boundaries and structural overview
 
-Reviewed 2026-11-28. Stable `main` is 0.13.0 (`b7d5fd6`), using shared archive
-schema 17. The 0.14 working candidate includes upstream `01e20d6` and separates
-fork-only persistence into an archive-local extension while retaining shared
-schema 13. The newer implementation is not yet a stable-main release. The
-[current status index](docs/PROJECT_STATE.md) distinguishes packaged, local and
-owner-validated work; uncommitted recording-context fixes are not in its latest
-downloadable package.
+Reviewed 2026-12-15. Published stable `main` and `develop` are 0.14.1
+(`da60b752`), including upstream main `01e20d6a`. They retain shared archive
+schema 13 and store fork additions in an archive-local extension. Legacy 0.13
+used shared schema 17. The separate 0.15.0-rc.9 working source adds archive
+collections and scoped views; it is not the stable release and has unresolved
+ownership/path cases. The [current status index](docs/PROJECT_STATE.md) separates
+source, package and owner acceptance. The [optional adoption plan](docs/UPSTREAM_ADOPTION_PLAN.md)
+identifies independent upstream contributions and their compatibility boundaries.
 
 ```mermaid
 flowchart TB
@@ -84,7 +85,7 @@ bookmarks. Individual files have segment-local time; generated timelapses use
 known per-channel curves. File-level parking positions do not establish a
 frame-timed moving track. No filename marker alone proves the car stayed still.
 
-### Persistent data in the 0.14 candidate
+### Persistent data in stable 0.14
 
 ```mermaid
 flowchart TB
@@ -104,7 +105,7 @@ settings do not automatically travel to another computer. Another application
 must understand an extension to use its extra features. Schema-13 readability is
 not identical feature support. Do not delete the extension as a disposable cache:
 it also contains user bookmarks. Existing released 0.13 binaries can still apply
-their own schema-17 migrations; the new candidate cannot change those binaries.
+their own schema-17 migrations; a newer application cannot change those binaries.
 Known legacy layouts are backed up and converted deliberately, never by merely
 lowering the version field. See the detailed compatibility record in project state.
 
@@ -132,9 +133,9 @@ a stable updater offer.
 | UI and state | React 19, TypeScript, Zustand, Tailwind CSS |
 | Playback | Stable HTML video elements, canonical channel clock, channel-local failover |
 | Metadata | Pure Rust MP4 probing; no required ffprobe subprocess |
-| GPS | Camera adapters include Wolf Box ShenShu, Miltona `gps0`, VIOFO descriptors and upstream 70mai support in the candidate; Thinkware GPS not implemented |
+| GPS | Camera adapters include Wolf Box ShenShu, Miltona `gps0`, VIOFO descriptors and inherited upstream 70mai support; Thinkware GPS not implemented |
 | Map | Leaflet/react-leaflet with OpenStreetMap tiles and gesture-aware following |
-| Persistence | Stable 0.13: shared SQLite schema 17; 0.14 candidate: shared schema 13 plus archive-local extension v1; machine-local settings remain separate |
+| Persistence | Stable 0.14.1: shared SQLite schema 13 plus archive-local extension v1; legacy 0.13 used schema 17; machine-local settings remain separate |
 | Imports | Upstream staging, SHA-256 verification and guarded source-wipe pipeline |
 | Analysis | Tag scans, places, Symphonia audio analysis, review and issues views |
 | Timelapse | Optional user-provided ffmpeg; per-channel speed curves and coverage |
@@ -148,6 +149,22 @@ after installing the required HEVC codec, for all segments of two trips in the
 full fork. This does not certify every Windows 10 workflow. Mac real-footage
 playback remains untested; see the
 [compatibility record](docs/COMPATIBILITY.md).
+
+The stable fork represents VIOFO as `CameraKind::Generic`. Chris' separate
+`viofo-support` branch uses explicit `CameraKind::Viofo`; future upstream
+extractions must follow his adapter rather than overwrite it with fork dispatch.
+
+## 0.15 archive-management boundary
+
+The candidate discovers separately owned stores and presents a selected folder
+as a scope over their records. Owner databases and generated results remain the
+write/reuse targets; changing the viewing level should not create new trip
+identities. Partial trips need explicit time projections and guarded mutations.
+This changes the one-active-archive model and requires separate compatibility
+validation. Strict path reconciliation currently has unresolved external/missing
+reference cases. Cross-drive conflicting-edit reconciliation and photo browsing
+are not established completed features. See the [archive concept](docs/ARCHIVE_MANAGEMENT.md)
+and [adoption/compatibility gates](docs/UPSTREAM_ADOPTION_PLAN.md).
 
 ## Player and clocks
 
@@ -188,7 +205,7 @@ The Linux libva/DMABuf work from contributor `gubiq` remains in place.
 
 An `ArchiveSlot` selects the current `DbHandle`; background workers retain their
 own handle so switching archives does not redirect an existing worker’s writes.
-Archive-relative paths are resolved through `paths.rs`. Unknown newer schemas are rejected. The 0.14 candidate explicitly recognizes
+Archive-relative paths are resolved through `paths.rs`. Unknown newer schemas are rejected. Stable 0.14 explicitly recognizes
 known legacy fork layouts and preserves a SQLite-consistent backup and extension
 data before restoring the supported shared schema; this is not a generic downgrade.
 

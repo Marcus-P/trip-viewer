@@ -12,6 +12,7 @@ The existing logos/icons and source/dependency license notices are retained.
 | [VIOFO filenames](VIOFO_FILENAMES.md) | Mixed filename formats, automatic recognition and firmware-evidence limits |
 | [Linux PR handoff](handoff/LINUX_MEDIA_PR.md) | Verified three-file Linux contribution, AppImage evidence, complete PR text and prefilled submission form |
 | [Separated upstream review menu](UPSTREAM_REVIEW_MENU.md) | One optional index of ready NVENC/UI PRs, playback reuse scope and deferred issue drafts |
+| [Optional upstream adoption plan](UPSTREAM_ADOPTION_PLAN.md) | Selectable stable/0.15 feature packages, dependencies, architectural changes and compatibility gates; draft, not an upstream commitment |
 | [Upstream VIOFO follow-ups](UPSTREAM_VIOFO_FOLLOWUPS.md) | Maintainer's camera-branch acceptance and separate Linux/NVENC/playback/UI contributions |
 | [Compatibility](COMPATIBILITY.md) | Camera/platform evidence and limits of functional testing |
 | [Linux setup](../LINUX_DEV_SETUP.md) | Ubuntu build/runtime requirements and other-distro references |

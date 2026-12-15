@@ -18,7 +18,8 @@ See the [compatibility evidence](docs/COMPATIBILITY.md).
 
 [Release notes](RELEASE_NOTES.md) · [User guide](docs/USER_GUIDE.md) ·
 [Development status](docs/PROJECT_STATE.md) ·
-[Upstream contributions](docs/UPSTREAM_REVIEW_MENU.md)
+[Upstream contributions](docs/UPSTREAM_REVIEW_MENU.md) ·
+[Optional adoption plan (draft)](docs/UPSTREAM_ADOPTION_PLAN.md)
 
 ## Download and install
 

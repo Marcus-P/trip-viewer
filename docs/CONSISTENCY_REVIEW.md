@@ -1,5 +1,9 @@
 # Consistency review for 0.7.0
 
+Historical review of the 0.7.0 work. Its schema/version observations are not the
+current stable format; see [architecture](../DESIGN.md) and the
+[current compatibility boundaries](UPSTREAM_ADOPTION_PLAN.md#compatibility-and-breaking-change-assessment).
+
 Review scope: the Marcus-P main tree at the published 0.6.0 merge, the open
 release/documentation correction and the requested Ubuntu GUI installation/update
 and relevant-check changes. This checks cross-component consistency and build

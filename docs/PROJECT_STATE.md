@@ -6,6 +6,40 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## PR24 verified and optional adoption plan prepared (2026-12-15)
+
+Owner submitted [upstream PR24](https://github.com/chrisl8/trip-viewer/pull/24).
+Live verification confirms open, non-draft, base `chrisl8:main` at01e20d6a,
+head `Marcus-P:contrib/nvenc-runtime-check` at7455150, exactly three timelapse
+files/+216/-24 and the complete intended body with validation/menu links. It
+remains independent of PR23 and the camera branch. Existing focused CI and
+strict freshness evidence remain valid; no new NVIDIA acceptance is claimed.
+Do not create a duplicate PR. Earlier preparation-only records below are historical.
+
+The [optional adoption plan](UPSTREAM_ADOPTION_PLAN.md), linked from README and
+the docs index, compares upstream main01e20d6a, Chris' camera branchc27cfa2c,
+stable main/developda60b752 (0.14.1) and working53e51dbd (0.15.0-rc.9).
+Stable is221 commits ahead, 230files/+24488/-2984; working is287ahead,
+282files/+37463/-3192, including docs/tests/CI and cancelled relocation tooling.
+These are not feature or prospective-PR counts. Exact isolated PR sizes are
+separated from unmeasured extraction scopes.
+
+Packages separate transport, prepared-source/cache/prefetch, GPU profiles,
+progressive versus persistent GPS, metadata, optional UI and the larger 0.15
+owner/view architecture. Chris' new explicit Viofo type must replace the fork's
+older Generic-based dispatch when extracting contributions. Format compatibility,
+old-writer ID/annotation cleanup, extension journal atomicity, unknown preference
+field loss and unfinished strict path reconciliation remain explicit gates.
+Historical schema17 claims in the architecture/version index were corrected;
+0.14.1 is stable, 0.15 is not. Known legacy conversion unit tests are not proof
+of every real old/new application round trip.
+
+No application change, build, database repair, upstream message/issue, contribution
+branch rewrite or main/develop merge is part of this documentation task. Keep the
+owner-cancelled one-time relocation out of future adoption and 0.15 integration.
+The already agreed reliability order remains Linux→NVENC→playback; prepared-source
+reuse is the proposed first independent performance contribution afterwards.
+
 ## Independent NVENC/UI handoffs and a bounded review menu (2026-12-14/15)
 
 Owner requested proceeding with NVENC before PR23 merges, reuse of the existing
@@ -25,7 +59,8 @@ NVIDIA acceptance is inferred. Freshness dispatch49423069156 passes. The complet
 source-test instructions explain prerequisites and tiny synthetic data. No long
 personal-footage encode or new binary is required for submitting this backend PR.
 Known createPullRequest integration failure is not retried; owner can use the
-fully prefilled web form, as with PR23. No NVENC PR has been submitted here.
+fully prefilled web form, as with PR23. This preparation predates the owner-submitted
+PR24 verified in the current entry above.
 
 The protected indicator's old camera-base dependency was incidental branch
 ancestry: its actual UI files are identical in the relevant base contexts. New

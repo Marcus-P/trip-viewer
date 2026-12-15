@@ -9,17 +9,21 @@ and MIT/dependency notices are preserved. Codex assists extraction and validatio
 | Topic | What is offered | State / decision |
 | --- | --- | --- |
 | Linux startup | Host libva and WebKit DMABuf startup;3 files/+122 | [PR23](https://github.com/chrisl8/trip-viewer/pull/23) open; reviewed package/runtime gates pass |
-| NVENC availability | Actual HEVC/CUDA pipeline probe and CPU fallback;3 files/+216/-24 | [Complete PR draft](handoff/NVENC_RUNTIME_PR.md); independent of PR23; focused CI/freshness pass; ready for submission |
+| NVENC availability | Actual HEVC/CUDA pipeline probe and CPU fallback;3 files/+216/-24 | [PR24](https://github.com/chrisl8/trip-viewer/pull/24) open; independent of PR23; complete body/source/diff verified; focused CI/freshness pass |
 | Playback reliability | Reuse existing fork audio/seek/fullscreen/recovery work in the existing player structure | [Scope proposal](handoff/PLAYBACK_REUSE_PROPOSAL.md); runtime echo fix and final extraction not established |
 | Protected/event display | Trip count and persistent amber timeline outline;2 files/+10 | [Complete independent PR draft](handoff/PROTECTED_INDICATORS_PR.md); TypeScript/19 frontend tests and freshness pass |
 | GPS persistence | Agree completed-track reuse versus optional incremental checkpoints, schema 13 | [Issue draft](handoff/GPS_CACHE_ISSUE.md); discuss first, no new implementation |
 | VIOFO pairing | Separate, camera-specific handling of reported filename skew | [Issue draft](handoff/VIOFO_PAIRING_ISSUE.md); not a camera-merge blocker, matching rule not implemented |
 | Parking-location wording | Distinguish a known representative clip location from a current-frame fix | [Optional later issue draft](handoff/PARKING_LOCATION_ISSUE.md); current one-point behavior remains accepted |
 
+The [longer adoption plan](UPSTREAM_ADOPTION_PLAN.md) is a draft in this fork:
+it separates stable features from the unfinished 0.15 archive architecture. It
+does not expand the scope of PR23/PR24 or request adoption of the whole fork.
+
 ## Submission discipline
 
-The owner has already posted camera test results and Linux PR23. No other
-upstream issue, PR or reminder is published by this preparation. The integration
+The owner has already posted camera test results, Linux PR23 and NVENC PR24.
+No additional upstream issue, PR or reminder is published by this preparation. The integration
 previously refused createPullRequest; the prepared web forms avoid repeated API
 attempts or new credentials. Each handoff includes a whole copyable Markdown body.
 
