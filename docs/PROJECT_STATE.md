@@ -6,6 +6,55 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Independent NVENC/UI handoffs and a bounded review menu (2026-12-14)
+
+Owner requested proceeding with NVENC before PR23 merges, reuse of the existing
+player where sensible, an explanation of the protected indicator, and preparation
+of the remaining PRs/issues without overwhelming the maintainer. Prepare texts
+and code scopes; do not publish an upstream issue/PR batch or another reminder.
+
+NVENC source remains7455150 on `contrib/nvenc-runtime-check`, directly based on
+upstream main01e20d6a,3files/+216/-24. Exact file-set and lack of Linux PR23
+ancestry are verified. No application edits were added. Public focused CI
+49423299462 passes on that exact source: timelapse/capability tests and the
+explicit real synthetic CPU8x encode/decode. Carrier9b08884 uses a test-only
+read-permission workflow; no installer/artifact/updater was produced. Existing
+99focused tests/2ignored evidence and opt-in CPU test remain valid; no physical
+NVIDIA acceptance is inferred. Freshness dispatch49423069156 passes. The complete
+[NVENC PR form/body](handoff/NVENC_RUNTIME_PR.md) is ready; optional pinned local
+source-test instructions explain prerequisites and tiny synthetic data. No long
+personal-footage encode or new binary is required for submitting this backend PR.
+Known createPullRequest integration failure is not retried; owner can use the
+fully prefilled web form, as with PR23. No NVENC PR has been submitted here.
+
+The protected indicator's old camera-base dependency was incidental branch
+ancestry: its actual UI files are identical in the relevant base contexts. New
+`contrib/protected-indicators-main` atfd6e992 cherry-picks originalad787a with
+provenance/authorship retained, directly onto upstream main. Exactly2files/+10,
+no Linux/camera ancestry, no rewritten/deleted published branch. TypeScript and
+19existing main-based frontend tests pass; freshness dispatch49423520042 passes.
+Complete [indicator handoff](handoff/PROTECTED_INDICATORS_PR.md) is ready when
+wanted; visual acceptance remains pending. It displays the existing flag/count
+and an amber timeline outline, never changes file protection.
+
+The old player extends the same upstream VideoGrid/ChannelPanel/SyncEngine.
+Source inspection confirms explicit mute/defaultMuted/volume enforcement, a
+plausible audio candidate, and durable media-health/progressive-GPS imports that
+prevent a blind whole-file port. Prior9ac9f4f Original1x playback/audio acceptance
+is not proof that the current echo is fixed. The [playback scope proposal](handoff/PLAYBACK_REUSE_PROPOSAL.md)
+compares narrow audio-first versus one coherent transport/recovery contribution,
+retaining upstream architecture and excluding unagreed non-1x muting policy,
+cache/DB/settings/overlays. No ready player extraction or runtime fix is claimed.
+
+[One optional review menu](UPSTREAM_REVIEW_MENU.md) links NVENC/UI complete PR
+forms, the player scope proposal, the requested GPS-persistence issue draft,
+a separate non-blocking VIOFO pairing draft and optional parking-location wording.
+Each has whole copyable Markdown and a prefilled form, with code-ready versus
+design-only state explicit. The already agreed Linux→NVENC→playback sequence is
+not re-asked. An optional menu link in the next PR supplies context without new
+parallel issue notifications or assigning review/testing obligations. Original
+media, archive schemas, production/develop, PR21 and PR23 remain untouched.
+
 ## Owner submitted Linux PR23; verified (2026-12-14)
 
 [Upstream PR23](https://github.com/chrisl8/trip-viewer/pull/23) is now open,

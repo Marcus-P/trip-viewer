@@ -18,7 +18,7 @@ See the [compatibility evidence](docs/COMPATIBILITY.md).
 
 [Release notes](RELEASE_NOTES.md) · [User guide](docs/USER_GUIDE.md) ·
 [Development status](docs/PROJECT_STATE.md) ·
-[Upstream VIOFO handoff](docs/UPSTREAM_VIOFO_FOLLOWUPS.md)
+[Upstream contributions](docs/UPSTREAM_REVIEW_MENU.md)
 
 ## Download and install
 

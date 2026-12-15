@@ -8,8 +8,8 @@ test target; this is separate from ongoing fork0.15 development.
 | --- | --- | --- |
 | Camera acceptance | [chrisl8/viofo-support](https://github.com/chrisl8/trip-viewer/tree/c27cfa2c68968ccf45ff3ae558ee885d7db61d97); parser, GPS/parking/RO, sparse non-VIOFO tracks and VIOFO parking trip boundaries | Source checks pass; A2292CH/3CH playback/parking-GPS, RO playback and new-recording drive/parking trip separation confirmed; audible echo open; new-branch A129 checks pending |
 | Linux media startup | [contrib/linux-media-env](https://github.com/Marcus-P/trip-viewer/tree/contrib/linux-media-env), upstream main base;3files/+122 | Original @gubiq implementation/authorship retained;3unit tests, AppImage/codecs,3actual-image startup cases and freshness pass; [PR23 open](https://github.com/chrisl8/trip-viewer/pull/23), source/scope/body/authorship verified |
-| NVENC verification | [contrib/nvenc-runtime-check](https://github.com/Marcus-P/trip-viewer/tree/contrib/nvenc-runtime-check), upstream main base;3source files/+216/-24 | Isolated from camera/cache/playback changes;99focused tests and synthetic CPU encode/decode pass; no physical NVIDIA certification |
-| Protected indicators | [contrib/protected-clip-indicators](https://github.com/Marcus-P/trip-viewer/tree/contrib/protected-clip-indicators), camera branch base;2files/+10 | Trip count and persistent amber outline; TypeScript/25frontend tests pass; visual acceptance pending |
+| NVENC verification | [contrib/nvenc-runtime-check](https://github.com/Marcus-P/trip-viewer/tree/contrib/nvenc-runtime-check), upstream main base;3source files/+216/-24 | [Ready PR handoff](handoff/NVENC_RUNTIME_PR.md); independent source, focused public CI and freshness pass; no physical NVIDIA certification |
+| Protected indicators | [contrib/protected-indicators-main](https://github.com/Marcus-P/trip-viewer/tree/contrib/protected-indicators-main), independent main base;2files/+10 | [Complete handoff](handoff/PROTECTED_INDICATORS_PR.md); TypeScript/19main-based frontend tests and freshness pass; visual acceptance pending |
 | Playback | Re-extract only required synchronization/audio/recovery fixes after the first two reliability contributions | Not prepared as a new PR yet; keep database work separate |
 | Camera pairing | Separate change after the accepted3-second baseline | Five-second offsets are not a blocker; no change in this handoff |
 | GPS cache | Discuss persistence, invalidation and schema13 compatibility in an issue first | Draft only; no new cache implementation for upstream |
@@ -43,9 +43,14 @@ that the maintainer has read it.
    sixteen files; do not import it wholesale. Existing mute enforcement is a
    candidate, not a proven fix for the owner's current echo. Speed/timelapse audio
    policy, cache, settings and unrelated UI are outside that initial fix.
-4. Bring the separate +10protected-indicator commit onto the accepted camera
-   base/current main. It does not depend on Linux, NVENC or new cache persistence.
+4. The +10protected-indicator commit is now also extracted directly onto main
+   as `contrib/protected-indicators-main`; its old camera-base dependency was
+   branch ancestry, not a feature requirement. It can be offered independently
+   when wanted, without importing camera history or rewriting the old branch.
 5. Discuss GPS-cache persistence in an issue before preparing that contribution.
+
+The [single optional review menu](UPSTREAM_REVIEW_MENU.md) links all prepared
+PR/issue scopes. No batch of new upstream issues or reminders is posted.
 
 Each PR contains one coherent behavior correction and relevant tests/docs;
 refresh upstream ancestry and check the actual diff before handoff. Preserve
