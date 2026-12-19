@@ -35,8 +35,9 @@ export function SourceCacheConfig() {
       <h3 className="text-sm font-medium text-neutral-200">Local working cache</h3>
       <p className="mt-2 text-xs text-neutral-400">
         Prepare each camera source once for 8×, 16× and 60×. Choose a folder on an
-        internal SSD to avoid reading and writing the USB archive drive together.
-        Finished timelapses stay in the archive.
+        local drive, preferably separate from the archive drive. This can reduce
+        contention from reading and writing an external USB drive at the same time.
+        The drive does not have to be an SSD. Finished timelapses stay in the archive.
       </p>
       <p className="mt-2 break-all text-xs text-neutral-300">{path ?? "Application cache folder (default)"}</p>
       <div className="mt-2 flex gap-2">
