@@ -655,13 +655,15 @@ pub fn encode_trip_channel(
 pub struct FallbackState {
     pub encoder_failed: std::sync::atomic::AtomicBool,
     pub processing_failed: std::sync::atomic::AtomicBool,
+    hardware_jobs: std::sync::RwLock<()>,
 }
 
 fn with_processing_fallback(
     preferred: ProcessingProfile, cancel: &CancelFlag, failed: &std::sync::atomic::AtomicBool,
     mut encode: impl FnMut(ProcessingProfile) -> Result<PathBuf, AppError>,
 ) -> Result<PathBuf, AppError> {
-    let profile = if failed.load(Ordering::Relaxed) { ProcessingProfile::SOFTWARE } else { preferred };
+    // A previous clip's profile or resource failure does not invalidate this one.
+    let profile = preferred;
     match encode(profile) {
         Ok(path) => Ok(path),
         Err(error) if profile != ProcessingProfile::SOFTWARE && !cancel.load(Ordering::Relaxed)
@@ -679,11 +681,26 @@ fn with_processing_fallback(
 }
 
 /// A GPU may pass the small probe yet fail on real footage or session limits.
-/// Retry that job once on CPU, and keep later jobs in this batch on CPU too.
+/// Retry that job once on CPU. The failure reduces later concurrency, but each
+/// new job still gets a fresh hardware attempt with its own FFmpeg process.
 pub fn encode_with_cpu_fallback(
     args: &EncodeArgs<'_>, cancel: &CancelFlag,
     state: &FallbackState,
 ) -> Result<(PathBuf, Encoder), AppError> {
+    // After a failure, drain concurrent hardware work before the next attempt.
+    let mut shared = Some(state.hardware_jobs.read().map_err(|_| {
+        AppError::Internal("hardware job lock poisoned".into())
+    })?);
+    let backed_off = state.encoder_failed.load(Ordering::Relaxed)
+        || state.processing_failed.load(Ordering::Relaxed);
+    let _exclusive = if backed_off {
+        shared.take();
+        Some(state.hardware_jobs.write().map_err(|_| {
+            AppError::Internal("hardware job lock poisoned".into())
+        })?)
+    } else {
+        None
+    };
     with_cpu_fallback(args.encoder, cancel, &state.encoder_failed, |encoder| {
         let retry_args = EncodeArgs {
             encoder,
@@ -708,7 +725,7 @@ fn with_cpu_fallback(
     gpu_failed: &std::sync::atomic::AtomicBool,
     mut encode: impl FnMut(Encoder) -> Result<PathBuf, AppError>,
 ) -> Result<(PathBuf, Encoder), AppError> {
-    let encoder = if gpu_failed.load(Ordering::Relaxed) { Encoder::LibX265 } else { preferred };
+    let encoder = preferred;
     match encode(encoder) {
         Ok(path) => Ok((path, encoder)),
         Err(error) if encoder.is_hardware() && !cancel.load(Ordering::Relaxed)
@@ -1274,7 +1291,7 @@ fn run_ffmpeg_capture_poll(
 
     if !exit_status.success() {
         let stderr = String::from_utf8_lossy(&stderr_tail);
-        let tail = tail_lines(&stderr, 8);
+        let tail = tail_lines(&stderr, 32);
         return Err(AppError::Internal(format!(
             "ffmpeg exited with {exit_status}: {tail}"
         )));
@@ -1467,7 +1484,7 @@ mod tests {
     }
 
     #[test]
-    fn processing_failure_retries_same_encoder_and_persists_for_batch() {
+    fn processing_failure_does_not_disable_next_jobs_hardware() {
         let cancel = crate::timelapse::worker::new_cancel_flag();
         let failed = std::sync::atomic::AtomicBool::new(false);
         let preferred = ProcessingProfile { decoder: Decoder::Vaapi, software_scale: false, gpu_scale: None };
@@ -1480,7 +1497,7 @@ mod tests {
         assert!(result.is_ok());
         assert_eq!(calls, vec![preferred, ProcessingProfile::SOFTWARE]);
         let later = with_processing_fallback(preferred, &cancel, &failed, |profile| {
-            assert_eq!(profile, ProcessingProfile::SOFTWARE);
+            assert_eq!(profile, preferred);
             Ok(PathBuf::from("later.mp4"))
         });
         assert!(later.is_ok());
@@ -1665,7 +1682,7 @@ mod tests {
     }
 
     #[test]
-    fn amf_and_vaapi_failures_retry_cpu_once_and_keep_later_jobs_on_cpu() {
+    fn hardware_failures_retry_cpu_once_and_retry_hardware_on_next_job() {
         for preferred in [Encoder::HevcAmf, Encoder::HevcQsv, Encoder::HevcVaapi] {
             let cancel = crate::timelapse::worker::new_cancel_flag();
             let failed = std::sync::atomic::AtomicBool::new(false);
@@ -1678,7 +1695,7 @@ mod tests {
             assert_eq!(calls, vec![preferred.as_str(), "libx265"]);
             assert!(matches!(result.1, Encoder::LibX265));
             with_cpu_fallback(preferred, &cancel, &failed, |encoder| {
-                assert!(matches!(encoder, Encoder::LibX265)); Ok(PathBuf::from("next.mp4"))
+                assert_eq!(encoder.as_str(), preferred.as_str()); Ok(PathBuf::from("next.mp4"))
             }).unwrap();
         }
     }
@@ -1698,7 +1715,7 @@ mod tests {
     }
 
     #[test]
-    fn gpu_failure_retries_cpu_once_and_next_jobs_keep_cpu() {
+    fn gpu_failure_retries_cpu_once_and_next_job_retries_gpu() {
         let cancel = crate::timelapse::worker::new_cancel_flag();
         let failed = std::sync::atomic::AtomicBool::new(false);
         let mut encoders = Vec::new();
@@ -1710,7 +1727,7 @@ mod tests {
         assert_eq!(encoders, vec!["hevc_nvenc", "libx265"]);
         assert!(matches!(result.1, Encoder::LibX265));
         with_cpu_fallback(Encoder::HevcNvenc, &cancel, &failed, |encoder| {
-            assert!(matches!(encoder, Encoder::LibX265));
+            assert!(matches!(encoder, Encoder::HevcNvenc));
             Ok(PathBuf::from("next.mp4"))
         }).unwrap();
     }
