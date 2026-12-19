@@ -103,14 +103,7 @@ def package():
         if (appdir / 'usr/share/doc').is_dir():
             with tarfile.open(folder / 'licenses/BUNDLED_NATIVE_COPYRIGHTS.tar.gz', 'w:gz') as archive:
                 archive.add(appdir / 'usr/share/doc', arcname='.')
-        (folder / 'start.sh').write_text('''#!/usr/bin/env bash
-set -euo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-if [[ ! -x squashfs-root/AppRun ]]; then
-    ./TripViewer-VIOFO-Playback.AppImage --appimage-extract >/dev/null
-fi
-exec ./squashfs-root/AppRun "$@"
-''', encoding='utf-8')
+        shutil.copyfile(Path(__file__).with_name('start.sh'), folder / 'start.sh')
         (folder / 'start.sh').chmod(0o755)
         (folder / 'BUILD_INFO.txt').write_text(info(), encoding='utf-8')
         (folder / 'README.md').write_text('''# VIOFO playback test
