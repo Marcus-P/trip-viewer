@@ -1,126 +1,78 @@
-name: VIOFO playback Ubuntu and Windows acceptance downloads
+name: Publish corrected Ubuntu playback launcher
 on:
   workflow_dispatch:
 permissions:
   contents: write
-concurrency:
-  group: viofo-playback-d72967a-download
-  cancel-in-progress: false
 jobs:
-  package:
-    name: ${{ matrix.platform }} acceptance
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: Ubuntu
-            runner: ubuntu-24.04
-          - platform: Windows
-            runner: windows-2022
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 55
-    defaults:
-      run:
-        shell: bash
-        working-directory: app
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     env:
-      SOURCE_SHA: d72967ab914cb34948b5b2725c3827d2131b3717
-      TEST_PLATFORM: ${{ matrix.platform }}
+      GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: test-viofo-playback-d72967a
-      CARGO_BUILD_JOBS: '2'
-      NO_STRIP: 'true'
-      APPIMAGE_EXTRACT_AND_RUN: '1'
-      TRIPVIEWER_PACKAGE_CONFIG: src-tauri/tauri.viofo-playback-test.conf.json
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
-        with:
-          repository: Marcus-P/trip-viewer
-          ref: d72967ab914cb34948b5b2725c3827d2131b3717
-          path: app
-          fetch-depth: 0
-      - uses: actions/checkout@v5
-        with:
-          repository: Marcus-P/trip-viewer
-          ref: da60b75237a0fa9796becbc0af7a6bf44a296d9e
-          path: tooling
-          fetch-depth: 1
-      - uses: actions/setup-node@v5
-        with:
-          node-version: lts/*
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Verify the exact application source and isolate test settings
+      - name: Download the immutable original package
         run: |
-          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          node ../tooling/scripts/check-upstream.mjs
-          python ../test-package/playback/prepare.py configure
-      - name: Install Ubuntu packaging dependencies and runtime
-        if: runner.os == 'Linux'
+          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" = true
+          mkdir -p "$RUNNER_TEMP/repair"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern TripViewer-VIOFO-Playback-d72967a-Ubuntu-x86_64.tar.gz --pattern SHA256SUMS-Ubuntu.txt --dir "$RUNNER_TEMP/repair"
+          (cd "$RUNNER_TEMP/repair" && sha256sum --check SHA256SUMS-Ubuntu.txt)
+      - name: Repackage only the launcher and its documentation
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf xdg-utils xvfb gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-tools ffmpeg
-          curl --fail --location --show-error https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o "$RUNNER_TEMP/runtime-x86_64"
-          echo "LDAI_RUNTIME_FILE=$RUNNER_TEMP/runtime-x86_64" >> "$GITHUB_ENV"
-      - run: npm ci
-      - name: Frontend regression tests and build
+          bash -n test-package/playback/start.sh
+          python - <<'PY'
+          import copy, hashlib, io, os, tarfile
+          from pathlib import Path
+          folder=Path(os.environ['RUNNER_TEMP'])/'repair'
+          original=folder/'TripViewer-VIOFO-Playback-d72967a-Ubuntu-x86_64.tar.gz'
+          out=folder/'out'; out.mkdir()
+          starter=Path('test-package/playback/start.sh').read_bytes()
+          (out/'start-ubuntu-fixed.sh').write_bytes(starter)
+          asset=out/'TripViewer-VIOFO-Playback-d72967a-Ubuntu-x86_64-launcher2.tar.gz'
+          with tarfile.open(original,'r:gz') as old, tarfile.open(asset,'w:gz',compresslevel=1) as new:
+              for member in old:
+                  info=copy.copy(member)
+                  if not member.isfile():
+                      new.addfile(info); continue
+                  source=old.extractfile(member)
+                  if member.name.endswith('/start.sh'):
+                      data=starter
+                  elif member.name.endswith('/BUILD_INFO.txt'):
+                      data=source.read()+b'Launcher revision: R2, packaging commit 8b8afeb; exports APPIMAGE and APPDIR before extracted startup.\nApplication binary unchanged from build 50446968283.\n'
+                  elif member.name.endswith('/README.md'):
+                      data=source.read()+b'\nLauncher R2 activates the existing host-libva fix during extracted startup. No FFmpeg reinstall is needed for the vaMapBuffer2 startup failure.\n'
+                  else:
+                      new.addfile(info,source); continue
+                  info.size=len(data); new.addfile(info,io.BytesIO(data))
+          with tarfile.open(original) as old, tarfile.open(asset) as new:
+              image='TripViewer-VIOFO-Playback-d72967a/TripViewer-VIOFO-Playback.AppImage'
+              assert hashlib.file_digest(old.extractfile(image),'sha256').digest()==hashlib.file_digest(new.extractfile(image),'sha256').digest()
+              assert new.extractfile('TripViewer-VIOFO-Playback-d72967a/start.sh').read()==starter
+          for file,sums in [(asset,'SHA256SUMS-Ubuntu-launcher2.txt'),(out/'start-ubuntu-fixed.sh','SHA256SUMS-start-ubuntu-fixed.txt')]:
+              with file.open('rb') as stream: digest=hashlib.file_digest(stream,'sha256').hexdigest()
+              (out/sums).write_text(digest+'  '+file.name+'\n')
+          print('Application binary unchanged; launcher/metadata and checksums verified')
+          PY
+      - name: Publish new assets without replacing existing downloads
         run: |
-          npm test
-          npm run build
-      - name: Prefetch verified Windows packaging tools
-        if: runner.os == 'Windows'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python -m unittest discover -s scripts -p test_native_packaging.py
-          python scripts/prepare-windows-nsis.py
-      - name: Preserve source and dependency notices
-        run: python scripts/prepare-release-licenses.py
-      - name: Linux startup regression tests
-        if: runner.os == 'Linux'
-        run: cargo test --manifest-path src-tauri/Cargo.toml --release --locked linux_media_env
-      - name: Build Ubuntu AppImage with media framework
-        if: runner.os == 'Linux'
-        env:
-          GSTREAMER_PLUGINS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer-1.0
-          GSTREAMER_HELPERS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0
-        run: |
-          chmod a+r src-tauri/icons/*.png
-          npm run tauri -- build --bundles appimage --config "$TRIPVIEWER_PACKAGE_CONFIG"
-      - name: Verify bundled H.264, H.265 and GL
-        if: runner.os == 'Linux'
-        run: |
-          IMAGE="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit)"
-          bash scripts/check-appimage-codecs.sh "$IMAGE"
-      - name: Build Windows installer
-        if: runner.os == 'Windows'
-        run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis --config "$TRIPVIEWER_PACKAGE_CONFIG"
-      - name: Verify Windows installer, payload and startup
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $installer = @(Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe')
-          if ($installer.Count -ne 1) { throw 'Expected one Windows installer' }
-          $installDir = Join-Path $env:RUNNER_TEMP 'ViofoPlaybackAcceptance'
-          $result = Start-Process -FilePath $installer[0].FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
-          if ($result.ExitCode -ne 0) { throw "Installer exit: $($result.ExitCode)" }
-          $version = node -p "require('./package.json').version"
-          if ((Get-Item (Join-Path $installDir 'tripviewer.exe')).VersionInfo.ProductVersion -notlike "$version*") { throw 'Wrong installed version' }
-          python scripts/validate-desktop-package.py Windows-x64 --installed "$installDir"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Prepare the portable archive or installer
-        run: python ../test-package/playback/prepare.py package
-      - name: Upload to the draft for exact-download checks
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          if [ "$TEST_PLATFORM" = Ubuntu ]; then
-            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/playback-download/*.tar.gz "$RUNNER_TEMP/playback-download/SHA256SUMS-Ubuntu.txt"
-          else
-            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/playback-download/*-Setup.exe "$RUNNER_TEMP/playback-download/SHA256SUMS-Windows.txt" "$RUNNER_TEMP/playback-download/BUILD_INFO-Windows.txt"
-          fi
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/repair/out/*
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/old-notes.md"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          header='''Ubuntu launcher R2 repair: the original extracted launcher omitted APPIMAGE, bypassing the already included host-libva fix. The corrected starter exports APPIMAGE and APPDIR. No application rebuild, driver change or Windows update is required; application version remains 0.3.4-rc.50446968283.
+
+          Existing Ubuntu installations can download start-ubuntu-fixed.sh and SHA256SUMS-start-ubuntu-fixed.txt, verify the checksum and replace start.sh after closing the application. New Ubuntu downloads should use the launcher2 tar.gz and SHA256SUMS-Ubuntu-launcher2.txt. Earlier downloads remain immutable.
+
+          Real-process regression on the Debian 13 build host: the original starter reproduces FFmpeg exit 127 / undefined vaMapBuffer2; corrected extracted startup activates the system-libva re-exec and passes ffmpeg -version, -encoders and a tiny real CPU encode. Fresh extraction in a path containing spaces also passes. Original window-start checks alone did not establish this environment behavior. Ubuntu 26.04 owner confirmation remains pending.
+
+          '''
+          (root/'notes.md').write_text(header+(root/'old-notes.md').read_text())
+          PY
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md" --prerelease --latest=false
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v0.14.1
