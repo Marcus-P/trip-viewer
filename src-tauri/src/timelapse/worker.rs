@@ -1164,8 +1164,8 @@ fn resolve_channel_sources(
     Ok(res)
 }
 
-/// Reattach completed media without invoking FFmpeg. Existing job rows are never
-/// reset here, including pending/running rows from an explicit rebuild.
+/// Reattach completed media without invoking FFmpeg. Call only while no encoder
+/// is active, or before the worker creates its new work list.
 pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
     use super::output_receipt::{self, OutputReceipt};
     let folder = db.archive_root().join("Timelapses");
@@ -1196,10 +1196,8 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
             db::timelapse_jobs::get(&conn, trip_id, tier.as_str(), channel.as_str())?
         };
         // Backfill receipts for older completed rows before any future DB loss.
-        if existing.as_ref().is_some_and(|row| row.status != db::timelapse_jobs::STATUS_DONE) {
-            continue;
-        }
-        if existing.is_some() && path.with_extension("mp4.tripviewer.json").exists() { continue; }
+        let already_done = existing.as_ref().is_some_and(|row| row.status == db::timelapse_jobs::STATUS_DONE);
+        if already_done && path.with_extension("mp4.tripviewer.json").exists() { continue; }
         let result = (|| -> Result<Option<OutputReceipt>, AppError> {
             let segments = trip_segment_info(db, trip_id)?;
             let fronts: Vec<String> = segments.iter().map(|s| s.master_path.clone()).collect();
@@ -1214,7 +1212,7 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
                 }
                 return Err(AppError::Internal("receipt identity does not match output filename".into()));
             }
-            let (curve, encoder, version) = if let Some(row) = &existing {
+            let (curve, encoder, version) = if let Some(row) = existing.as_ref().filter(|row| row.speed_curve_json.is_some()) {
                 let Some(curve) = row.speed_curve_json.as_deref().and_then(super::speed_curve::deserialize_curve) else { return Ok(None); };
                 (curve, row.encoder_used.clone().unwrap_or_default(), row.ffmpeg_version.clone().unwrap_or_default())
             } else if !tier.is_variable() {
@@ -1236,10 +1234,13 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
         match result {
             Ok(Some(receipt)) => {
                 receipt.save(&path)?;
-                if existing.is_some() { continue; }
+                if already_done { continue; }
                 let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-                // Recheck under the write lock: a reader must not reset a worker's job.
-                if db::timelapse_jobs::get(&conn, trip_id, tier.as_str(), channel.as_str())?.is_some() { continue; }
+                let current = db::timelapse_jobs::get(&conn, trip_id, tier.as_str(), channel.as_str())?;
+                if current.as_ref().map(|row| (&row.status, row.created_at_ms, row.completed_at_ms))
+                    != existing.as_ref().map(|row| (&row.status, row.created_at_ms, row.completed_at_ms)) {
+                    continue;
+                }
                 let transaction = conn.unchecked_transaction()?;
                 db::timelapse_jobs::upsert_pending(&transaction, trip_id, tier.as_str(), channel.as_str())?;
                 db::timelapse_jobs::mark_done(&transaction, trip_id, tier.as_str(), channel.as_str(),
@@ -2182,6 +2183,27 @@ mod tests {
         assert_eq!(row.speed_curve_json.as_deref(), Some(json.as_str()));
         assert_eq!(row.encoder_used.as_deref(), Some("hevc_nvenc"));
         assert_eq!(fs::read(output).unwrap(), before);
+    }
+
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn finished_media_with_receipt_recovers_after_interrupted_database_commit() {
+        let (root, db, front, output) = recovery_fixture(Tier::Tier16x, 0.5);
+        let curve = vec![super::super::speed_curve::CurveSegment { concat_start: 0.0, concat_end: 8.0, rate: 16 }];
+        let sources = vec![front.to_string_lossy().into_owned(); 2];
+        super::super::output_receipt::OutputReceipt::new(root.path(), &output,
+            "recovery-trip", "16x", "F", &sources, curve, 0, "hevc_nvenc", "test")
+            .unwrap().save(&output).unwrap();
+        {
+            let conn = db.lock().unwrap();
+            db::timelapse_jobs::upsert_pending(&conn, "recovery-trip", "16x", "F").unwrap();
+            db::timelapse_jobs::mark_running(&conn, "recovery-trip", "16x", "F").unwrap();
+        }
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 1);
+        let conn = db.lock().unwrap();
+        let row = db::timelapse_jobs::get(&conn, "recovery-trip", "16x", "F").unwrap().unwrap();
+        assert_eq!(row.status, db::timelapse_jobs::STATUS_DONE);
     }
 
 }

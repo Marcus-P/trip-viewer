@@ -386,13 +386,14 @@ pub async fn list_timelapse_jobs(
     worker_state: State<'_, SharedWorkerState>,
 ) -> Result<Vec<db::timelapse_jobs::TimelapseJobRow>, AppError> {
     let db = require_db(&slot)?;
-    let running = worker_state.lock()
-        .map_err(|_| AppError::Internal("timelapse worker state poisoned".into()))?.running;
-    if !running {
+    let state = worker_state.lock()
+        .map_err(|_| AppError::Internal("timelapse worker state poisoned".into()))?;
+    if !state.running {
         if let Err(error) = super::worker::restore_existing_outputs(&db) {
             eprintln!("[timelapse] output recovery unavailable: {error}");
         }
     }
+    drop(state);
     let archive_root = db.archive_root().to_path_buf();
     let conn = db
         .lock()
