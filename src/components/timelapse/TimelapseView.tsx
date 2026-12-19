@@ -316,15 +316,12 @@ export function TimelapseView() {
     }
   }
 
-  async function onRebuildTrip(tripId: string) {
+  async function onRunTrip(tripId: string) {
     await startEncode({
       tripIds: [tripId],
       tiers: Array.from(tiers),
       channels: Array.from(channels),
-      // newOnly would no-op for an already-done trip, which is the
-      // opposite of what "Rebuild" means. Coerce to rebuildAll; pass
-      // failedOnly/rebuildAll through unchanged.
-      scope: scope === "newOnly" ? "rebuildAll" : scope,
+      scope,
     });
   }
 
@@ -678,7 +675,7 @@ export function TimelapseView() {
                     <th className="px-3 py-2 text-left">Segments</th>
                     <th className="px-3 py-2 text-left">Status</th>
                     <th className="px-3 py-2 text-left">Play</th>
-                    <th className="px-3 py-2 text-left">Rebuild</th>
+                    <th className="px-3 py-2 text-left">Run</th>
                     <th className="px-3 py-2 text-left"></th>
                   </tr>
                 </thead>
@@ -834,7 +831,7 @@ export function TimelapseView() {
                         </td>
                         <td className="px-3 py-2">
                           <button
-                            onClick={() => void onRebuildTrip(t.id)}
+                            onClick={() => void onRunTrip(t.id)}
                             disabled={rebuildDisabledReason !== null}
                             className={clsx(
                               "rounded px-2 py-1 text-xs font-medium transition-colors",
@@ -844,12 +841,10 @@ export function TimelapseView() {
                             )}
                             title={
                               rebuildDisabledReason ??
-                              (scope === "newOnly"
-                                ? "Rebuild this trip with the selected tiers and channels (forces re-encode — scope is set to New & unfinished, which would otherwise skip done jobs)"
-                                : `Rebuild this trip with the selected tiers and channels (scope: ${scope === "failedOnly" ? "Retry failed" : "Rebuild all"})`)
+                              `Run this trip with the selected tiers and channels (scope: ${scope === "newOnly" ? "New & unfinished" : scope === "failedOnly" ? "Retry failed" : "Rebuild all"})`
                             }
                           >
-                            ↻
+                            {scope === "rebuildAll" ? "Rebuild" : scope === "failedOnly" ? "Retry" : doneCount > 0 ? "Continue" : "Start"}
                           </button>
                         </td>
                         <td className="px-3 py-2">
