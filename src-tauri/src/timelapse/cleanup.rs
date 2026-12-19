@@ -578,12 +578,18 @@ pub fn inspect_output_files(db: &DbHandle) -> Result<Vec<OutputIssue>, AppError>
     let root = db.archive_root();
     let folder = root.join("Timelapses");
     let (outputs, trips): (HashSet<_>, HashSet<String>) = {
-        let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-        let outputs = db::timelapse_jobs::list_all(&conn)?.into_iter()
+        let conn = db
+            .lock()
+            .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+        let outputs = db::timelapse_jobs::list_all(&conn)?
+            .into_iter()
             .filter_map(|row| row.output_path)
-            .map(|path| crate::paths::from_archive_relative(&path, root)).collect();
-        let mut stmt = conn.prepare("SELECT id FROM trips UNION SELECT trip_id FROM timelapse_jobs")?;
-        let trips = stmt.query_map([], |row| row.get::<_, String>(0))?
+            .map(|path| crate::paths::from_archive_relative(&path, root))
+            .collect();
+        let mut stmt =
+            conn.prepare("SELECT id FROM trips UNION SELECT trip_id FROM timelapse_jobs")?;
+        let trips = stmt
+            .query_map([], |row| row.get::<_, String>(0))?
             .collect::<Result<HashSet<_>, _>>()?;
         (outputs, trips)
     };
@@ -595,7 +601,9 @@ pub fn inspect_output_files(db: &DbHandle) -> Result<Vec<OutputIssue>, AppError>
     let mut issues = Vec::new();
     for entry in entries {
         let entry = entry?;
-        if !entry.file_type()?.is_file() { continue; }
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
         let path = entry.path();
         let filename = entry.file_name().to_string_lossy().into_owned();
         if outputs.contains(&path) {
@@ -605,21 +613,37 @@ pub fn inspect_output_files(db: &DbHandle) -> Result<Vec<OutputIssue>, AppError>
             continue;
         }
         if let Some(video) = filename.strip_suffix(".tripviewer.json") {
-            if folder.join(video).is_file() { continue; }
-            issues.push(OutputIssue { filename, reason: "Completion metadata without its video; inspect before removal".into(), trashable: false });
+            if folder.join(video).is_file() {
+                continue;
+            }
+            issues.push(OutputIssue {
+                filename,
+                reason: "Completion metadata without its video; inspect before removal".into(),
+                trashable: false,
+            });
             continue;
         }
         let parts: Vec<_> = filename.trim_end_matches(".mp4").rsplitn(3, '_').collect();
-        let recognized = filename.ends_with(".mp4") && parts.len() == 3 && is_uuid_shape(parts[2])
-            && super::types::Tier::from_str(parts[1]).is_some() && matches!(parts[0], "F" | "I" | "R");
+        let recognized = filename.ends_with(".mp4")
+            && parts.len() == 3
+            && is_uuid_shape(parts[2])
+            && super::types::Tier::from_str(parts[1]).is_some()
+            && matches!(parts[0], "F" | "I" | "R");
         let (reason, trashable) = if recognized && !trips.contains(parts[2]) {
             ("No matching trip in this archive; possible orphan", true)
         } else if recognized {
-            ("Video is not registered; completion or timing metadata needs review", false)
+            (
+                "Video is not registered; completion or timing metadata needs review",
+                false,
+            )
         } else {
             ("Unrecognized file in Timelapses; inspect manually", false)
         };
-        issues.push(OutputIssue { filename, reason: reason.into(), trashable });
+        issues.push(OutputIssue {
+            filename,
+            reason: reason.into(),
+            trashable,
+        });
     }
     issues.sort_by(|a, b| a.filename.cmp(&b.filename));
     Ok(issues)
@@ -631,7 +655,10 @@ pub fn inspect_output_files(db: &DbHandle) -> Result<Vec<OutputIssue>, AppError>
 /// with a "pending action" badge. Cheap (one directory read + one
 /// DB query); safe to call frequently.
 pub fn count_orphan_timelapse_files(db: &DbHandle) -> Result<u64, AppError> {
-    Ok(inspect_output_files(db)?.iter().filter(|issue| issue.trashable).count() as u64)
+    Ok(inspect_output_files(db)?
+        .iter()
+        .filter(|issue| issue.trashable)
+        .count() as u64)
 }
 
 /// Move every on-disk file under `<archive_root>/Timelapses/` to trash
@@ -1664,17 +1691,29 @@ mod tests {
         let db = crate::db::open_in_memory_with_root(root.path()).unwrap();
         db.lock().unwrap().execute("INSERT INTO trips (id,start_time_ms,end_time_ms,camera_kind,gps_supported,last_seen_ms) VALUES (?1,0,8000,'wolfBox',1,0)", [known]).unwrap();
         let known_path = folder.join(format!("{known}_16x_F.mp4"));
-        fs::write(&known_path, b"unregistered output with lost timing metadata").unwrap();
+        fs::write(
+            &known_path,
+            b"unregistered output with lost timing metadata",
+        )
+        .unwrap();
         fs::write(folder.join(format!("{orphan}_8x_F.mp4")), b"orphan").unwrap();
         fs::write(folder.join("notes.txt"), b"inspect, do not delete").unwrap();
-        fs::write(known_path.with_extension("mp4.tripviewer.json"), b"receipt travels with video").unwrap();
+        fs::write(
+            known_path.with_extension("mp4.tripviewer.json"),
+            b"receipt travels with video",
+        )
+        .unwrap();
         let issues = inspect_output_files(&db).unwrap();
         assert_eq!(issues.len(), 3);
         assert_eq!(issues.iter().filter(|issue| issue.trashable).count(), 1);
-        assert!(issues.iter().find(|issue| issue.filename.starts_with(known)).unwrap().reason.contains("not registered"));
+        assert!(issues
+            .iter()
+            .find(|issue| issue.filename.starts_with(known))
+            .unwrap()
+            .reason
+            .contains("not registered"));
         assert_eq!(count_orphan_timelapse_files(&db).unwrap(), 1);
         // Missing timelapse rows alone never authorize throwing away a known trip's media.
         assert!(known_path.exists());
     }
-
 }
