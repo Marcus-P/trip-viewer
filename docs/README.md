@@ -24,6 +24,7 @@ The existing logos/icons and source/dependency license notices are retained.
 | [AMD/Intel/Linux GPU acceptance](testing/AMD_TIMELAPSE_0110.md) | Focused AMF/QSV/VA-API setup, encoding and fallback test |
 | [Timelapse acceptance](testing/TIMELAPSE_0102.md) | Focused VIOFO/encoder checks for the 0.10.2 candidate |
 | [Release notes](../RELEASE_NOTES.md) / [Version scope index](../RELEASE_NOTES.md#version-scope-index) | Features, corrections and compatibility changes by version; candidate/acceptance/publication states remain distinct |
+| [Timelapse0.14.2 acceptance](testing/TIMELAPSE_0142.md) | Verified installers, exact source and focused resume/recovery/GPU test |
 | [Timelapse0.14.2 handoff](handoff/TIMELAPSE_0142.md) | Resume/recovery candidate, semantics requiring upstream discussion and later contribution slices |
 | [Project state](PROJECT_STATE.md) | Top-level findings, feature/version milestones, current delivery status, deferred ideas and detailed evidence |
 | [Agent instructions](../AGENTS.md) / [Claude entry point](../CLAUDE.md) | Binding agent entry point, external collaboration/communication policy and contributor working rules |

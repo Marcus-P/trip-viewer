@@ -19,7 +19,13 @@ investigated playback/EGL freeze or promise GPU availability.
 Branch `fix/0.14.2-timelapse-resume` starts from stable da60b75, fully containing
 upstream main01e20d6a. Shared schema13, source media and storage layout remain
 unchanged. Scope action, portable output receipts, conservative legacy8x
-recovery, maintenance review and per-job hardware retry are under validation.
+recovery, maintenance review and per-job hardware retry pass software checks.
+[Acceptance record](testing/TIMELAPSE_0142.md): compiled sourcebef08f0, desktop
+CI50512699081 and collector50514005030 pass; all public installers match SHA-256.
+The downloaded Ubuntu package starts natively and runs FFmpeg successfully.
+Test prerelease test-0.14.2-bef08f0 is published; stable Latest remains v0.14.1.
+Physical GPU acceptance is pending. Subsequent helper formatting is verified
+semantically unchanged; no redundant native build is claimed for those edits.
 No protected merge or stable release is authorized by building a test candidate.
 Old variable-rate outputs with neither DB nor receipt cannot safely recover
 exact event positions; preserve them, explain the missing metadata in UI and

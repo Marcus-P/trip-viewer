@@ -1,0 +1,86 @@
+# Timelapse0.14.2 acceptance
+
+[Permanent test downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-bef08f0)
+are published for Ubuntu x86_64, Windows x64 and experimental macOS universal.
+Version is0.14.2-rc.50512699081. The installers use the standard app identity and
+machine settings; this is a local test upgrade, not a separate stable promotion.
+Stable Latest remains0.14.1. No upstream PR or protected merge was made.
+
+## Checked source and evidence
+
+- Compiled application source: `bef08f061fba92833563db75790708b26043d148`.
+- [Desktop CI50512699081](https://github.com/Marcus-P/trip-viewer/actions/runs/50512699081)
+  passes Linux checks, Windows/macOS native tests/builds and the combined gate.
+- [Collector50514005030](https://github.com/Marcus-P/trip-viewer/actions/runs/50514005030)
+  reuses those installers, without another compilation. All three complete
+  anonymous public downloads match SHA-256. Ubuntu native-window startup and
+  system FFmpeg version/encoder listing/synthetic CPU encode pass from the
+  downloaded package's actual environment, with isolated settings.
+- Local152 frontend tests and TypeScript/Vite,8 real WebKit DOM checks,
+  164 targeted native timelapse tests and a separate real synthetic3CH/all-tier
+  encode pass. The latter uses CPU; this machine has no NVIDIA GPU.
+- Source follow-up06efe05 changes only formatting of new recovery helpers/tests;
+  canonical rustfmt outputs of before/after are identical. Follow-up81a42fd
+  fixes a history anchor. Neither justifies repeating native builds or accepted
+  media tests. The download stays pinned tobef08f0.
+
+Builds/software checks do not certify physical GPU behavior. The owner's
+Ubuntu26.04 hybrid AMD/NVIDIA failure cause remains unproven; fresh per-job GPU
+attempts and conservative serialized backoff do not guarantee hardware success.
+The separate EGL playback freeze is not claimed fixed. macOS remains experimental.
+
+## Ubuntu install and start
+
+Close other Trip Viewer instances. This uses the native Debian installer, not
+the earlier extracted AppImage. Dependencies are resolved by apt. X11 is selected
+for this test invocation; this is not a new global rendering policy.
+
+```bash
+bash <<'BASH'
+set -euo pipefail
+cd -- "$HOME"
+tripDir="$HOME/Downloads/TripViewer-0.14.2-bef08f0"
+tripDeb="Trip.Viewer_0.14.2-rc.50512699081_test-bef08f0_Ubuntu-24.04_amd64.deb"
+tripUrl="https://github.com/Marcus-P/trip-viewer/releases/download/test-0.14.2-bef08f0"
+mkdir -p -- "$tripDir"
+cd -- "$tripDir"
+curl -fL --retry 2 "$tripUrl/SHA256SUMS.txt" -o SHA256SUMS.txt
+curl -fL --retry 2 "$tripUrl/$tripDeb" -o "$tripDeb"
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo apt update
+sudo apt install -y "./$tripDeb"
+GDK_BACKEND=x11 /usr/bin/tripviewer 2>&1 | tee -a "$tripDir/TripViewer-0.14.2.log"
+BASH
+```
+
+Later starts do not need another download or installation:
+
+```bash
+GDK_BACKEND=x11 /usr/bin/tripviewer
+```
+
+## Focused acceptance
+
+1. Keep the existing archive DB. Choose a small trip and **New & unfinished**.
+   Use its row action. A completed Front/8x must remain done and must not encode
+   again while the unfinished channel continues. Retry failed and Rebuild all
+   must retain their explicitly selected scopes.
+2. The top file-review notice leads to Maintenance filenames/reasons. Valid
+   completion records belong with their videos; they are not orphan files.
+   Unregistered or unknown files stay visible for review. Only confirmed orphan
+   videos are eligible for the existing trash cleanup; no permanent deletion.
+3. If CPU fallback reappears, retain the first `GPU job failed` or `hardware
+   processing failed` message and its FFmpeg reason from the local log. Do not
+   upload recordings or a full path/GPS log; the small relevant error is enough.
+
+Automated fixtures already test loss of job rows, backfill, interrupted DB
+completion, exact curve recovery and preservation of old media. No destructive
+DB-deletion test is required on the owner's working archive. If both the old DB
+and completion record for variable16x/60x are already gone, exact event timing
+cannot be inferred from filename/total duration alone. Preserve the file and
+show it for review; do not silently assign a guessed curve. Open an existing DB
+once in0.14.2 to create completion records before any intentional DB removal.
+
+See the [future upstream slices](../handoff/TIMELAPSE_0142.md), including the
+explicit row-action semantic difference. Storage reorganization and nested
+archive federation remain outside this candidate.
