@@ -800,7 +800,7 @@ and timelapse workflows were inherited from upstream.
 | 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Detailed scope](#trip-viewer-0140); published stable baseline |
 
 | 0.14.2 candidate | Respect per-trip scope, recover completed outputs, review orphan files and retry hardware per job | [Candidate scope](#trip-viewer-0142-rc1); hardware and owner acceptance pending |
-| 0.14.1 | Shared timelapse sources, continuous channel preparation, configurable local cache, storage-stop UI and bounded OS-managed RAM use | [Detailed scope](#trip-viewer-0141); stable promotion after accepted candidates and checked develop integration |
+| 0.14.1 | Shared timelapse sources, continuous channel preparation, configurable local cache, storage-stop UI and bounded OS-managed RAM use | [Detailed scope](#previous-release-0141); stable promotion after accepted candidates and checked develop integration |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.
