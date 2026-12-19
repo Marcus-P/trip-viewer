@@ -1,169 +1,126 @@
-name: Upstream VIOFO branch Ubuntu acceptance download
+name: VIOFO playback Ubuntu and Windows acceptance downloads
 on:
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: chris-viofo-support-download
+  group: viofo-playback-d72967a-download
   cancel-in-progress: false
 jobs:
   package:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    name: ${{ matrix.platform }} acceptance
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Ubuntu
+            runner: ubuntu-24.04
+          - platform: Windows
+            runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
     defaults:
       run:
+        shell: bash
         working-directory: app
     env:
-      SOURCE_SHA: c27cfa2c68968ccf45ff3ae558ee885d7db61d97
-      RELEASE_TAG: viofo-support-c27cfa2-ubuntu
+      SOURCE_SHA: d72967ab914cb34948b5b2725c3827d2131b3717
+      TEST_PLATFORM: ${{ matrix.platform }}
+      RELEASE_TAG: test-viofo-playback-d72967a
       CARGO_BUILD_JOBS: '2'
       NO_STRIP: 'true'
       APPIMAGE_EXTRACT_AND_RUN: '1'
+      TRIPVIEWER_PACKAGE_CONFIG: src-tauri/tauri.viofo-playback-test.conf.json
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
-          repository: chrisl8/trip-viewer
-          ref: c27cfa2c68968ccf45ff3ae558ee885d7db61d97
+          repository: Marcus-P/trip-viewer
+          ref: d72967ab914cb34948b5b2725c3827d2131b3717
           path: app
           fetch-depth: 0
       - uses: actions/checkout@v5
         with:
           repository: Marcus-P/trip-viewer
-          ref: 9100d82626686576902a340e3fdef7cb94d8723a
+          ref: da60b75237a0fa9796becbc0af7a6bf44a296d9e
           path: tooling
           fetch-depth: 1
       - uses: actions/setup-node@v5
         with:
           node-version: lts/*
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
-      - name: Verify the tested source and candidate metadata
+      - name: Verify the exact application source and isolate test settings
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           node ../tooling/scripts/check-upstream.mjs
-          cp ../tooling/scripts/prepare-release-licenses.py ../tooling/scripts/native_diagnostics.py ../tooling/scripts/check-appimage-codecs.sh scripts/
-          cp ../tooling/THIRD_PARTY_NOTICES.md THIRD_PARTY_NOTICES.md
-          python3 - <<'PYCFG'
-          import json, os
-          from pathlib import Path
-          config = {
-              'productName': 'Trip Viewer VIOFO Support Test',
-              'version': '0.3.4-rc.' + os.environ['GITHUB_RUN_ID'],
-              'identifier': 'com.tripviewer.viofosupportcheck',
-              'app': {'windows': [{
-                  'title': 'Trip Viewer VIOFO Support c27cfa2',
-                  'width': 1280, 'height': 760, 'minWidth': 720,
-                  'minHeight': 600, 'visible': False,
-                  'backgroundColor': '#0a0a0a'
-              }]},
-              'bundle': {
-                  'createUpdaterArtifacts': False,
-                  'linux': {'appimage': {'bundleMediaFramework': True}}
-              },
-              'plugins': {'updater': {'endpoints': []}}
-          }
-          Path('src-tauri/tauri.viofo-support-test.conf.json').write_text(json.dumps(config, indent=2) + '\n')
-          PYCFG
-      - name: Install Ubuntu packaging dependencies
+          python ../test-package/playback/prepare.py configure
+      - name: Install Ubuntu packaging dependencies and runtime
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf xdg-utils xvfb gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-tools ffmpeg
+          curl --fail --location --show-error https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o "$RUNNER_TEMP/runtime-x86_64"
+          echo "LDAI_RUNTIME_FILE=$RUNNER_TEMP/runtime-x86_64" >> "$GITHUB_ENV"
       - run: npm ci
+      - name: Frontend regression tests and build
+        run: |
+          npm test
+          npm run build
+      - name: Prefetch verified Windows packaging tools
+        if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m unittest discover -s scripts -p test_native_packaging.py
+          python scripts/prepare-windows-nsis.py
       - name: Preserve source and dependency notices
-        run: python3 scripts/prepare-release-licenses.py
-      - name: Build the isolated Ubuntu AppImage
+        run: python scripts/prepare-release-licenses.py
+      - name: Linux startup regression tests
+        if: runner.os == 'Linux'
+        run: cargo test --manifest-path src-tauri/Cargo.toml --release --locked linux_media_env
+      - name: Build Ubuntu AppImage with media framework
+        if: runner.os == 'Linux'
         env:
           GSTREAMER_PLUGINS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer-1.0
           GSTREAMER_HELPERS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0
-        run: npm run tauri -- build --bundles appimage --config src-tauri/tauri.viofo-support-test.conf.json
-      - name: Normalize generated distribution permissions and finalize
-        shell: bash
         run: |
-          set -euo pipefail
-          APPDIR="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer VIOFO Support Test.AppDir"
-          test -x "$APPDIR/AppRun"
-          chmod -R a+rX "$APPDIR"
-          curl --fail --location --show-error https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o "$RUNNER_TEMP/runtime-x86_64"
-          export LDAI_RUNTIME_FILE="$RUNNER_TEMP/runtime-x86_64"
-          export LDAI_OUTPUT="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer VIOFO Support Test_portable.AppImage"
-          "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir "$APPDIR"
-      - name: Verify bundled codecs and prepare the portable download
+          chmod a+r src-tauri/icons/*.png
+          npm run tauri -- build --bundles appimage --config "$TRIPVIEWER_PACKAGE_CONFIG"
+      - name: Verify bundled H.264, H.265 and GL
+        if: runner.os == 'Linux'
+        run: |
+          IMAGE="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit)"
+          bash scripts/check-appimage-codecs.sh "$IMAGE"
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis --config "$TRIPVIEWER_PACKAGE_CONFIG"
+      - name: Verify Windows installer, payload and startup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = @(Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe')
+          if ($installer.Count -ne 1) { throw 'Expected one Windows installer' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'ViofoPlaybackAcceptance'
+          $result = Start-Process -FilePath $installer[0].FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer exit: $($result.ExitCode)" }
+          $version = node -p "require('./package.json').version"
+          if ((Get-Item (Join-Path $installDir 'tripviewer.exe')).VersionInfo.ProductVersion -notlike "$version*") { throw 'Wrong installed version' }
+          python scripts/validate-desktop-package.py Windows-x64 --installed "$installDir"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare the portable archive or installer
+        run: python ../test-package/playback/prepare.py package
+      - name: Upload to the draft for exact-download checks
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          IMAGE="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer VIOFO Support Test_portable.AppImage"
-          report_failure() {
-            status=$?
-            if [ "$status" != 0 ]; then
-              for log in "$RUNNER_TEMP/codec-check.log" "$RUNNER_TEMP/archive-smoke.log"; do
-                if [ -f "$log" ]; then
-                  tail -n 25 "$log"
-                  echo "::error::$(tail -n 5 "$log" | tr '\n' ' ')"
-                fi
-              done
-              echo "::error::Archive verification failed with status $status"
-            fi
-            exit "$status"
-          }
-          trap report_failure EXIT
-          bash scripts/check-appimage-codecs.sh "$IMAGE" > "$RUNNER_TEMP/codec-check.log" 2>&1
-          cat "$RUNNER_TEMP/codec-check.log"
-          OUT="$RUNNER_TEMP/archive-download/TripViewer-Viofo-Support-c27cfa2"
-          mkdir -p "$OUT"
-          cp "$IMAGE" "$OUT/TripViewer-Viofo-Support.AppImage"
-          chmod 755 "$OUT/TripViewer-Viofo-Support.AppImage"
-          cp -a release-assets "$OUT/licenses"
-          APPDIR="$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage/Trip Viewer VIOFO Support Test.AppDir"
-          if [ -d "$APPDIR/usr/share/doc" ]; then
-            tar -czf "$OUT/licenses/BUNDLED_NATIVE_COPYRIGHTS.tar.gz" -C "$APPDIR/usr/share/doc" .
-          fi
-          cat > "$OUT/start.sh" <<'START'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-          if [[ ! -x squashfs-root/AppRun ]]; then
-              ./TripViewer-Viofo-Support.AppImage --appimage-extract >/dev/null
-          fi
-          exec ./squashfs-root/AppRun "$@"
-          START
-          chmod 755 "$OUT/start.sh"
-          cat > "$OUT/README.md" <<'README'
-          # Upstream VIOFO support — isolated Ubuntu test
-
-          Application source: chrisl8/trip-viewer viofo-support,
-          c27cfa2c68968ccf45ff3ae558ee885d7db61d97, without fork playback,
-          GPS-cache or Linux-media fixes. Only build tooling, test identity and
-          update configuration are overlaid. The portable test also bundles
-          GStreamer plugins; it adds no libva/DMABuf startup workaround.
-          This is not fork version 0.15.
-
-          Ubuntu 24.04 x86_64. Close other Trip Viewer windows and run ./start.sh.
-          Later starts reuse the extraction. Separate com.tripviewer.viofosupportcheck
-          settings and disabled update endpoints do not replace the stable app.
-          Archive files are real and shared schema remains 13. Select the intended
-          recording folder explicitly, never Home as a substitute archive root.
-
-          Check Original x1 playback/audio, seeking, fullscreen and GPS; inspect
-          parking/drive trip boundaries and RO recognition. The separate protected
-          indicator and five-second camera pairing are not included. One parking
-          location per clip and the existing grey/stale marker are expected.
-          No long timelapse encoding run is needed for this camera-branch test.
-
-          Source notices and contributor authorship are retained in licenses/.
-          Codex assisted preparation and automated verification, not hardware acceptance.
-          README
-          VERSION="$(node -p "require('./src-tauri/tauri.viofo-support-test.conf.json').version")"
-          printf 'Upstream VIOFO support acceptance\nVersion: %s\nSource: %s\nBuild: %s/%s/actions/runs/%s\nIdentifier: com.tripviewer.viofosupportcheck\nShared schema: 13\n' "$VERSION" "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$OUT/BUILD_INFO.txt"
-          (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-          tar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode='u+rwX,go+rX' -I 'gzip -1' -cf "$RUNNER_TEMP/archive-download/TripViewer-Viofo-Support-c27cfa2-Ubuntu-x86_64.tar.gz" -C "$RUNNER_TEMP/archive-download" TripViewer-Viofo-Support-c27cfa2
-          (cd "$RUNNER_TEMP/archive-download" && sha256sum *.tar.gz > SHA256SUMS.txt)
-      - name: Upload to the draft for exact-binary startup verification
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/archive-download/TripViewer-Viofo-Support-c27cfa2-Ubuntu-x86_64.tar.gz" "$RUNNER_TEMP/archive-download/SHA256SUMS.txt"
+          if [ "$TEST_PLATFORM" = Ubuntu ]; then
+            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/playback-download/*.tar.gz "$RUNNER_TEMP/playback-download/SHA256SUMS-Ubuntu.txt"
+          else
+            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/playback-download/*-Setup.exe "$RUNNER_TEMP/playback-download/SHA256SUMS-Windows.txt" "$RUNNER_TEMP/playback-download/BUILD_INFO-Windows.txt"
+          fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v0.14.1
