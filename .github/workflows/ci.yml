@@ -1,32 +1,23 @@
-name: VIOFO playback Ubuntu and Windows acceptance downloads
+name: VIOFO paused zoom Ubuntu acceptance download
 on:
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: viofo-playback-d72967a-download
+  group: viofo-zoom-63263e3-download
   cancel-in-progress: false
 jobs:
-  package:
-    name: ${{ matrix.platform }} acceptance
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: Ubuntu
-            runner: ubuntu-24.04
-          - platform: Windows
-            runner: windows-2022
-    runs-on: ${{ matrix.runner }}
+  ubuntu:
+    runs-on: ubuntu-24.04
     timeout-minutes: 55
     defaults:
       run:
         shell: bash
         working-directory: app
     env:
-      SOURCE_SHA: d72967ab914cb34948b5b2725c3827d2131b3717
-      TEST_PLATFORM: ${{ matrix.platform }}
-      RELEASE_TAG: test-viofo-playback-d72967a
+      SOURCE_SHA: 63263e39864738e74e098cc485918b555fb3ce51
+      TEST_PLATFORM: Ubuntu
+      RELEASE_TAG: test-viofo-zoom-63263e3-ubuntu
       CARGO_BUILD_JOBS: '2'
       NO_STRIP: 'true'
       APPIMAGE_EXTRACT_AND_RUN: '1'
@@ -36,7 +27,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: Marcus-P/trip-viewer
-          ref: d72967ab914cb34948b5b2725c3827d2131b3717
+          ref: 63263e39864738e74e098cc485918b555fb3ce51
           path: app
           fetch-depth: 0
       - uses: actions/checkout@v5
@@ -56,9 +47,8 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           node ../tooling/scripts/check-upstream.mjs
-          python ../test-package/playback/prepare.py configure
+          python ../test-package/zoom/prepare.py configure
       - name: Install Ubuntu packaging dependencies and runtime
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf xdg-utils xvfb gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-tools ffmpeg
@@ -69,20 +59,11 @@ jobs:
         run: |
           npm test
           npm run build
-      - name: Prefetch verified Windows packaging tools
-        if: runner.os == 'Windows'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python -m unittest discover -s scripts -p test_native_packaging.py
-          python scripts/prepare-windows-nsis.py
       - name: Preserve source and dependency notices
         run: python scripts/prepare-release-licenses.py
       - name: Linux startup regression tests
-        if: runner.os == 'Linux'
         run: cargo test --manifest-path src-tauri/Cargo.toml --release --locked linux_media_env
       - name: Build Ubuntu AppImage with media framework
-        if: runner.os == 'Linux'
         env:
           GSTREAMER_PLUGINS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer-1.0
           GSTREAMER_HELPERS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0
@@ -90,37 +71,17 @@ jobs:
           chmod a+r src-tauri/icons/*.png
           npm run tauri -- build --bundles appimage --config "$TRIPVIEWER_PACKAGE_CONFIG"
       - name: Verify bundled H.264, H.265 and GL
-        if: runner.os == 'Linux'
         run: |
           IMAGE="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit)"
           bash scripts/check-appimage-codecs.sh "$IMAGE"
-      - name: Build Windows installer
-        if: runner.os == 'Windows'
-        run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis --config "$TRIPVIEWER_PACKAGE_CONFIG"
-      - name: Verify Windows installer, payload and startup
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $installer = @(Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe')
-          if ($installer.Count -ne 1) { throw 'Expected one Windows installer' }
-          $installDir = Join-Path $env:RUNNER_TEMP 'ViofoPlaybackAcceptance'
-          $result = Start-Process -FilePath $installer[0].FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
-          if ($result.ExitCode -ne 0) { throw "Installer exit: $($result.ExitCode)" }
-          $version = node -p "require('./package.json').version"
-          if ((Get-Item (Join-Path $installDir 'tripviewer.exe')).VersionInfo.ProductVersion -notlike "$version*") { throw 'Wrong installed version' }
-          python scripts/validate-desktop-package.py Windows-x64 --installed "$installDir"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Prepare the portable archive or installer
-        run: python ../test-package/playback/prepare.py package
+      - name: Prepare the portable archive
+        run: python ../test-package/zoom/prepare.py package
+      - name: Verify the exact portable starter and native FFmpeg environment
+        run: xvfb-run -a dbus-run-session -- python ../test-package/zoom/window-smoke.py "$RUNNER_TEMP/playback-download/TripViewer-VIOFO-Zoom-${SOURCE_SHA:0:7}/TripViewer-VIOFO-Zoom.AppImage"
       - name: Upload to the draft for exact-download checks
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          if [ "$TEST_PLATFORM" = Ubuntu ]; then
-            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/playback-download/*.tar.gz "$RUNNER_TEMP/playback-download/SHA256SUMS-Ubuntu.txt"
-          else
-            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/playback-download/*-Setup.exe "$RUNNER_TEMP/playback-download/SHA256SUMS-Windows.txt" "$RUNNER_TEMP/playback-download/BUILD_INFO-Windows.txt"
-          fi
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/playback-download/*.tar.gz "$RUNNER_TEMP/playback-download/SHA256SUMS-Ubuntu.txt"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v0.14.1
