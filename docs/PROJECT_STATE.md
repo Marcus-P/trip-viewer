@@ -6,6 +6,28 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## 0.14.2 resume/recovery and hardware retry candidate
+
+The owner reports on Ubuntu26.04 that a completed Front/8x was overwritten when
+continuing through the per-trip repeat action after cancelling Interior. Source
+inspection confirms the row action forced NewOnly to RebuildAll. The owner asks
+for0.14.2 to respect scope, recover existing renders after DB loss, investigate
+GPU-to-CPU fallback and surface leftover files. The GPU report concerns a hybrid
+AMD/NVIDIA host; physical cause is unproven. Do not equate it with the separately
+investigated playback/EGL freeze or promise GPU availability.
+
+Branch `fix/0.14.2-timelapse-resume` starts from stable da60b75, fully containing
+upstream main01e20d6a. Shared schema13, source media and storage layout remain
+unchanged. Scope action, portable output receipts, conservative legacy8x
+recovery, maintenance review and per-job hardware retry are under validation.
+No protected merge or stable release is authorized by building a test candidate.
+Old variable-rate outputs with neither DB nor receipt cannot safely recover
+exact event positions; preserve them, explain the missing metadata in UI and
+require explicit rebuild to replace them. Existing DB curves backfill receipts.
+The per-trip scope semantic change must be called out in a later upstream PR;
+do not assume it matches the maintainer's original intention. File reorganization,
+parent/child archive federation and automatic relocation remain separate work.
+
 ## 0.14.1 stable promotion authorized (2026-12-11)
 
 The owner accepted the Ubuntu `c8b64ea` candidate for encoding and output playback

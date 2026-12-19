@@ -322,6 +322,7 @@ pub fn run() {
             timelapse::commands::trip_archive_on_disk,
             timelapse::commands::prune_orphan_timelapse_files,
             timelapse::commands::count_orphan_timelapse_files,
+            timelapse::commands::inspect_timelapse_outputs,
             places::commands::list_places,
             places::commands::add_place,
             places::commands::update_place,

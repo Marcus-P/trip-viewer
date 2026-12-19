@@ -693,6 +693,15 @@ fn process_item(
             // source-time curve; never persist that one.
             let curve_json = crate::timelapse::speed_curve::serialize_curve(&persist_curve);
             let output_size_bytes = std::fs::metadata(&path).ok().map(|m| m.len() as i64);
+            let mut receipt_sources = ctx.front_sources.clone();
+            receipt_sources.extend(sources.iter().cloned());
+            if let Err(error) = super::output_receipt::OutputReceipt::new(
+                db.archive_root(), &path, &item.trip_id, item.tier.as_str(), item.channel.as_str(),
+                &receipt_sources, persist_curve.clone(), missing_count as i64,
+                actual_encoder.as_str(), &caps.version,
+            ).and_then(|receipt| receipt.save(&path)) {
+                eprintln!("[timelapse] completion receipt unavailable; retain the archive database: {error}");
+            }
             if let Err(e) = record_done(
                 db,
                 item,
@@ -1155,6 +1164,99 @@ fn resolve_channel_sources(
     Ok(res)
 }
 
+/// Reattach completed media without invoking FFmpeg. Existing job rows are never
+/// reset here, including pending/running rows from an explicit rebuild.
+pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
+    use super::output_receipt::{self, OutputReceipt};
+    let folder = db.archive_root().join("Timelapses");
+    let entries = match std::fs::read_dir(&folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error.into()),
+    };
+    let mut restored = 0;
+    for entry in entries {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() { continue; }
+        let path = entry.path();
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else { continue; };
+        if path.extension().and_then(|s| s.to_str()) != Some("mp4") { continue; }
+        let parts: Vec<_> = stem.rsplitn(3, '_').collect();
+        if parts.len() != 3 { continue; }
+        let channel = match parts[0] {
+            "F" => Channel::Front, "I" => Channel::Interior, "R" => Channel::Rear, _ => continue,
+        };
+        let Some(tier) = Tier::from_str(parts[1]) else { continue; };
+        let trip_id = parts[2];
+        let existing = {
+            let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+            if conn.query_row("SELECT count(*) FROM trips WHERE id = ?1", [trip_id], |r| r.get::<_, i64>(0))? == 0 {
+                continue;
+            }
+            db::timelapse_jobs::get(&conn, trip_id, tier.as_str(), channel.as_str())?
+        };
+        // Backfill receipts for older completed rows before any future DB loss.
+        if existing.as_ref().is_some_and(|row| row.status != db::timelapse_jobs::STATUS_DONE) {
+            continue;
+        }
+        if existing.is_some() && path.with_extension("mp4.tripviewer.json").exists() { continue; }
+        let result = (|| -> Result<Option<OutputReceipt>, AppError> {
+            let segments = trip_segment_info(db, trip_id)?;
+            let fronts: Vec<String> = segments.iter().map(|s| s.master_path.clone()).collect();
+            let durations: Vec<f64> = segments.iter().map(|s| s.duration_s).collect();
+            let resolution = resolve_channel_sources(&fronts, &durations, channel)?;
+            if fronts.is_empty() || resolution.sources.is_empty() { return Ok(None); }
+            let mut sources = fronts;
+            sources.extend(resolution.sources.iter().cloned());
+            if let Some(receipt) = OutputReceipt::load(&path, output_receipt::stamp_sources(db.archive_root(), &sources)?)? {
+                if receipt.trip_id == trip_id && receipt.tier == tier.as_str() && receipt.channel == channel.as_str() {
+                    return Ok(Some(receipt));
+                }
+                return Err(AppError::Internal("receipt identity does not match output filename".into()));
+            }
+            let (curve, encoder, version) = if let Some(row) = &existing {
+                let Some(curve) = row.speed_curve_json.as_deref().and_then(super::speed_curve::deserialize_curve) else { return Ok(None); };
+                (curve, row.encoder_used.clone().unwrap_or_default(), row.ffmpeg_version.clone().unwrap_or_default())
+            } else if !tier.is_variable() {
+                // Fixed-rate legacy media can recover its curve from the current
+                // channel coverage. Variable-rate event positions cannot be proved
+                // from a filename and total duration alone.
+                let curve = super::speed_curve::build_curve(&[], tier, durations.iter().sum());
+                let curve = super::speed_curve::restrict_curve_to_coverage(&curve, &resolution.covered);
+                (super::speed_curve::sanitize_for_encode(&curve, super::speed_curve::MIN_WINDOW_OUTPUT_S),
+                    "unknown (legacy output)".into(), "unknown (legacy output)".into())
+            } else {
+                return Ok(None);
+            };
+            let media = crate::metadata::mp4_probe::probe(&path)?;
+            if !output_receipt::valid_duration(&curve, media.duration_s) { return Ok(None); }
+            OutputReceipt::new(db.archive_root(), &path, trip_id, tier.as_str(), channel.as_str(),
+                &sources, curve, resolution.missing_count as i64, &encoder, &version).map(Some)
+        })();
+        match result {
+            Ok(Some(receipt)) => {
+                receipt.save(&path)?;
+                if existing.is_some() { continue; }
+                let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+                // Recheck under the write lock: a reader must not reset a worker's job.
+                if db::timelapse_jobs::get(&conn, trip_id, tier.as_str(), channel.as_str())?.is_some() { continue; }
+                let transaction = conn.unchecked_transaction()?;
+                db::timelapse_jobs::upsert_pending(&transaction, trip_id, tier.as_str(), channel.as_str())?;
+                db::timelapse_jobs::mark_done(&transaction, trip_id, tier.as_str(), channel.as_str(),
+                    &format!("Timelapses/{}", entry.file_name().to_string_lossy()),
+                    &receipt.ffmpeg_version, &receipt.encoder, receipt.missing_count,
+                    &super::speed_curve::serialize_curve(&receipt.curve), Some(entry.metadata()?.len() as i64))?;
+                transaction.commit()?;
+                restored += 1;
+            }
+            Ok(None) => {},
+            Err(error) => eprintln!("[timelapse] existing output left untouched: {error}"),
+        }
+    }
+    if restored > 0 { eprintln!("[timelapse] restored {restored} existing output(s) without encoding"); }
+    Ok(restored)
+}
+
 fn build_work_list(
     db: &DbHandle,
     trip_ids: Option<&[String]>,
@@ -1162,6 +1264,9 @@ fn build_work_list(
     channels: &[Channel],
     scope: JobScope,
 ) -> Result<Vec<WorkItem>, AppError> {
+    if !matches!(scope, JobScope::RebuildAll) {
+        restore_existing_outputs(db)?;
+    }
     // Resolve trip list. `None` means "every trip in the library".
     let trips: Vec<String> = if let Some(ids) = trip_ids {
         ids.to_vec()
@@ -1196,6 +1301,15 @@ fn build_work_list(
         for tier in tiers {
             for channel in channels {
                 if should_enqueue(db, trip_id, *tier, *channel, scope)? {
+                    let output = db.archive_root().join("Timelapses").join(format!(
+                        "{}_{}_{}.mp4", trip_id, tier.as_str(), channel.as_str(),
+                    ));
+                    if !matches!(scope, JobScope::RebuildAll) && output.exists() {
+                        return Err(AppError::Internal(format!(
+                            "Existing timelapse {} was preserved: its timing or source identity could not be verified. Restore its database/receipt or explicitly choose Rebuild all.",
+                            output.file_name().unwrap_or_default().to_string_lossy(),
+                        )));
+                    }
                     // Create or reset the row so progress tracking has
                     // a home for each unit. `upsert_pending` resets
                     // already-done rows when scope says to rebuild.
@@ -1955,4 +2069,119 @@ mod tests {
 
         let _ = fs::remove_dir_all(&scan_dir);
     }
+
+    #[cfg(target_os = "linux")]
+    fn recovery_fixture(tier: Tier, output_duration: f64) -> (tempfile::TempDir, DbHandle, PathBuf, PathBuf) {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("Videos");
+        fs::create_dir(&folder).unwrap();
+        let front = folder.join("2026_04_22_103001_00_F.MP4");
+        let outputs = root.path().join("Timelapses");
+        fs::create_dir(&outputs).unwrap();
+        let output = outputs.join(format!("recovery-trip_{}_F.mp4", tier.as_str()));
+        for (path, seconds) in [(&front, 8.0), (&output, output_duration)] {
+            let result = std::process::Command::new("ffmpeg")
+                .args(["-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:r=30", "-t"])
+                .arg(seconds.to_string()).args(["-c:v", "libx264", "-threads", "1", "-an"])
+                .arg(path).output().expect("FFmpeg is required for recovery integration tests");
+            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        }
+        let db = crate::db::open_in_memory_with_root(root.path()).unwrap();
+        {
+            let conn = db.lock().unwrap();
+            conn.execute("INSERT INTO trips (id,start_time_ms,end_time_ms,camera_kind,gps_supported,last_seen_ms) VALUES ('recovery-trip',0,8000,'wolfBox',1,0)", []).unwrap();
+            conn.execute("INSERT INTO segments (id,trip_id,start_time_ms,duration_s,master_path,is_event,camera_kind,gps_supported,last_seen_ms,is_tombstone) VALUES ('recovery-seg','recovery-trip',0,8.0,?1,0,'wolfbox',1,0,0)",
+                [crate::paths::to_archive_relative(&front, root.path()).unwrap()]).unwrap();
+        }
+        (root, db, front, output)
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn resume_preserves_completed_front_and_enqueues_only_unfinished_camera() {
+        let (_root, db, _front, output) = recovery_fixture(Tier::Tier8x, 1.0);
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 1);
+        let before = fs::read(&output).unwrap();
+        let work = build_work_list(&db, Some(&["recovery-trip".into()]), &[Tier::Tier8x],
+            &[Channel::Front, Channel::Interior], JobScope::NewOnly).unwrap();
+        assert_eq!(work.len(), 1);
+        assert_eq!(work[0].channel, Channel::Interior);
+        assert_eq!(fs::read(&output).unwrap(), before);
+        let conn = db.lock().unwrap();
+        let front = db::timelapse_jobs::get(&conn, "recovery-trip", "8x", "F").unwrap().unwrap();
+        assert_eq!(front.status, db::timelapse_jobs::STATUS_DONE);
+        assert!(front.speed_curve_json.is_some());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn legacy_fixed_output_recovers_without_encoding_and_survives_database_row_loss() {
+        let (_root, db, _front, output) = recovery_fixture(Tier::Tier8x, 1.0);
+        let before = fs::read(&output).unwrap();
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 1);
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 0);
+        db.lock().unwrap().execute("DELETE FROM timelapse_jobs", []).unwrap();
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 1);
+        assert_eq!(fs::read(&output).unwrap(), before);
+        assert!(build_work_list(&db, None, &[Tier::Tier8x], &[Channel::Front], JobScope::NewOnly).unwrap().is_empty());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn variable_output_receipt_restores_exact_curve_and_rejects_changed_original() {
+        use super::super::output_receipt::OutputReceipt;
+        let (root, db, front, output) = recovery_fixture(Tier::Tier16x, 0.5);
+        let curve = vec![super::super::speed_curve::CurveSegment { concat_start: 0.0, concat_end: 8.0, rate: 16 }];
+        let sources = vec![front.to_string_lossy().into_owned(); 2];
+        OutputReceipt::new(root.path(), &output, "recovery-trip", "16x", "F", &sources,
+            curve.clone(), 0, "hevc_nvenc", "test").unwrap().save(&output).unwrap();
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 1);
+        let row = db::timelapse_jobs::get(&db.lock().unwrap(), "recovery-trip", "16x", "F").unwrap().unwrap();
+        assert_eq!(super::super::speed_curve::deserialize_curve(row.speed_curve_json.as_deref().unwrap()).unwrap(), curve);
+        db.lock().unwrap().execute("DELETE FROM timelapse_jobs", []).unwrap();
+        use std::io::Write;
+        fs::OpenOptions::new().append(true).open(front).unwrap().write_all(b"changed").unwrap();
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 0);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn unknown_variable_or_truncated_output_is_preserved_instead_of_overwritten() {
+        let (_root, db, _front, output) = recovery_fixture(Tier::Tier16x, 0.5);
+        let before = fs::read(&output).unwrap();
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 0);
+        assert!(build_work_list(&db, None, &[Tier::Tier16x], &[Channel::Front], JobScope::NewOnly).is_err());
+        assert_eq!(fs::read(&output).unwrap(), before);
+        assert_eq!(build_work_list(&db, None, &[Tier::Tier16x], &[Channel::Front], JobScope::RebuildAll).unwrap().len(), 1);
+        assert_eq!(fs::read(&output).unwrap(), before);
+        let (_root, db, _front, output) = recovery_fixture(Tier::Tier8x, 0.3);
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 0);
+        assert!(output.exists());
+    }
+
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn existing_variable_rows_backfill_receipts_before_database_row_loss() {
+        let (_root, db, _front, output) = recovery_fixture(Tier::Tier16x, 0.5);
+        let curve = vec![super::super::speed_curve::CurveSegment { concat_start: 0.0, concat_end: 8.0, rate: 16 }];
+        let json = super::super::speed_curve::serialize_curve(&curve);
+        {
+            let conn = db.lock().unwrap();
+            db::timelapse_jobs::upsert_pending(&conn, "recovery-trip", "16x", "F").unwrap();
+            db::timelapse_jobs::mark_done(&conn, "recovery-trip", "16x", "F",
+                "Timelapses/recovery-trip_16x_F.mp4", "original-version", "hevc_nvenc", 0,
+                &json, Some(fs::metadata(&output).unwrap().len() as i64)).unwrap();
+        }
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 0);
+        assert!(output.with_extension("mp4.tripviewer.json").is_file());
+        let before = fs::read(&output).unwrap();
+        db.lock().unwrap().execute("DELETE FROM timelapse_jobs", []).unwrap();
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 1);
+        let row = db::timelapse_jobs::get(&db.lock().unwrap(), "recovery-trip", "16x", "F").unwrap().unwrap();
+        assert_eq!(row.speed_curve_json.as_deref(), Some(json.as_str()));
+        assert_eq!(row.encoder_used.as_deref(), Some("hevc_nvenc"));
+        assert_eq!(fs::read(output).unwrap(), before);
+    }
+
 }

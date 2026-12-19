@@ -6,7 +6,7 @@ import type {
   TimelapseJobScope,
   TimelapseTier,
 } from "../../ipc/timelapse";
-import { pruneOrphanTimelapseFiles } from "../../ipc/timelapse";
+import { inspectTimelapseOutputs, pruneOrphanTimelapseFiles, type TimelapseOutputIssue } from "../../ipc/timelapse";
 import { formatBytes } from "../../utils/format";
 import { formatTripStart } from "../../utils/format";
 import { parseCurveJson } from "../../utils/speedCurve";
@@ -122,6 +122,8 @@ export function TimelapseView() {
   const startMs = useStore((s) => s.timelapseStartMs);
   const durationMs = useStore((s) => s.timelapseDurationMs);
   const jobs = useStore((s) => s.timelapseJobs);
+  const archive = useStore((s) => s.currentArchive);
+  const libraryReady = useStore((s) => s.libraryFirstLoadDone);
   const refreshSettings = useStore((s) => s.refreshTimelapseSettings);
   const refreshJobs = useStore((s) => s.refreshTimelapseJobs);
   const startRun = useStore((s) => s.startTimelapseRun);
@@ -136,6 +138,19 @@ export function TimelapseView() {
     | { kind: "done"; trashed: number; bytes: number; sample: string[] }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
+  const [outputIssues, setOutputIssues] = useState<TimelapseOutputIssue[]>([]);
+  useEffect(() => {
+    let current = true;
+    setOutputIssues([]);
+    if (archive && libraryReady && !running && !scanning) {
+      void inspectTimelapseOutputs().then((issues) => {
+        if (current) setOutputIssues(issues);
+      }).catch((error) => {
+        if (current) setError(`Could not inspect timelapse files: ${String(error)}`);
+      });
+    }
+    return () => { current = false; };
+  }, [archive, libraryReady, jobs, trips, running, scanning, pruneState.kind]);
   const orphanCount = useStore((s) => s.orphanTimelapseCount);
   const [tiers, setTiers] = useState<Set<TimelapseTier>>(
     new Set(["8x", "16x", "60x"]),
@@ -291,7 +306,7 @@ export function TimelapseView() {
       !window.confirm(
         "Move orphan timelapse files to trash?\n\n" +
           "These are .mp4 files under <archive>/Timelapses/ whose trip_id " +
-          "matches no row in the database — they're left over from a trip " +
+          "matches no known trip or job in the database — they're left over from a trip " +
           "rename or trip merge and the app no longer references them. " +
           "Files go to the OS trash so you can recover them if needed.",
       )
@@ -360,6 +375,11 @@ export function TimelapseView() {
       </header>
 
       <div className="flex-1 overflow-y-auto p-4">
+        {outputIssues.length > 0 && (
+          <a href="#timelapse-maintenance" className="mb-4 block rounded-md border border-amber-700/60 bg-amber-950/30 px-3 py-2 text-sm text-amber-100">
+            {outputIssues.length} timelapse file(s) need review — see Maintenance below
+          </a>
+        )}
         {!configured && (
           <div className="mb-4 rounded-md border border-amber-700/50 bg-amber-950/40 px-3 py-2 text-sm text-amber-200">
             Timelapse generation needs an ffmpeg binary. Click{" "}
@@ -859,10 +879,24 @@ export function TimelapseView() {
           </section>
         )}
         {configured && (
-          <section className="mb-6">
+          <section className="mb-6" id="timelapse-maintenance">
             <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-neutral-400">
               Maintenance
             </h2>
+            {outputIssues.length > 0 && (
+              <div className="mb-3 rounded-md border border-amber-700/60 bg-amber-950/30 p-3 text-sm text-amber-100" role="status">
+                <p className="font-medium">{outputIssues.length} timelapse file(s) need review</p>
+                <p className="mt-1 text-xs">Recovery runs first. Unregistered videos and unknown files are preserved. Review the reasons below; only confirmed orphan videos are eligible for Prune.</p>
+                <ul className="mt-2 max-h-60 space-y-2 overflow-auto text-xs">
+                  {outputIssues.map((issue) => (
+                    <li key={issue.filename}>
+                      <span className="break-all font-mono">{issue.filename}</span>
+                      <span className="block text-neutral-300">{issue.reason}{issue.trashable ? " — eligible for confirmed trash cleanup" : " — kept for manual review"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div
               className={clsx(
                 "rounded-md border p-3 text-sm",
@@ -888,7 +922,7 @@ export function TimelapseView() {
                   </div>
                   <p className="mt-0.5 text-xs text-neutral-400">
                     Moves on-disk timelapse files whose trip_id matches no
-                    database row to the OS trash. Reclaims space from
+                    known trip or job to the OS trash. Reclaims space from
                     files left behind by trip renames or merges. Files go
                     to trash, not permanent deletion.
                   </p>
@@ -896,11 +930,11 @@ export function TimelapseView() {
                 <button
                   onClick={() => void onPruneOrphans()}
                   disabled={
-                    running || pruneState.kind === "running" || orphanCount === 0
+                    !libraryReady || running || scanning || pruneState.kind === "running" || orphanCount === 0
                   }
                   className={clsx(
                     "shrink-0 rounded-md px-3 py-1.5 text-sm font-medium",
-                    running || pruneState.kind === "running" || orphanCount === 0
+                    !libraryReady || running || scanning || pruneState.kind === "running" || orphanCount === 0
                       ? "cursor-not-allowed bg-neutral-800 text-neutral-500"
                       : orphanCount > 0
                         ? "bg-amber-700 text-white hover:bg-amber-600"

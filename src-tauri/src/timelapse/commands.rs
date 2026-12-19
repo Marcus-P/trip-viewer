@@ -350,9 +350,23 @@ pub async fn cancel_timelapse(
 #[tauri::command]
 pub async fn prune_orphan_timelapse_files(
     slot: State<'_, ArchiveSlot>,
+    worker_state: State<'_, SharedWorkerState>,
 ) -> Result<crate::timelapse::cleanup::PruneSummary, AppError> {
+    let state = worker_state.lock()
+        .map_err(|_| AppError::Internal("timelapse worker state poisoned".into()))?;
+    if state.running {
+        return Err(AppError::Internal("Wait for the timelapse run to finish before cleanup".into()));
+    }
     let db = require_db(&slot)?;
     crate::timelapse::cleanup::prune_orphan_timelapse_files(&db)
+}
+
+#[tauri::command]
+pub async fn inspect_timelapse_outputs(
+    slot: State<'_, ArchiveSlot>,
+) -> Result<Vec<super::cleanup::OutputIssue>, AppError> {
+    let db = require_db(&slot)?;
+    super::cleanup::inspect_output_files(&db)
 }
 
 /// Read-only orphan count. Used by the frontend to decide whether to
@@ -369,8 +383,16 @@ pub async fn count_orphan_timelapse_files(
 #[tauri::command]
 pub async fn list_timelapse_jobs(
     slot: State<'_, ArchiveSlot>,
+    worker_state: State<'_, SharedWorkerState>,
 ) -> Result<Vec<db::timelapse_jobs::TimelapseJobRow>, AppError> {
     let db = require_db(&slot)?;
+    let running = worker_state.lock()
+        .map_err(|_| AppError::Internal("timelapse worker state poisoned".into()))?.running;
+    if !running {
+        if let Err(error) = super::worker::restore_existing_outputs(&db) {
+            eprintln!("[timelapse] output recovery unavailable: {error}");
+        }
+    }
     let archive_root = db.archive_root().to_path_buf();
     let conn = db
         .lock()

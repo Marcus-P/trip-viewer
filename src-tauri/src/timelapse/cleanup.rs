@@ -563,56 +563,75 @@ pub struct PruneSummary {
     pub sample: Vec<String>,
 }
 
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputIssue {
+    pub filename: String,
+    pub reason: String,
+    pub trashable: bool,
+}
+
+/// Review all unreferenced regular files, including names outside our convention.
+/// Matching receipts are part of their video, not redundant output files.
+pub fn inspect_output_files(db: &DbHandle) -> Result<Vec<OutputIssue>, AppError> {
+    use std::collections::HashSet;
+    let root = db.archive_root();
+    let folder = root.join("Timelapses");
+    let (outputs, trips): (HashSet<_>, HashSet<String>) = {
+        let conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+        let outputs = db::timelapse_jobs::list_all(&conn)?.into_iter()
+            .filter_map(|row| row.output_path)
+            .map(|path| crate::paths::from_archive_relative(&path, root)).collect();
+        let mut stmt = conn.prepare("SELECT id FROM trips UNION SELECT trip_id FROM timelapse_jobs")?;
+        let trips = stmt.query_map([], |row| row.get::<_, String>(0))?
+            .collect::<Result<HashSet<_>, _>>()?;
+        (outputs, trips)
+    };
+    let entries = match fs::read_dir(&folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+    let mut issues = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() { continue; }
+        let path = entry.path();
+        let filename = entry.file_name().to_string_lossy().into_owned();
+        if outputs.contains(&path) {
+            if !path.with_extension("mp4.tripviewer.json").is_file() {
+                issues.push(OutputIssue { filename, reason: "Completion metadata missing; retain the archive database for timing recovery".into(), trashable: false });
+            }
+            continue;
+        }
+        if let Some(video) = filename.strip_suffix(".tripviewer.json") {
+            if folder.join(video).is_file() { continue; }
+            issues.push(OutputIssue { filename, reason: "Completion metadata without its video; inspect before removal".into(), trashable: false });
+            continue;
+        }
+        let parts: Vec<_> = filename.trim_end_matches(".mp4").rsplitn(3, '_').collect();
+        let recognized = filename.ends_with(".mp4") && parts.len() == 3 && is_uuid_shape(parts[2])
+            && super::types::Tier::from_str(parts[1]).is_some() && matches!(parts[0], "F" | "I" | "R");
+        let (reason, trashable) = if recognized && !trips.contains(parts[2]) {
+            ("No matching trip in this archive; possible orphan", true)
+        } else if recognized {
+            ("Video is not registered; completion or timing metadata needs review", false)
+        } else {
+            ("Unrecognized file in Timelapses; inspect manually", false)
+        };
+        issues.push(OutputIssue { filename, reason: reason.into(), trashable });
+    }
+    issues.sort_by(|a, b| a.filename.cmp(&b.filename));
+    Ok(issues)
+}
+
 /// Count orphan timelapse files without deleting them. Same scan as
 /// `prune_orphan_timelapse_files` but read-only — used by the
 /// startup probe that decides whether to surface the Prune button
 /// with a "pending action" badge. Cheap (one directory read + one
 /// DB query); safe to call frequently.
 pub fn count_orphan_timelapse_files(db: &DbHandle) -> Result<u64, AppError> {
-    let timelapses_dir = db.archive_root().join("Timelapses");
-    if !timelapses_dir.is_dir() {
-        return Ok(0);
-    }
-    let referenced: std::collections::HashSet<String> = {
-        let conn = db
-            .lock()
-            .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-        let mut stmt = conn.prepare("SELECT DISTINCT trip_id FROM timelapse_jobs")?;
-        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-        let mut s = std::collections::HashSet::new();
-        for r in rows {
-            s.insert(r?);
-        }
-        s
-    };
-    let entries = match std::fs::read_dir(&timelapses_dir) {
-        Ok(e) => e,
-        Err(_) => return Ok(0),
-    };
-    let mut count = 0u64;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let Some(filename) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        let Some(stem) = filename.strip_suffix(".mp4") else {
-            continue;
-        };
-        if stem.len() < 36 + 1 {
-            continue;
-        }
-        let trip_id = &stem[..36];
-        if !is_uuid_shape(trip_id) {
-            continue;
-        }
-        if !referenced.contains(trip_id) {
-            count += 1;
-        }
-    }
-    Ok(count)
+    Ok(inspect_output_files(db)?.iter().filter(|issue| issue.trashable).count() as u64)
 }
 
 /// Move every on-disk file under `<archive_root>/Timelapses/` to trash
@@ -677,7 +696,7 @@ fn sweep_orphan_files(
         let conn = db
             .lock()
             .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-        let mut stmt = conn.prepare("SELECT DISTINCT trip_id FROM timelapse_jobs")?;
+        let mut stmt = conn.prepare("SELECT trip_id FROM timelapse_jobs UNION SELECT id FROM trips")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         let mut s = std::collections::HashSet::new();
         for r in rows {
@@ -704,7 +723,7 @@ fn sweep_orphan_files(
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if !path.is_file() {
+        if !entry.file_type().map(|kind| kind.is_file()).unwrap_or(false) {
             continue;
         }
         let filename = match path.file_name().and_then(|n| n.to_str()) {
@@ -722,7 +741,7 @@ fn sweep_orphan_files(
         if stem.len() < 36 + 1 {
             continue;
         }
-        let trip_id = &stem[..36];
+        let Some(trip_id) = stem.get(..36) else { continue; };
         if !is_uuid_shape(trip_id) {
             continue;
         }
@@ -734,11 +753,22 @@ fn sweep_orphan_files(
         if referenced.contains(trip_id) {
             continue;
         }
+        let parts: Vec<_> = stem.rsplitn(3, '_').collect();
+        if parts.len() != 3 || parts[2] != trip_id
+            || super::types::Tier::from_str(parts[1]).is_none() || !matches!(parts[0], "F" | "I" | "R") {
+            continue;
+        }
         let size = std::fs::metadata(&path).ok().map(|m| m.len()).unwrap_or(0);
         match trash::delete(&path) {
             Ok(()) => {
                 summary.trashed += 1;
                 summary.bytes_reclaimed += size;
+                let receipt = path.with_extension("mp4.tripviewer.json");
+                if receipt.is_file() {
+                    if let Err(error) = trash::delete(&receipt) {
+                        eprintln!("[timelapse] orphan receipt remains for review: {error}");
+                    }
+                }
                 if summary.sample.len() < SAMPLE_CAP {
                     summary.sample.push(filename.to_string());
                 }
@@ -1623,4 +1653,28 @@ mod tests {
 
         let _ = fs::remove_dir_all(&archive_root);
     }
+
+    #[test]
+    fn output_review_distinguishes_known_unregistered_media_from_disposable_orphans() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("Timelapses");
+        fs::create_dir(&folder).unwrap();
+        let known = "11111111-2222-3333-4444-555555555555";
+        let orphan = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        let db = crate::db::open_in_memory_with_root(root.path()).unwrap();
+        db.lock().unwrap().execute("INSERT INTO trips (id,start_time_ms,end_time_ms,camera_kind,gps_supported,last_seen_ms) VALUES (?1,0,8000,'wolfBox',1,0)", [known]).unwrap();
+        let known_path = folder.join(format!("{known}_16x_F.mp4"));
+        fs::write(&known_path, b"unregistered output with lost timing metadata").unwrap();
+        fs::write(folder.join(format!("{orphan}_8x_F.mp4")), b"orphan").unwrap();
+        fs::write(folder.join("notes.txt"), b"inspect, do not delete").unwrap();
+        fs::write(known_path.with_extension("mp4.tripviewer.json"), b"receipt travels with video").unwrap();
+        let issues = inspect_output_files(&db).unwrap();
+        assert_eq!(issues.len(), 3);
+        assert_eq!(issues.iter().filter(|issue| issue.trashable).count(), 1);
+        assert!(issues.iter().find(|issue| issue.filename.starts_with(known)).unwrap().reason.contains("not registered"));
+        assert_eq!(count_orphan_timelapse_files(&db).unwrap(), 1);
+        // Missing timelapse rows alone never authorize throwing away a known trip's media.
+        assert!(known_path.exists());
+    }
+
 }

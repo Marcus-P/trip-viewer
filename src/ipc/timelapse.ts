@@ -233,3 +233,13 @@ export function onTimelapseCalibration(cb: (status: CalibrationStatus) => void):
 export function setTimelapseCacheDirectory(path: string | null): Promise<void> {
   return invoke("set_timelapse_cache_dir", { path });
 }
+
+export interface TimelapseOutputIssue {
+  filename: string;
+  reason: string;
+  trashable: boolean;
+}
+
+export function inspectTimelapseOutputs(): Promise<TimelapseOutputIssue[]> {
+  return invoke<TimelapseOutputIssue[]>("inspect_timelapse_outputs");
+}

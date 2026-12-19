@@ -1,4 +1,45 @@
-# Trip Viewer 0.14.1
+# Trip Viewer 0.14.2-rc.1
+
+**Acceptance candidate, not a stable promotion.** Based on published 0.14.1;
+shared archive schema remains13. Existing source media and storage locations are
+unchanged. No protected-branch merge or upstream publication is implied.
+
+## Resume and recover timelapses
+
+- The per-trip action now respects **New & unfinished**, **Retry failed** and
+  **Rebuild all**, matching the batch action. Its label is Continue, Retry or
+  Rebuild. Completed channels stay registered when another channel is cancelled.
+- Completed renders receive a small `.mp4.tripviewer.json` completion record
+  beside the video, carrying its exact playback curve and portable source
+  identity. Existing completed DB rows can backfill these records. Matching
+  records restore results after a DB rebuild without video encoding.
+- Legacy fixed8x files without a record can be restored when their identity,
+  current channel coverage and media duration match. Old16x/60x media whose
+  database and timing record are both lost cannot safely reveal their event
+  positions from the MP4 alone. Preserve these files and report them for review;
+  do not silently invent a curve or overwrite them under a resume/retry scope.
+- Timelapse maintenance lists unregistered, orphan and unrecognized files with
+  reasons, and shows a notice at the top of the view. Missing job rows for a
+  known trip do not authorize cleanup. Confirmed orphan cleanup uses the OS
+  trash; completion records travel with the orphan video.
+
+## Hardware retry and diagnostics
+
+- A failed hardware job can fall back to CPU, but later jobs get a fresh hardware
+  attempt instead of inheriting CPU encoding for the entire batch. Hardware
+  work drains and runs serially after failure. Keep the existing CPU fallback,
+  cancellation and storage safeguards; retain more FFmpeg error context.
+- FFmpeg already initializes hardware in each process. The owner's Ubuntu26.04
+  AMD/NVIDIA report does not yet establish a physical failure cause, and this
+  candidate does not promise universal GPU operation or fix the separate EGL
+  playback freeze. Hardware acceptance remains pending.
+- Cache help now describes a separate local drive without requiring SSD storage.
+
+The per-trip scope change and portable completion records need to be described
+explicitly in any later upstream PR. The storage-layout/nested-archive proposal
+remains a separate next-version design, without automatic file relocation here.
+
+## Previous release: 0.14.1
 
 **Stable 0.14.1 promotion authorized after Windows/Ubuntu candidate acceptance.**
 Based on published 0.14.0, independently of the 0.15 archive-management previews.
@@ -758,6 +799,7 @@ and timelapse workflows were inherited from upstream.
 | 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); earlier stable release |
 | 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Detailed scope](#trip-viewer-0140); published stable baseline |
 
+| 0.14.2 candidate | Respect per-trip scope, recover completed outputs, review orphan files and retry hardware per job | [Candidate scope](#trip-viewer-0142-rc1); hardware and owner acceptance pending |
 | 0.14.1 | Shared timelapse sources, continuous channel preparation, configurable local cache, storage-stop UI and bounded OS-managed RAM use | [Detailed scope](#trip-viewer-0141); stable promotion after accepted candidates and checked develop integration |
 
 Before every later release, update its detailed notes and this index with the
