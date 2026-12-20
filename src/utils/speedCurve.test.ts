@@ -91,3 +91,22 @@ it("maps image-verified window durations in both directions", () => {
   expect(parseCurveJson(JSON.stringify({version: 1,
     segments: [{concatStart: 0, concatEnd: 60, rate: 60}], fileDurations: [-1]}))).toBeNull();
 });
+
+
+it("holds GPS positions during image-verified frame padding", () => {
+  const curve = parseCurveJson(JSON.stringify({version: 1,
+    segments: [{concatStart: 0, concatEnd: 60, rate: 60}, {concatStart: 60, concatEnd: 68, rate: 8}],
+    fileStarts: [0.05, 1.2], fileDurations: [1.2, 1.15]}))!;
+  expect(totalFileDuration(curve)).toBeCloseTo(2.35);
+  expect(fileToConcat(0.02, curve)).toBe(0);
+  expect(fileToConcat(0.55, curve)).toBeCloseTo(30);
+  expect(fileToConcat(1.1, curve)).toBe(60);
+  expect(fileToConcat(1.7, curve)).toBeCloseTo(64);
+  expect(fileToConcat(2.3, curve)).toBe(68);
+  expect(concatToFile(30, curve)).toBeCloseTo(0.55);
+  expect(concatToFile(64, curve)).toBeCloseTo(1.7);
+  expect(coverageAt(64, curve).fileTime).toBeCloseTo(1.7);
+  expect(parseCurveJson(JSON.stringify({version: 1,
+    segments: [{concatStart: 0, concatEnd: 60, rate: 60}],
+    fileStarts: [2], fileDurations: [1]}))).toBeNull();
+});

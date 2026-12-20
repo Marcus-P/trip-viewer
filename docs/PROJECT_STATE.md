@@ -6,45 +6,41 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
-## Integration completed; verification-only UI path added for safe acceptance
+## RC4 integration: legacy frame padding and verification-only acceptance
 
-The canonical-camera fixture correction passes the full native timelapse set:
-172passed,3existing ignored. Actual sampled image matching, incompatible-content
-rejection, unchanged rendered bytes, JSON creation, DB registration, legacy curve
-reader compatibility and job-row-loss recovery all pass. This is synthetic evidence,
-not confirmation of the owner's private recordings.
+The first RC4 desktop run at96db339 failed a Linux media integration test;
+Windows/macOS tests and installers passed, but that failed candidate is not
+published. Reproducing the image test with official Ubuntu24.04 FFmpeg6 isolated
+two version-dependent details: boundary clones must not identify a window's
+pacing, and one-frame FPS-filter requests can produce no samples. Search now
+stays inside the source window and bounded padding reads request enough frames.
 
-Owner now requests the Ubuntu download/start/restart package and insists existing
-videos never be recomputed or overwritten. A dedicated Verify existing videos
-trip action uses verifyExisting scope: native entry bypasses encoder probes and
-calls only existing-file verification/registration, never queue creation or source
-concat. Queue-selection defense also returns false for every verifyExisting job.
-The action does not inherit Rebuild all or encoding pickers and needs only a
-configured FFmpeg path, not working GPU/encoder probes. Normal encoding actions
-retain their scopes. Native/frontend/WebKit follow-up checks are running before
-building the immutable acceptance package. No stable merge or upstream PR.
+Matched content starts are stored separately from window lengths. Extra boundary
+frames are represented as held trip positions, not stretched motion. Longer
+padding requires additional image comparisons near its middle/end; unrelated
+appended content remains protected. The rendered SHA-256 binds this evidence to
+unchanged video bytes. The JSON curve envelope adds optional fileStarts alongside
+fileDurations; old readers retain nominal fields and shared schema13.
+
+A dedicated Verify existing videos trip action bypasses encoder probes and calls
+only existing-file verification/registration, never queue creation or source
+concat. Queue-selection defense rejects every verifyExisting job. The action is
+independent of Rebuild all/tier/channel pickers and requires a configured FFmpeg
+path, not working GPU probes. Use this action for owner acceptance; normal
+Start/Continue may encode genuinely unfinished work.
+
+Full local native checks with FFmpeg7 pass462 tests (three existing ignored),
+including actual moving image recovery, wrong content/appended tail rejection,
+unchanged MP4 bytes, completion JSON creation, DB registration, legacy curve-reader
+compatibility and job-row-loss recovery. The same full native suite also passes
+462 tests with official Ubuntu24.04 FFmpeg6 (three existing ignored). That isolates
+the media-version difference; the host for both native test runs is Debian13.
+Frontend154 tests, TypeScript/interfaces and docs/version checks pass. The12
+actual WebKit UI checks from96db339 still cover the unchanged verification UI.
+These are synthetic/automated checks, not owner private-video or NVIDIA acceptance.
+Next: successful desktop CI/freshness, exact immutable package/download checks,
+then Ubuntu install/start/restart commands. No stable merge or upstream PR.
 Current work block began2026-12-20 18:43:47UTC; stop/checkpoint by20:43:47 if needed.
-
-## Visual-recovery checkpoint: code prepared; final integration rerun outstanding
-
-Native frame matching succeeds on a moving synthetic per-window render; wrong
-image content with matching format is rejected, static/ambiguous frames are
-protected, and the output hash detects changed media. Full frontend npm test is
-green153/153, TypeScript/interfaces and docs/version checks pass. The last native
-run is171passed/one failed (three existing ignored): the end-to-end fixture used
-source.mp4, which the existing sibling resolver cannot recognize even for Front,
-so registration found no source. The fixture now uses the same canonical WolfBox
-Front basename as the established recovery tests. This correction still needs a
-native rerun; do not claim the complete integration suite passes yet.
-
-The extra30-minute block ends13:05:53UTC. No CI/installer was started, and no new
-release/merge/upstream PR exists. RC4 is explicitly an unpublished source candidate;
-current RC3/stable installers are unchanged. Next: rerun the native integration,
-then desktop CI/freshness, collect/verify immutable test installers and provide
-owner commands for New & unfinished on the protected60x outputs. Preserve all MP4s
-and accepted8x/16x results; do not ask for another diagnostic script first. The
-owner's actual video content has not been available in this cloud environment.
-There is no autonomous timed resumption or background build during the pause.
 
 ## Owner-authorized extra30-minute block: native visual recovery under test
 

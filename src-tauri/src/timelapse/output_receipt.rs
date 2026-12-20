@@ -120,6 +120,7 @@ impl OutputReceipt {
         };
         let mut envelope: serde_json::Value = serde_json::from_str(&json).unwrap();
         envelope["fileDurations"] = serde_json::json!(evidence.file_durations);
+        envelope["fileStarts"] = serde_json::json!(evidence.file_starts);
         envelope.to_string()
     }
 

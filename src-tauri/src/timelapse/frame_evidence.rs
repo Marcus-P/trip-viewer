@@ -30,10 +30,22 @@ pub struct FrameMatch {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct PaddingEvidence {
+    pub window: usize,
+    pub reference_time: f64,
+    pub sample_time: f64,
+    pub difference: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct FrameEvidence {
     pub version: u32,
     pub output_sha256: String,
     pub file_durations: Vec<f64>,
+    #[serde(default)]
+    pub file_starts: Vec<f64>,
+    #[serde(default)]
+    pub padding: Vec<PaddingEvidence>,
     pub matches: Vec<FrameMatch>,
 }
 
@@ -61,6 +73,8 @@ pub fn valid(
 ) -> Result<bool, AppError> {
     if evidence.version != 1
         || evidence.file_durations.len() != curve.len()
+        || evidence.file_starts.len() != curve.len()
+        || evidence.padding.len() > curve.len() * 2
         || evidence.matches.len() < 6
         || evidence.matches.len() > 64
         || evidence.matches.iter().any(|m| m.window >= curve.len())
@@ -76,6 +90,45 @@ pub fn valid(
     }
     let mut output_start = 0.0;
     for (index, segment) in curve.iter().enumerate() {
+        let content_start = evidence.file_starts[index];
+        let output_end = output_start + evidence.file_durations[index];
+        let span = segment.concat_end - segment.concat_start;
+        let content_duration = (span / segment.rate.max(1) as f64).min(output_end - content_start);
+        if !content_start.is_finite()
+            || content_start < output_start - 0.001
+            || (index > 0 && (content_start - output_start).abs() > 0.001)
+            || (index == 0 && content_start > 0.1)
+            || content_duration <= 0.0
+        {
+            return Ok(false);
+        }
+        let padding_start = content_start + content_duration;
+        if output_end - padding_start > 3.0 / FPS {
+            // A longer tail must have been checked as held images. The hash
+            // below binds these observations to this exact output file.
+            let samples: Vec<_> = evidence
+                .padding
+                .iter()
+                .filter(|p| p.window == index)
+                .collect();
+            if samples.len() != 2
+                || !samples.iter().all(|p| {
+                    p.reference_time.is_finite()
+                        && p.sample_time.is_finite()
+                        && p.difference.is_finite()
+                        && (0.0..=6.0).contains(&p.difference)
+                        && p.reference_time >= padding_start
+                        && p.reference_time <= padding_start + 2.0 / FPS
+                        && p.sample_time > p.reference_time
+                        && p.sample_time < output_end
+                })
+                || !samples
+                    .iter()
+                    .any(|p| p.sample_time >= output_end - 2.0 / FPS)
+            {
+                return Ok(false);
+            }
+        }
         let matches: Vec<_> = evidence
             .matches
             .iter()
@@ -86,10 +139,6 @@ pub fn valid(
             || !segment.concat_end.is_finite()
             || segment.concat_end <= segment.concat_start
             || matches.len() < 2
-            || (evidence.file_durations[index]
-                - (segment.concat_end - segment.concat_start) / segment.rate as f64)
-                .abs()
-                > 0.15
         {
             return Ok(false);
         }
@@ -117,10 +166,16 @@ pub fn valid(
                 || m.source_time < segment.concat_start
                 || m.source_time > segment.concat_end
                 || (m.output_time
-                    - output_start
+                    - content_start
                     - (m.source_time - segment.concat_start) / segment.rate as f64)
                     .abs()
                     > 0.10
+                // Check the map actually presented by the player against the
+                // observed images, rather than a fixed window-length allowance.
+                || (m.output_time - content_start
+                    - (m.source_time - segment.concat_start)
+                        / (segment.concat_end - segment.concat_start)
+                        * content_duration).abs() > 0.10
             {
                 return Ok(false);
             }
@@ -351,14 +406,26 @@ pub fn verify(
             if source_index == sources.len() {
                 return Ok(None);
             }
-            let source_start = (position - cursor - 2.4).max(0.0);
+            // Adjacent windows can clone/re-encode the boundary image. Those
+            // frames identify the picture but do not establish this window's
+            // pacing. Keep the decoded search strictly inside the window.
+            let inset = 3.0 / FPS;
+            let source_start = (position - cursor - 2.4)
+                .max(segment.concat_start - cursor + inset)
+                .max(0.0);
+            let source_end = (position - cursor + 2.4)
+                .min(segment.concat_end - cursor - inset)
+                .min(source_durations[source_index]);
+            if source_end <= source_start {
+                return Ok(None);
+            }
             let nominal_time = nominal_output + span * fraction / segment.rate as f64;
             let output_start = (nominal_time - 0.8).max(0.0);
             let originals = frames(
                 binary,
                 Path::new(&sources[source_index]),
                 source_start,
-                4.8_f64.min(source_durations[source_index] - source_start),
+                source_end - source_start,
                 cancel,
                 deadline,
             )?;
@@ -373,6 +440,8 @@ pub fn verify(
             let Some((original, render, difference)) =
                 best_match(&originals, &rendered, segment.rate)
             else {
+                #[cfg(test)]
+                eprintln!("visual evidence window {} has no unique frame match", index);
                 return Ok(None);
             };
             let source_time = cursor + source_start + original as f64 / FPS;
@@ -404,16 +473,51 @@ pub fn verify(
     if covered.len() != sources.len() || starts[0].abs() > 0.1 {
         return Ok(None);
     }
+    // A sub-frame negative intercept can come from nearest-frame sampling.
+    starts[0] = starts[0].max(0.0);
+    let file_starts = starts.clone();
     starts[0] = 0.0;
     starts.push(output_duration);
     if starts.windows(2).any(|s| s[1] <= s[0]) {
         return Ok(None);
     }
     let file_durations = starts.windows(2).map(|s| s[1] - s[0]).collect();
+    let mut padding = Vec::new();
+    for (index, segment) in curve.iter().enumerate() {
+        let end = starts[index + 1];
+        let content_end =
+            file_starts[index] + (segment.concat_end - segment.concat_start) / segment.rate as f64;
+        if end - content_end <= 3.0 / FPS {
+            continue;
+        }
+        let reference_time = content_end + 1.0 / FPS;
+        let reference = frames(binary, output, reference_time, 3.0 / FPS, cancel, deadline)?;
+        let Some(reference) = reference.first() else {
+            return Ok(None);
+        };
+        for sample_time in [(content_end + end) / 2.0, end - 1.0 / FPS] {
+            let sample = frames(binary, output, sample_time, 3.0 / FPS, cancel, deadline)?;
+            let Some(sample) = sample.first() else {
+                return Ok(None);
+            };
+            let difference = difference(reference, sample);
+            if difference > 6.0 {
+                return Ok(None);
+            }
+            padding.push(PaddingEvidence {
+                window: index,
+                reference_time,
+                sample_time,
+                difference,
+            });
+        }
+    }
     let evidence = FrameEvidence {
         version: 1,
         output_sha256: digest(output)?,
         file_durations,
+        file_starts,
+        padding,
         matches,
     };
     let after = std::fs::metadata(output)?;
@@ -666,6 +770,45 @@ mod tests {
             .unwrap()
             .is_none(),
             "same filenames/format/duration cannot substitute for matching image content"
+        );
+        let appended = root.path().join("appended.mp4");
+        let appended_list = root.path().join("appended.txt");
+        std::fs::write(
+            &appended_list,
+            format!("file '{}'\nfile '{}'\n", output.display(), wrong.display()),
+        )
+        .unwrap();
+        run(
+            &[
+                "-v",
+                "error",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                appended_list.to_str().unwrap(),
+                "-c",
+                "copy",
+            ],
+            &appended,
+        );
+        let appended_duration = crate::metadata::mp4_probe::probe(&appended)
+            .unwrap()
+            .duration_s;
+        assert!(
+            verify(
+                "ffmpeg",
+                &appended,
+                &[source.to_string_lossy().into_owned()],
+                &[152.0],
+                &curve,
+                appended_duration,
+                &super::super::worker::new_cancel_flag()
+            )
+            .unwrap()
+            .is_none(),
+            "matching body frames must not certify an unrelated appended video"
         );
         assert_eq!(std::fs::read(&output).unwrap(), before);
         use std::io::Write;

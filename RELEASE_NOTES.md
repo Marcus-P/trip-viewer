@@ -24,7 +24,11 @@ new installers and exact-package checks pass.
 - Record measured per-window playback lengths from matched positions, together
   with the rendered file's SHA-256 and source size/modification fingerprints.
   Reopening checks the unchanged rendered bytes; the player uses measured window
-  lengths to map playback to trip GPS. Original curve fields remain readable by
+  lengths and content starts to map playback to trip GPS. Boundary frame padding
+  holds the GPS position instead of stretching the moving content. Longer padding
+  requires additional image evidence; unrelated appended content stays protected.
+  FFmpeg6/7 frame-sampling differences are handled without video writes.
+  Original curve fields remain readable by
   old schema13 clients. No shared DB version change or new native dependency.
 - Verification does not encode or overwrite videos. It only creates completion
   metadata/registers matching results; Rebuild all remains an explicit separate

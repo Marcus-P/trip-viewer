@@ -22,6 +22,13 @@ export interface CurveSegment {
   /** Concat-seconds per file-second. rate=8 means this segment
    *  compresses 8 seconds of trip time into 1 second of MP4. */
   rate: number;
+  /** Measured file span; zero source spans represent held boundary images. */
+  fileDuration?: number;
+}
+
+function segmentFileDuration(segment: CurveSegment): number {
+  return segment.fileDuration ??
+    (segment.concatEnd - segment.concatStart) / segment.rate;
 }
 
 /** Trip-total duration in concat-time for a curve. */
@@ -34,7 +41,7 @@ export function totalConcatDuration(curve: CurveSegment[]): number {
 export function totalFileDuration(curve: CurveSegment[]): number {
   let t = 0;
   for (const seg of curve) {
-    t += (seg.concatEnd - seg.concatStart) / seg.rate;
+    t += segmentFileDuration(seg);
   }
   return t;
 }
@@ -52,10 +59,12 @@ export function fileToConcat(
 
   let cumulativeFile = 0;
   for (const seg of curve) {
-    const segFileSpan = (seg.concatEnd - seg.concatStart) / seg.rate;
+    const segFileSpan = segmentFileDuration(seg);
     if (fileTime <= cumulativeFile + segFileSpan) {
       const offset = fileTime - cumulativeFile;
-      return seg.concatStart + offset * seg.rate;
+      return seg.concatStart + (segFileSpan > 0
+        ? offset / segFileSpan * (seg.concatEnd - seg.concatStart)
+        : 0);
     }
     cumulativeFile += segFileSpan;
   }
@@ -78,9 +87,12 @@ export function concatToFile(
   for (const seg of curve) {
     if (concatTime <= seg.concatEnd) {
       const offset = concatTime - seg.concatStart;
-      return cumulativeFile + offset / seg.rate;
+      const span = seg.concatEnd - seg.concatStart;
+      return cumulativeFile + (span > 0
+        ? offset / span * segmentFileDuration(seg)
+        : 0);
     }
-    cumulativeFile += (seg.concatEnd - seg.concatStart) / seg.rate;
+    cumulativeFile += segmentFileDuration(seg);
   }
   // Past the trip end — clamp to file total.
   return cumulativeFile;
@@ -130,10 +142,16 @@ export function coverageAt(
     if (concatTime < seg.concatStart - GAP_EPSILON_S) {
       return { covered: false, fileTime: cumulativeFile };
     }
-    const segFileSpan = (seg.concatEnd - seg.concatStart) / seg.rate;
+    const segFileSpan = segmentFileDuration(seg);
     if (concatTime <= seg.concatEnd + GAP_EPSILON_S) {
       const offset = Math.max(0, concatTime - seg.concatStart);
-      return { covered: true, fileTime: cumulativeFile + offset / seg.rate };
+      const span = seg.concatEnd - seg.concatStart;
+      return {
+        covered: true,
+        fileTime: cumulativeFile + (span > 0
+          ? Math.min(offset / span, 1) * segFileSpan
+          : 0),
+      };
     }
     cumulativeFile += segFileSpan;
   }
@@ -190,6 +208,7 @@ export function parseCurveJson(json: string | null | undefined): CurveSegment[] 
   if (!json) return null;
   let segments: unknown;
   let fileDurations: unknown;
+  let fileStarts: unknown;
   try {
     const parsed = JSON.parse(json);
     if (Array.isArray(parsed)) {
@@ -205,6 +224,7 @@ export function parseCurveJson(json: string | null | undefined): CurveSegment[] 
       }
       segments = (parsed as { segments: unknown[] }).segments;
       fileDurations = (parsed as { fileDurations?: unknown }).fileDurations;
+      fileStarts = (parsed as { fileStarts?: unknown }).fileStarts;
     } else {
       return null;
     }
@@ -219,14 +239,59 @@ export function parseCurveJson(json: string | null | undefined): CurveSegment[] 
       typeof (s as CurveSegment).concatStart === "number" &&
       typeof (s as CurveSegment).concatEnd === "number" &&
       typeof (s as CurveSegment).rate === "number" &&
+      Number.isFinite((s as CurveSegment).concatStart) &&
+      Number.isFinite((s as CurveSegment).concatEnd) &&
+      Number.isFinite((s as CurveSegment).rate) &&
       (s as CurveSegment).rate > 0 &&
       (s as CurveSegment).concatEnd >= (s as CurveSegment).concatStart,
   );
-  if (!valid) return null;
+  if (!valid || (fileStarts !== undefined && fileDurations === undefined)) return null;
   if (fileDurations !== undefined) {
     if (!Array.isArray(fileDurations) || fileDurations.length !== segments.length ||
       !fileDurations.every((duration) => typeof duration === "number" && Number.isFinite(duration) && duration > 0)) {
       return null;
+    }
+    if (fileStarts !== undefined) {
+      if (!Array.isArray(fileStarts) || fileStarts.length !== segments.length ||
+        !fileStarts.every((start) => typeof start === "number" && Number.isFinite(start) && start >= 0)) {
+        return null;
+      }
+      const mapped: CurveSegment[] = [];
+      let filePosition = 0;
+      for (let index = 0; index < segments.length; index++) {
+        const segment = segments[index] as CurveSegment;
+        const observedStart = fileStarts[index] as number;
+        const start = Math.max(observedStart, filePosition);
+        const end = filePosition + (fileDurations[index] as number);
+        if (observedStart < filePosition - 0.001 || start >= end ||
+          (index > 0 && Math.abs(start - filePosition) > 0.001)) {
+          return null;
+        }
+        if (start > filePosition) {
+          mapped.push({
+            concatStart: segment.concatStart,
+            concatEnd: segment.concatStart,
+            rate: 1,
+            fileDuration: start - filePosition,
+          });
+        }
+        const contentDuration = Math.min(
+          (segment.concatEnd - segment.concatStart) / segment.rate,
+          end - start,
+        );
+        if (contentDuration <= 0) return null;
+        mapped.push({ ...segment, fileDuration: contentDuration });
+        if (end > start + contentDuration) {
+          mapped.push({
+            concatStart: segment.concatEnd,
+            concatEnd: segment.concatEnd,
+            rate: 1,
+            fileDuration: end - start - contentDuration,
+          });
+        }
+        filePosition = end;
+      }
+      return mapped;
     }
     // Legacy rendering can add frame padding per window. These durations are
     // measured from matched image positions, not fitted to the total runtime.
