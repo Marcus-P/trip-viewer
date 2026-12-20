@@ -515,7 +515,7 @@ export function TimelapseView() {
                     <div className="h-full w-1/3 animate-pulse bg-sky-500/60" />
                   </div>
                   <div className="text-xs text-neutral-400">
-                    Scanning library for new or changed trips…
+                    Checking recordings and existing videos…
                   </div>
                 </>
               ) : (

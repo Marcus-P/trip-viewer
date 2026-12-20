@@ -189,6 +189,7 @@ const CURRENT_CURVE_VERSION = 1;
 export function parseCurveJson(json: string | null | undefined): CurveSegment[] | null {
   if (!json) return null;
   let segments: unknown;
+  let fileDurations: unknown;
   try {
     const parsed = JSON.parse(json);
     if (Array.isArray(parsed)) {
@@ -203,6 +204,7 @@ export function parseCurveJson(json: string | null | undefined): CurveSegment[] 
         return null;
       }
       segments = (parsed as { segments: unknown[] }).segments;
+      fileDurations = (parsed as { fileDurations?: unknown }).fileDurations;
     } else {
       return null;
     }
@@ -220,5 +222,17 @@ export function parseCurveJson(json: string | null | undefined): CurveSegment[] 
       (s as CurveSegment).rate > 0 &&
       (s as CurveSegment).concatEnd >= (s as CurveSegment).concatStart,
   );
-  return valid ? (segments as CurveSegment[]) : null;
+  if (!valid) return null;
+  if (fileDurations !== undefined) {
+    if (!Array.isArray(fileDurations) || fileDurations.length !== segments.length ||
+      !fileDurations.every((duration) => typeof duration === "number" && Number.isFinite(duration) && duration > 0)) {
+      return null;
+    }
+    // Legacy rendering can add frame padding per window. These durations are
+    // measured from matched image positions, not fitted to the total runtime.
+    return (segments as CurveSegment[]).map((segment, index) => ({
+      ...segment, rate: (segment.concatEnd - segment.concatStart) / fileDurations[index],
+    }));
+  }
+  return segments as CurveSegment[];
 }

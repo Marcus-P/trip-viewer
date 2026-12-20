@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SourceStamp {
     path: String,
     bytes: u64,
@@ -28,6 +28,8 @@ pub struct OutputReceipt {
     pub ffmpeg_version: String,
     #[serde(default)]
     pub timing_origin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_evidence: Option<super::frame_evidence::FrameEvidence>,
 }
 
 pub fn stamp_sources(root: &Path, sources: &[String]) -> Result<Vec<SourceStamp>, AppError> {
@@ -107,7 +109,18 @@ impl OutputReceipt {
             encoder: encoder.into(),
             ffmpeg_version: ffmpeg_version.into(),
             timing_origin: Some("encoded".into()),
+            frame_evidence: None,
         })
+    }
+
+    pub fn playback_curve_json(&self) -> String {
+        let json = speed_curve::serialize_curve(&self.curve);
+        let Some(evidence) = &self.frame_evidence else {
+            return json;
+        };
+        let mut envelope: serde_json::Value = serde_json::from_str(&json).unwrap();
+        envelope["fileDurations"] = serde_json::json!(evidence.file_durations);
+        envelope.to_string()
     }
 
     pub fn save(&self, output: &Path) -> Result<(), AppError> {
@@ -152,7 +165,15 @@ impl OutputReceipt {
             || receipt.sources != sources
             || !output_meta.is_file()
             || output_meta.len() != receipt.output_bytes
-            || !valid_duration(&receipt.curve, media.duration_s)
+            || !(match &receipt.frame_evidence {
+                Some(evidence) => super::frame_evidence::valid(
+                    evidence,
+                    &receipt.curve,
+                    media.duration_s,
+                    output,
+                )?,
+                None => valid_duration(&receipt.curve, media.duration_s),
+            })
             || speed_curve::deserialize_curve(&speed_curve::serialize_curve(&receipt.curve))
                 .is_none()
         {

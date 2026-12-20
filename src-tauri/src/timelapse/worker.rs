@@ -158,7 +158,11 @@ fn run_inner(
 ) -> Result<(), AppError> {
     let output_root = resolve_output_root(db)?;
 
-    let work = build_work_list(db, trip_ids.as_deref(), tiers, channels, scope)?;
+    if !matches!(scope, JobScope::RebuildAll) {
+        restore_existing_outputs_with_frames(db, Some(ffmpeg_path), cancel, trip_ids.as_deref())?;
+    }
+    let _ = app.emit("timelapse:scanning", false);
+    let work = build_work_list_after_recovery(db, trip_ids.as_deref(), tiers, channels, scope)?;
     let total = work.len() as u64;
 
     let _ = app.emit(
@@ -1164,6 +1168,15 @@ fn resolve_channel_sources(
 /// Reattach completed media without invoking FFmpeg. Call only while no encoder
 /// is active, or before the worker creates its new work list.
 pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
+    restore_existing_outputs_with_frames(db, None, &new_cancel_flag(), None)
+}
+
+pub(super) fn restore_existing_outputs_with_frames(
+    db: &DbHandle,
+    ffmpeg: Option<&str>,
+    cancel: &CancelFlag,
+    selected_trips: Option<&[String]>,
+) -> Result<u64, AppError> {
     use super::output_receipt::{self, OutputReceipt};
     let folder = db.archive_root().join("Timelapses");
     let entries = match std::fs::read_dir(&folder) {
@@ -1200,6 +1213,12 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
             continue;
         };
         let trip_id = parts[2];
+        if selected_trips.is_some_and(|ids| !ids.iter().any(|id| id == trip_id)) {
+            continue;
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AppError::Internal("cancelled".into()));
+        }
         let existing = {
             let conn = db
                 .lock()
@@ -1229,10 +1248,8 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
             }
             let mut sources = fronts;
             sources.extend(resolution.sources.iter().cloned());
-            if let Some(receipt) = OutputReceipt::load(
-                &path,
-                output_receipt::stamp_sources(db.archive_root(), &sources)?,
-            )? {
+            let original_identity = output_receipt::stamp_sources(db.archive_root(), &sources)?;
+            if let Some(receipt) = OutputReceipt::load(&path, original_identity.clone())? {
                 if receipt.trip_id == trip_id
                     && receipt.tier == tier.as_str()
                     && receipt.channel == channel.as_str()
@@ -1287,9 +1304,39 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
                 .and_then(|row| row.ffmpeg_version.clone())
                 .unwrap_or_else(|| "unknown (legacy output)".into());
             let media = crate::metadata::mp4_probe::probe(&path)?;
-            if !output_receipt::valid_duration(&curve, media.duration_s) {
-                return Ok(None);
-            }
+            // An unregistered legacy 60x file needs content evidence even when
+            // its total duration happens to agree. Existing completed DB records
+            // and matching portable receipts retain their metadata-based route.
+            let needs_images = (tier == Tier::Tier60x && !already_done)
+                || !output_receipt::valid_duration(&curve, media.duration_s);
+            let frame_evidence = if needs_images {
+                let Some(binary) = ffmpeg else {
+                    return Ok(None);
+                };
+                if resolution.missing_count != 0 {
+                    return Ok(None);
+                }
+                eprintln!(
+                    "[timelapse] verifying existing video against original image content: {}",
+                    entry.file_name().to_string_lossy()
+                );
+                let evidence = super::frame_evidence::verify(
+                    binary,
+                    &path,
+                    &resolution.sources,
+                    &durations,
+                    &curve,
+                    media.duration_s,
+                    cancel,
+                )?;
+                if evidence.is_none() {
+                    return Ok(None);
+                }
+                eprintln!("[timelapse] existing video identified by {} original-frame matches; video left unchanged", evidence.as_ref().unwrap().matches.len());
+                evidence
+            } else {
+                None
+            };
             let mut receipt = OutputReceipt::new(
                 db.archive_root(),
                 &path,
@@ -1302,13 +1349,21 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
                 &encoder,
                 &version,
             )?;
-            receipt.timing_origin = Some(origin.into());
+            receipt.timing_origin = Some(if frame_evidence.is_some() {
+                "reconstructed_and_frame_matched".into()
+            } else {
+                origin.into()
+            });
+            receipt.frame_evidence = frame_evidence;
+            if original_identity != output_receipt::stamp_sources(db.archive_root(), &sources)? {
+                return Ok(None);
+            }
             Ok(Some(receipt))
         })();
         match result {
             Ok(Some(receipt)) => {
                 receipt.save(&path)?;
-                if already_done {
+                if already_done && receipt.frame_evidence.is_none() {
                     continue;
                 }
                 let conn = db
@@ -1323,6 +1378,11 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
                         .as_ref()
                         .map(|row| (&row.status, row.created_at_ms, row.completed_at_ms))
                 {
+                    continue;
+                }
+                if already_done {
+                    conn.execute("UPDATE timelapse_jobs SET speed_curve_json = ?1 WHERE trip_id = ?2 AND tier = ?3 AND channel = ?4",
+                        rusqlite::params![receipt.playback_curve_json(), trip_id, tier.as_str(), channel.as_str()])?;
                     continue;
                 }
                 let transaction = conn.unchecked_transaction()?;
@@ -1341,7 +1401,7 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
                     &receipt.ffmpeg_version,
                     &receipt.encoder,
                     receipt.missing_count,
-                    &super::speed_curve::serialize_curve(&receipt.curve),
+                    &receipt.playback_curve_json(),
                     Some(entry.metadata()?.len() as i64),
                 )?;
                 transaction.commit()?;
@@ -1357,6 +1417,7 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
     Ok(restored)
 }
 
+#[cfg(test)]
 fn build_work_list(
     db: &DbHandle,
     trip_ids: Option<&[String]>,
@@ -1367,6 +1428,16 @@ fn build_work_list(
     if !matches!(scope, JobScope::RebuildAll) {
         restore_existing_outputs(db)?;
     }
+    build_work_list_after_recovery(db, trip_ids, tiers, channels, scope)
+}
+
+fn build_work_list_after_recovery(
+    db: &DbHandle,
+    trip_ids: Option<&[String]>,
+    tiers: &[Tier],
+    channels: &[Channel],
+    scope: JobScope,
+) -> Result<Vec<WorkItem>, AppError> {
     // Resolve trip list. `None` means "every trip in the library".
     let trips: Vec<String> = if let Some(ids) = trip_ids {
         ids.to_vec()
@@ -2266,7 +2337,7 @@ mod tests {
 
     #[test]
     #[cfg(target_os = "linux")]
-    fn legacy_variable_outputs_backfill_all_channels_without_reencoding() {
+    fn legacy_16x_recovers_but_unregistered_60x_requires_content_evidence() {
         let (root, db, front, output) = recovery_fixture(Tier::Tier16x, 0.5);
         let mut originals = Vec::new();
         for channel in ["F", "I", "R"] {
@@ -2319,10 +2390,14 @@ mod tests {
                 *bytes = fs::read(&path).unwrap();
             }
         }
-        assert_eq!(restore_existing_outputs(&db).unwrap(), 6);
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 3);
         assert_eq!(restore_existing_outputs(&db).unwrap(), 0);
         for (path, bytes) in &originals {
             assert_eq!(fs::read(path).unwrap(), *bytes);
+            if path.file_name().unwrap().to_string_lossy().contains("_60x_") {
+                assert!(!path.with_extension("mp4.tripviewer.json").exists());
+                continue;
+            }
             let receipt: serde_json::Value = serde_json::from_slice(
                 &fs::read(path.with_extension("mp4.tripviewer.json")).unwrap(),
             )
@@ -2342,7 +2417,7 @@ mod tests {
             .unwrap()
             .execute("DELETE FROM timelapse_jobs", [])
             .unwrap();
-        assert_eq!(restore_existing_outputs(&db).unwrap(), 6);
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 3);
         for (path, bytes) in originals {
             assert_eq!(fs::read(path).unwrap(), bytes);
         }

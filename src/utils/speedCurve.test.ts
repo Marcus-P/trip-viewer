@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { type CurveSegment, coverageAt, fileToConcat } from "./speedCurve";
+import {
+  type CurveSegment,
+  coverageAt,
+  fileToConcat,
+  concatToFile,
+  totalFileDuration,
+  parseCurveJson,
+} from "./speedCurve";
 
 // A full-coverage (front) curve: contiguous, one event slowdown.
 const contiguous: CurveSegment[] = [
@@ -70,4 +77,17 @@ describe("fileToConcat unaffected for contiguous curves", () => {
     const ft = coverageAt(120, contiguous).fileTime;
     expect(fileToConcat(ft, contiguous)).toBeCloseTo(120, 4);
   });
+});
+
+
+it("maps image-verified window durations in both directions", () => {
+  const curve = parseCurveJson(JSON.stringify({version: 1,
+    segments: [{concatStart: 0, concatEnd: 60, rate: 60}, {concatStart: 60, concatEnd: 68, rate: 8}],
+    fileDurations: [1.2, 1.1]}));
+  expect(curve).not.toBeNull();
+  expect(totalFileDuration(curve!)).toBeCloseTo(2.3);
+  expect(fileToConcat(1.2, curve!)).toBeCloseTo(60);
+  expect(concatToFile(64, curve!)).toBeCloseTo(1.75);
+  expect(parseCurveJson(JSON.stringify({version: 1,
+    segments: [{concatStart: 0, concatEnd: 60, rate: 60}], fileDurations: [-1]}))).toBeNull();
 });

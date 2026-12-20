@@ -22,9 +22,12 @@ Download the latest published stable version from
 [Latest Release](https://github.com/Marcus-P/trip-viewer/releases/latest).
 
 **0.14.2 acceptance candidate:** [test installers](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-recovery-761175d),
-[changes](RELEASE_NOTES.md#trip-viewer-0142-rc3) and
+[changes](RELEASE_NOTES.md#rc3-reuse-restored-legacy16x60x-videos) and
 [focused test instructions](docs/testing/TIMELAPSE_0142.md). This is separate
 from the stable release; Ubuntu26.04/NVIDIA hardware acceptance is still pending.
+
+RC4 visual-recovery changes on this source branch are not included in that
+published RC3 installer yet. See [pending changes](RELEASE_NOTES.md).
 
 ### Install and update without a terminal
 

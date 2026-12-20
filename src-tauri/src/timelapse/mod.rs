@@ -27,6 +27,7 @@ pub mod ffmpeg;
 pub mod progress;
 pub mod prepared_source;
 mod output_receipt;
+mod frame_evidence;
 mod prefetch;
 mod storage;
 pub mod speed_curve;

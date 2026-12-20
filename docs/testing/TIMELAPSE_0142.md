@@ -156,3 +156,14 @@ from that helper are not evidence of corrupted receipts. Media duration/frame
 counts in those initial reports remain useful. Obtain v2 timing summaries before
 changing recovery rules. The regression test includes an actual-shaped receipt
 and verifies that both receipt and video bytes stay unchanged.
+
+## RC4 visual recovery candidate
+
+The pending candidate verifies protected existing files during New & unfinished
+using a configured FFmpeg. It decodes samples to RAM, compares original image
+content, and requires coherent matches in every curve window and every source.
+Static/ambiguous images remain unverified. It records the output hash and measured
+window lengths in portable metadata; no original/rendered MP4 is rewritten.
+Per-output frame decoding is cancellable and bounded to90seconds. The current
+renderer emits video only; MapPanel instead loads trip/original GPS and maps
+file time with the persisted curve. Full owner-footage acceptance remains open.

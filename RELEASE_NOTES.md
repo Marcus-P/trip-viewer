@@ -1,4 +1,30 @@
-# Trip Viewer 0.14.2-rc.3
+# Trip Viewer 0.14.2-rc.4
+
+**Unpublished source candidate.** Current acceptance downloads remain RC3 until
+new installers and exact-package checks pass.
+
+## RC4: identify protected legacy renders by original image content
+
+- The timelapse map uses the trip GPS cache (or original-recording GPS) and the
+  saved playback curve. The encoder maps filtered video, not a GPS data stream;
+  map availability alone does not identify a standalone MP4.
+- Unregistered legacy60x files require content evidence even if their duration
+  happens to agree. When completed metadata is unavailable or incompatible,
+  New & unfinished can compare sampled decoded images with the original
+  camera recordings. Candidate timestamps only bound the search; acceptance
+  requires unambiguous image matches across each speed window and all source
+  files. Static/ambiguous footage, missing channels or unsupported large/gappy
+  curves stay protected for review. Each output has a90-second frame-decoding budget
+  and cancellation reaps the decoder child. Samples exist only in RAM.
+- Record measured per-window playback lengths from matched positions, together
+  with the rendered file's SHA-256 and source size/modification fingerprints.
+  Reopening checks the unchanged rendered bytes; the player uses measured window
+  lengths to map playback to trip GPS. Original curve fields remain readable by
+  old schema13 clients. No shared DB version change or new native dependency.
+- Verification does not encode or overwrite videos. It only creates completion
+  metadata/registers matching results; Rebuild all remains an explicit separate
+  action. Existing accepted8x/16x results stay registered. Actual owner60x content
+  acceptance is pending; synthetic checks do not certify those private recordings.
 
 ## RC3: reuse restored legacy16x/60x videos
 

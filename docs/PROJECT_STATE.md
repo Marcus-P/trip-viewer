@@ -6,6 +6,50 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Visual-recovery checkpoint: code prepared; final integration rerun outstanding
+
+Native frame matching succeeds on a moving synthetic per-window render; wrong
+image content with matching format is rejected, static/ambiguous frames are
+protected, and the output hash detects changed media. Full frontend npm test is
+green153/153, TypeScript/interfaces and docs/version checks pass. The last native
+run is171passed/one failed (three existing ignored): the end-to-end fixture used
+source.mp4, which the existing sibling resolver cannot recognize even for Front,
+so registration found no source. The fixture now uses the same canonical WolfBox
+Front basename as the established recovery tests. This correction still needs a
+native rerun; do not claim the complete integration suite passes yet.
+
+The extra30-minute block ends13:05:53UTC. No CI/installer was started, and no new
+release/merge/upstream PR exists. RC4 is explicitly an unpublished source candidate;
+current RC3/stable installers are unchanged. Next: rerun the native integration,
+then desktop CI/freshness, collect/verify immutable test installers and provide
+owner commands for New & unfinished on the protected60x outputs. Preserve all MP4s
+and accepted8x/16x results; do not ask for another diagnostic script first. The
+owner's actual video content has not been available in this cloud environment.
+There is no autonomous timed resumption or background build during the pause.
+
+## Owner-authorized extra30-minute block: native visual recovery under test
+
+Extra block explicitly authorized from2026-12-20 12:35:53UTC until13:05:53UTC.
+No automatic resumption is available. The map source is confirmed in MapPanel:
+tripGpsByTrip/trip_gps, otherwise original-file GPS; computeTripTime applies the
+persisted speed curve. Encoder output maps only filtered video, not GPS streams.
+The owner's working map is valid evidence of archive-level GPS association, not
+proof that the standalone rendered MP4 carries a GPS track.
+
+RC4 implements bounded native frame matching during New & unfinished recovery,
+using configured FFmpeg only for decoded grayscale samples in RAM. Times locate
+candidates; image matches determine identity, every window/source must be covered,
+and ambiguous/static footage stays protected. Unregistered legacy60x files
+require this evidence even if their duration happens to match. No video writes/encoding. A shared checking indicator remains active through
+verification, and queue construction does not repeat the preceding recovery/GPS
+pass. Accepted
+proof stores output SHA-256, source fingerprints, matched positions and measured
+window lengths. Optional fileDurations in the existing curve envelope lets new
+players map real file positions correctly while old schema13 readers retain the
+nominal fields. New-only resumes do not replace existing media. Native content
+fixtures and timing-map tests are running; do not claim owner footage acceptance
+or a published RC4 yet. Existing RC3 downloads remain immutable.
+
 ## Timing diagnostic v2 corrects its JSON-field error
 
 Owner report shows all nine rendered outputs, with JSONs for8x/16x and no JSONs

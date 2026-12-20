@@ -309,8 +309,8 @@ pub async fn start_timelapse(
                 eprintln!("[timelapse] pre-scan failed (continuing with existing DB rows): {e}");
             }
         }
-        let _ = app_clone.emit("timelapse:scanning", false);
-
+        // The worker also verifies existing renders before building its queue.
+        // Keep the checking indicator active through that read-only phase.
         run_timelapse_loop(
             app_clone,
             db_clone,
