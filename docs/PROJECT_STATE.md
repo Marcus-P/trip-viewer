@@ -6,7 +6,7 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
-## RC4 integration: legacy frame padding and verification-only acceptance
+## RC4 acceptance downloads published; owner60x acceptance next
 
 The first RC4 desktop run at96db339 failed a Linux media integration test;
 Windows/macOS tests and installers passed, but that failed candidate is not
@@ -38,9 +38,19 @@ the media-version difference; the host for both native test runs is Debian13.
 Frontend154 tests, TypeScript/interfaces and docs/version checks pass. The12
 actual WebKit UI checks from96db339 still cover the unchanged verification UI.
 These are synthetic/automated checks, not owner private-video or NVIDIA acceptance.
-Next: successful desktop CI/freshness, exact immutable package/download checks,
-then Ubuntu install/start/restart commands. No stable merge or upstream PR.
-Current work block began2026-12-20 18:43:47UTC; stop/checkpoint by20:43:47 if needed.
+Compiled source2832c8a35a051754bdb7040ca4aeb0af426001dc is published as
+[test-0.14.2-verify-2832c8a](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-verify-2832c8a),
+version0.14.2-rc.50670104428. Desktop CI50670104428, freshness50670107026 and
+collector50672079504 pass. All three complete anonymous public downloads match
+SHA-256. The downloaded Ubuntu package opens its native window with isolated
+settings on the Debian13 host; its actual process environment runs system FFmpeg
+version/encoder listing and a tiny synthetic CPU encode. Ubuntu CI separately
+passes AppImage codec and native Debian installer gates. No physical NVIDIA or
+private60x acceptance is claimed. Latest remains0.14.1; RC3 downloads are immutable.
+No protected merge or upstream PR. Full install/start/restart and verification-only
+instructions are in [the acceptance guide](testing/TIMELAPSE_0142.md). Keep all
+existing media, DBs and JSONs; owner next checks60x playback/GPS using only Verify
+existing videos. No further diagnostic-script round is currently required.
 
 ## Owner-authorized extra30-minute block: native visual recovery under test
 

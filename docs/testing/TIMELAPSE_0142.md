@@ -1,51 +1,55 @@
 # Timelapse0.14.2 acceptance
 
-[Permanent test downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-recovery-761175d)
-are published for Ubuntu x86_64, Windows x64 and experimental macOS universal.
-Version is0.14.2-rc.50617641927. The installers use the standard app identity and
-machine settings; this is a local test upgrade, not a separate stable promotion.
-Stable Latest remains0.14.1. No upstream PR or protected merge was made.
+[Permanent RC4 test downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-verify-2832c8a)
+provide Ubuntu x86_64, Windows x64 and experimental macOS universal installers.
+Version is0.14.2-rc.50670104428, compiled from
+`2832c8a35a051754bdb7040ca4aeb0af426001dc`. This uses the standard app identity
+and machine settings; close earlier instances before upgrading. Stable Latest
+remains0.14.1. No protected merge or upstream PR is part of this test release.
 
 ## Checked source and evidence
 
-- Compiled application source: `761175d78dc8f448e519ed39ae205225477b4fcd`.
-- [Desktop CI50617641927](https://github.com/Marcus-P/trip-viewer/actions/runs/50617641927)
-  passes Linux checks, Windows/macOS native tests/builds and the combined gate.
-- [Freshness50617644538](https://github.com/Marcus-P/trip-viewer/actions/runs/50617644538)
-  passes against upstream main01e20d6a; the final local refresh agrees.
-- [Collector50618741971](https://github.com/Marcus-P/trip-viewer/actions/runs/50618741971)
-  reuses those installers, without another compilation. All three complete
-  anonymous public downloads match SHA-256. Ubuntu native-window startup and
-  system FFmpeg version/encoder listing/synthetic CPU encode pass from the
-  downloaded package's actual environment, with isolated settings.
-- Local170 targeted native timelapse tests pass (three existing ignored),
-  including six legacy16x/60x outputs with MP4 bytes unchanged, JSON backfill,
-  idempotence, job-row loss and preservation of mismatched media while other
-  jobs continue. Interface/TypeScript checks pass. The final optional JSON
-  provenance compatibility assertion is covered by the final native CI tests.
-- Earlier RC1 sourcebef08f0 passed152 frontend tests,8 real WebKit DOM checks,
-  164 targeted native timelapse tests and a separate real synthetic3CH/all-tier
-  CPU encode. These remain evidence for unchanged UI/CPU-render behavior;
-  RC1 downloads remain available. No NVIDIA GPU is present on the local runner.
+- [Desktop CI50670104428](https://github.com/Marcus-P/trip-viewer/actions/runs/50670104428)
+  covers native tests and all three desktop packages, including the required
+  Ubuntu AppImage codec and installer checks.
+- [Freshness50670107026](https://github.com/Marcus-P/trip-viewer/actions/runs/50670107026)
+  compares the source with upstream main01e20d6a.
+- Full native suites pass462 tests each (three existing ignored), with FFmpeg7
+  and official Ubuntu24.04 FFmpeg6 respectively on a Debian13 host. Actual moving
+  synthetic footage exercises image matches, wrong content/appended tail rejection,
+  unchanged rendered bytes, JSON creation, DB registration, legacy curve-reader
+  compatibility and completed-job recovery after row loss.
+- Frontend154 tests, TypeScript/interfaces and12 real WebKit DOM checks pass.
+  The UI checks cover the unchanged Verify existing videos action independently
+  of Rebuild all, tier/channel selections and absent GPU capability results.
+- [Collector50672079504](https://github.com/Marcus-P/trip-viewer/actions/runs/50672079504)
+  reuses the successful CI installers without another build. All three complete
+  anonymous public downloads match SHA-256. The downloaded Ubuntu package opens
+  its native window with isolated settings on the Debian13 host, and its actual
+  process environment runs system FFmpeg version/encoder listing/tiny CPU encode.
+- Matched content starts distinguish extra boundary frames from moving footage.
+  Longer padding requires additional image comparisons near its middle/end.
+  The player holds GPS at the boundary rather than stretching the moving content.
+  Optional curve-envelope fields preserve nominal old-reader fields and schema13.
 
-Builds/software checks do not certify physical GPU behavior. The owner-verified
-bounded software-decode/CUDA-upload/scaling/NVENC route motivates the targeted
-correction below; full-length new-route acceptance is still pending. The separate
-EGL playback freeze is not claimed fixed. macOS remains experimental.
+Synthetic/package checks do not certify the owner's private60x recordings or
+physical GPU behavior. Full-length software-decode/CUDA-upload/scaling/NVENC
+acceptance remains pending. The separate Ubuntu26.04/NVIDIA EGL playback freeze
+is not claimed fixed. macOS remains experimental.
 
 ## Ubuntu install and start
 
-Close other Trip Viewer instances. This uses the native Debian installer, not
-the earlier extracted AppImage. Dependencies are resolved by apt. X11 is selected
-for this test invocation; this is not a new global rendering policy.
+Close other Trip Viewer instances. Keep existing databases, MP4s and completion
+JSONs. This installs the native Debian package; it does not run the old AppImage.
+X11 applies only to this launch and is not a new global GPU/rendering policy.
 
 ```bash
 bash <<'BASH'
 set -euo pipefail
 cd -- "$HOME"
-tripDir="$HOME/Downloads/TripViewer-0.14.2-761175d"
-tripDeb="Trip.Viewer_0.14.2-rc.50617641927_test-761175d_Ubuntu-24.04_amd64.deb"
-tripUrl="https://github.com/Marcus-P/trip-viewer/releases/download/test-0.14.2-recovery-761175d"
+tripDir="$HOME/Downloads/TripViewer-0.14.2-2832c8a"
+tripDeb="Trip.Viewer_0.14.2-rc.50670104428_test-2832c8a_Ubuntu-24.04_amd64.deb"
+tripUrl="https://github.com/Marcus-P/trip-viewer/releases/download/test-0.14.2-verify-2832c8a"
 mkdir -p -- "$tripDir"
 cd -- "$tripDir"
 curl -fL --retry 2 "$tripUrl/SHA256SUMS.txt" -o SHA256SUMS.txt
@@ -53,15 +57,42 @@ curl -fL --retry 2 "$tripUrl/$tripDeb" -o "$tripDeb"
 sha256sum --check --ignore-missing SHA256SUMS.txt
 sudo apt update
 sudo apt install -y "./$tripDeb"
+cd -- "$HOME"
 GDK_BACKEND=x11 /usr/bin/tripviewer 2>&1 | tee -a "$tripDir/TripViewer-0.14.2.log"
 BASH
 ```
 
-Later starts do not need another download or installation:
+Restart without another download or installation:
 
 ```bash
+cd -- "$HOME"
 GDK_BACKEND=x11 /usr/bin/tripviewer
 ```
+
+## Focused existing-video acceptance
+
+Open the existing archive and select **Timelapse → Verify existing videos** in
+the affected trip's Run column. This action appears where files need review.
+It only verifies/registers existing videos and adds completion JSONs/DB entries;
+it never probes encoders, constructs an encode queue or prepares concatenated
+sources. GPU/encoder checks are not a prerequisite; a configured FFmpeg decoder
+path is sufficient. Original and rendered videos are never overwritten here.
+Normal Start/Continue may encode unfinished jobs; do not use those actions for
+this verification-only test, and do not select Rebuild all.
+
+Check whether the existing60x Front/Interior/Rear outputs become playable and
+whether the GPS map follows their playback. Existing accepted8x/16x results must
+remain available. Unclear/ambiguous files stay unchanged for review. Verification
+reads local original/rendered samples in RAM and uploads no recordings or GPS.
+
+## Earlier RC3 evidence and owner feedback
+
+[RC3 downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-recovery-761175d)
+remain immutable. Its CI50617641927 and collector50618741971 passed and all three
+complete anonymous public downloads matched SHA-256. Source761175d recovered the
+owner's16x results; the60x discrepancy motivated RC4 image-content verification.
+The first RC4 attempt96db339 was not published because its Linux integration test
+failed on FFmpeg6. Candidate2832c8a corrects that version-dependent failure.
 
 ## Owner feedback on Ubuntu26.04.1
 

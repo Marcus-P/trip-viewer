@@ -1,7 +1,10 @@
 # Trip Viewer 0.14.2-rc.4
 
-**Unpublished source candidate.** Current acceptance downloads remain RC3 until
-new installers and exact-package checks pass.
+**RC4 test installers:** [permanent downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-verify-2832c8a)
+and [Ubuntu install/start/restart instructions](docs/testing/TIMELAPSE_0142.md).
+Compiled source2832c8a; installable version0.14.2-rc.50670104428. Desktop CI,
+exact Ubuntu startup/FFmpeg environment and all three public download checks
+pass. Stable Latest remains0.14.1; private60x/NVIDIA acceptance remains pending.
 
 ## RC4: identify protected legacy renders by original image content
 

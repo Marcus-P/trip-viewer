@@ -21,13 +21,10 @@ See the [compatibility evidence](docs/COMPATIBILITY.md).
 Download the latest published stable version from
 [Latest Release](https://github.com/Marcus-P/trip-viewer/releases/latest).
 
-**0.14.2 acceptance candidate:** [test installers](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-recovery-761175d),
-[changes](RELEASE_NOTES.md#rc3-reuse-restored-legacy16x60x-videos) and
+**0.14.2 acceptance candidate:** [test installers](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-verify-2832c8a),
+[changes](RELEASE_NOTES.md#rc4-identify-protected-legacy-renders-by-original-image-content) and
 [focused test instructions](docs/testing/TIMELAPSE_0142.md). This is separate
 from the stable release; Ubuntu26.04/NVIDIA hardware acceptance is still pending.
-
-RC4 visual-recovery changes on this source branch are not included in that
-published RC3 installer yet. See [pending changes](RELEASE_NOTES.md).
 
 ### Install and update without a terminal
 
@@ -101,9 +98,10 @@ Source builds do not automatically replace an already installed app.
 Without `gh`, download the Ubuntu bundle and `SHA256SUMS.txt` from Latest Release,
 verify the bundle checksum, extract it, then run the included installer.
 
-Archive databases use schema 17. Older builds that only support schema 16
-cannot open an upgraded archive. Use a compatible stable release rather than
-downgrading that archive.
+The shared archive database stays at schema13. Fork-only persistent additions
+use a versioned archive-local extension file; portable timelapse completion
+records travel with the rendered videos. See the [compatibility evidence](docs/COMPATIBILITY.md)
+for the supported old-reader/new-reader limits.
 
 ## What is available
 
