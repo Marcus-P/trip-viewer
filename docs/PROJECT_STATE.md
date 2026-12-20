@@ -17,10 +17,16 @@ unchanged. One GPS/event context serves each trip's channels/tiers. Unverifiable
 files stay protected/reviewable and no longer block other unfinished jobs.
 Local native timelapse checks pass170 cases (three pre-existing ignored), including
 all six legacy16x/60x channel outputs, unchanged bytes, backfill, DB-row loss and
-nonblocking mismatched-file preservation. Interface/type checks pass. The final
-combined installer build remains pending; no owner hardware result is inferred.
-The completed GPU-only CI50616024720 is green on all three platforms; no redundant
-GPU-only installer publication is needed before the combined candidate.
+nonblocking mismatched-file preservation. Interface/type checks pass. Combined
+source761175d, desktop CI50617641927, freshness50617644538 and collector50618741971
+pass. All three full anonymous public downloads match SHA-256; the downloaded
+Ubuntu package maps its native window and runs FFmpeg version/encoder listing/
+synthetic CPU encode in the actual native environment with isolated settings.
+[Published candidate](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-recovery-761175d)
+is0.14.2-rc.50617641927, shared schema13. Latest stays v0.14.1. Hardware acceptance
+of the full-length new GPU route remains open; owner-accepted old output reuse
+is retained. No protected merge/upstream PR. Later docs-only follow-up does not
+change compiled source or require another native build.
 
 ## RC2 GPU path correction follows the owner's bounded hardware evidence
 
@@ -38,8 +44,8 @@ failed representative channel's decoder downgrade across all jobs; only its
 cache revision is refreshed. No new settings enums or archive schema change.
 Real-input preflight protects outputs, error context retains decoder details,
 and local input metadata logs permit channel comparisons without re-encoding
-accepted8x outputs. Tests/build/download preparation is ongoing; RC1 remains the
-published candidate until exact RC2 assets pass. No protected merge/upstream PR.
+accepted8x outputs. The combined RC3 candidate above is now published after exact download checks.
+No protected merge/upstream PR.
 
 Work block is bounded from2026-12-20 10:29UTC (earlier diagnostic preparation):
 checkpoint by12:29UTC if incomplete, then observe the agreed5-hour pause.

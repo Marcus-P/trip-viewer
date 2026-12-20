@@ -1,33 +1,37 @@
 # Timelapse0.14.2 acceptance
 
-[Permanent test downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-bef08f0)
+[Permanent test downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-recovery-761175d)
 are published for Ubuntu x86_64, Windows x64 and experimental macOS universal.
-Version is0.14.2-rc.50512699081. The installers use the standard app identity and
+Version is0.14.2-rc.50617641927. The installers use the standard app identity and
 machine settings; this is a local test upgrade, not a separate stable promotion.
 Stable Latest remains0.14.1. No upstream PR or protected merge was made.
 
 ## Checked source and evidence
 
-- Compiled application source: `bef08f061fba92833563db75790708b26043d148`.
-- [Desktop CI50512699081](https://github.com/Marcus-P/trip-viewer/actions/runs/50512699081)
+- Compiled application source: `761175d78dc8f448e519ed39ae205225477b4fcd`.
+- [Desktop CI50617641927](https://github.com/Marcus-P/trip-viewer/actions/runs/50617641927)
   passes Linux checks, Windows/macOS native tests/builds and the combined gate.
-- [Collector50514005030](https://github.com/Marcus-P/trip-viewer/actions/runs/50514005030)
+- [Freshness50617644538](https://github.com/Marcus-P/trip-viewer/actions/runs/50617644538)
+  passes against upstream main01e20d6a; the final local refresh agrees.
+- [Collector50618741971](https://github.com/Marcus-P/trip-viewer/actions/runs/50618741971)
   reuses those installers, without another compilation. All three complete
   anonymous public downloads match SHA-256. Ubuntu native-window startup and
   system FFmpeg version/encoder listing/synthetic CPU encode pass from the
   downloaded package's actual environment, with isolated settings.
-- Local152 frontend tests and TypeScript/Vite,8 real WebKit DOM checks,
+- Local170 targeted native timelapse tests pass (three existing ignored),
+  including six legacy16x/60x outputs with MP4 bytes unchanged, JSON backfill,
+  idempotence, job-row loss and preservation of mismatched media while other
+  jobs continue. Interface/TypeScript checks pass. The final optional JSON
+  provenance compatibility assertion is covered by the final native CI tests.
+- Earlier RC1 sourcebef08f0 passed152 frontend tests,8 real WebKit DOM checks,
   164 targeted native timelapse tests and a separate real synthetic3CH/all-tier
-  encode pass. The latter uses CPU; this machine has no NVIDIA GPU.
-- Source follow-up06efe05 changes only formatting of new recovery helpers/tests;
-  canonical rustfmt outputs of before/after are identical. Follow-up81a42fd
-  fixes a history anchor. Neither justifies repeating native builds or accepted
-  media tests. The download stays pinned tobef08f0.
+  CPU encode. These remain evidence for unchanged UI/CPU-render behavior;
+  RC1 downloads remain available. No NVIDIA GPU is present on the local runner.
 
-Builds/software checks do not certify physical GPU behavior. The owner's
-Ubuntu26.04 hybrid AMD/NVIDIA failure cause remains unproven; fresh per-job GPU
-attempts and conservative serialized backoff do not guarantee hardware success.
-The separate EGL playback freeze is not claimed fixed. macOS remains experimental.
+Builds/software checks do not certify physical GPU behavior. The owner-verified
+bounded software-decode/CUDA-upload/scaling/NVENC route motivates the targeted
+correction below; full-length new-route acceptance is still pending. The separate
+EGL playback freeze is not claimed fixed. macOS remains experimental.
 
 ## Ubuntu install and start
 
@@ -39,9 +43,9 @@ for this test invocation; this is not a new global rendering policy.
 bash <<'BASH'
 set -euo pipefail
 cd -- "$HOME"
-tripDir="$HOME/Downloads/TripViewer-0.14.2-bef08f0"
-tripDeb="Trip.Viewer_0.14.2-rc.50512699081_test-bef08f0_Ubuntu-24.04_amd64.deb"
-tripUrl="https://github.com/Marcus-P/trip-viewer/releases/download/test-0.14.2-bef08f0"
+tripDir="$HOME/Downloads/TripViewer-0.14.2-761175d"
+tripDeb="Trip.Viewer_0.14.2-rc.50617641927_test-761175d_Ubuntu-24.04_amd64.deb"
+tripUrl="https://github.com/Marcus-P/trip-viewer/releases/download/test-0.14.2-recovery-761175d"
 mkdir -p -- "$tripDir"
 cd -- "$tripDir"
 curl -fL --retry 2 "$tripUrl/SHA256SUMS.txt" -o SHA256SUMS.txt
@@ -96,15 +100,22 @@ again.
 
 ## Focused acceptance
 
-1. Keep the existing archive DB. Choose a small trip and **New & unfinished**.
+1. Keep the existing archive DB and completed MP4s, including restored legacy
+   media. Open Timelapse and verify matching old16x/60x files acquire JSON records
+   and completed rows without encoding. Choose a genuinely unfinished small trip
+   and **New & unfinished** only when a GPU rendering test is needed.
    Use its row action. A completed Front/8x must remain done and must not encode
    again while the unfinished channel continues. Retry failed and Rebuild all
    must retain their explicitly selected scopes.
-2. The top file-review notice leads to Maintenance filenames/reasons. Valid
+2. Run **Settings → Timelapse → Test** once after this probe revision. An affected
+   source can show NVENC encoding, CPU decoding and GPU/CUDA scaling; CPU decoding
+   alone is not CPU-only encoding. Full CUDA decoding remains eligible for other
+   sources. Keep the first processing-failure reason if fallback occurs.
+3. The top file-review notice leads to Maintenance filenames/reasons. Valid
    completion records belong with their videos; they are not orphan files.
    Unregistered or unknown files stay visible for review. Only confirmed orphan
    videos are eligible for the existing trash cleanup; no permanent deletion.
-3. If CPU fallback reappears, retain the first `GPU job failed` or `hardware
+4. If CPU fallback reappears, retain the first `GPU job failed` or `hardware
    processing failed` message and its FFmpeg reason from the local log. Do not
    upload recordings or a full path/GPS log; the small relevant error is enough.
 
