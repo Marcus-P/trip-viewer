@@ -6,6 +6,19 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Timing diagnostic v2 corrects its JSON-field error
+
+Owner report shows all nine rendered outputs, with JSONs for8x/16x and no JSONs
+for60x. Every60x output is442frames at30fps (14.733333s); all16x outputs are
+2092frames (69.733333s). The helper falsely called all existing curves invalid:
+it used snake_case field names, but CurveSegment serializes camelCase via serde.
+This is a diagnostic-tool defect, not evidence that the owner's JSONs are damaged.
+Fix the helper to read concatStart/concatEnd; do not modify media, JSONs or app
+validation. Report v2 also summarizes source span by rate, without source paths.
+The regression test now parses an actual-shaped JSON alongside a mocked MP4 probe
+and verifies neither file changes. Two focused tests pass. No new installer.
+Need the corrected timing summaries before diagnosing/adapting60x recovery.
+
 ## Owner RC3 log: partial recovery; 60x files still protected
 
 Owner log confirms native package upgrade to0.14.2-rc.50617641927 and archive scan

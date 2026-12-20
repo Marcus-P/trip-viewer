@@ -149,3 +149,10 @@ header duration/frame metadata and optional completion-curve summaries for one
 trip's nine rendered outputs. It does not open originals or the database, encode,
 change media or upload anything. Compare these numbers before weakening duration
 validation or claiming a specific cause for the60x rejection.
+
+Timing helper v2 corrects its initial snake_case assumption to the application's
+actual camelCase CurveSegment JSON fields. Initial `invalid timing curve` reports
+from that helper are not evidence of corrupted receipts. Media duration/frame
+counts in those initial reports remain useful. Obtain v2 timing summaries before
+changing recovery rules. The regression test includes an actual-shaped receipt
+and verifies that both receipt and video bytes stay unchanged.

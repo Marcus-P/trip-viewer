@@ -20,19 +20,22 @@ def timing_summary(receipt):
         return {"error": "missing timing curve"}
     expected = 0.0
     rates = set()
+    spans = {}
     previous_end = 0.0
     try:
         for part in curve:
-            start, end, rate = (float(part[key]) for key in ("concat_start", "concat_end", "rate"))
+            start, end, rate = (float(part[key]) for key in ("concatStart", "concatEnd", "rate"))
             if not all(math.isfinite(x) for x in (start, end, rate)) or rate <= 0 or start < previous_end or end <= start:
                 raise ValueError()
             expected += (end - start) / rate
             previous_end = end
             rates.add(rate)
+            spans[str(int(rate))] = spans.get(str(int(rate)), 0.0) + end - start
     except (TypeError, KeyError, ValueError):
         return {"error": "invalid timing curve"}
     return {"origin": receipt.get("timing_origin"), "windows": len(curve),
-            "rates": sorted(rates), "expected_duration_s": round(expected, 6),
+            "rates": sorted(rates), "source_seconds_by_rate": {rate: round(span, 6) for rate, span in spans.items()},
+            "expected_duration_s": round(expected, 6),
             "allowed_difference_s": round(0.15 + len(curve) / 30, 6)}
 
 
@@ -66,7 +69,7 @@ def inspect(directory, trip_id, ffprobe):
                     row["timing"] = timing_summary(json.loads(receipt.read_bytes()))
                 except (OSError, ValueError, TypeError, AttributeError):
                     row["timing"] = {"error": "unreadable completion metadata"}
-    return {"operation": "read_only_rendered_timing_inventory", "files_changed": False,
+    return {"report_version": 2, "operation": "read_only_rendered_timing_inventory", "files_changed": False,
             "originals_read": False, "database_opened": False, "outputs": rows}
 
 
