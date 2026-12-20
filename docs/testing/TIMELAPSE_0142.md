@@ -59,6 +59,18 @@ Later starts do not need another download or installation:
 GDK_BACKEND=x11 /usr/bin/tripviewer
 ```
 
+## Owner feedback on Ubuntu26.04.1
+
+The owner confirms that existing Front/8x and Interior/8x outputs were recognized,
+not encoded again and playable. This establishes that focused resume/reuse test.
+The current Rear/8x screenshot reports NVIDIA/NVENC encoding with CPU decoding
+and CPU scaling (2filter threads). Do not describe that screenshot as proof of
+libx265 CPU encoding. It can still represent a CPU-bound pipeline; the selection
+cause is unproven until the matching probe/calibration/fallback log is available.
+The earlier separate CPU-fallback observation is not retracted by this screenshot.
+The relevant machine has an AMD CPU/integrated GPU, an additional NVIDIA GPU
+and16GiB RAM. Hostnames and screenshot identifiers are not part of this record.
+
 ## Focused acceptance
 
 1. Keep the existing archive DB. Choose a small trip and **New & unfinished**.

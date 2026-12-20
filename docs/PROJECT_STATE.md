@@ -24,7 +24,11 @@ recovery, maintenance review and per-job hardware retry pass software checks.
 CI50512699081 and collector50514005030 pass; all public installers match SHA-256.
 The downloaded Ubuntu package starts natively and runs FFmpeg successfully.
 Test prerelease test-0.14.2-bef08f0 is published; stable Latest remains v0.14.1.
-Physical GPU acceptance is pending. Subsequent helper formatting is verified
+Owner feedback now confirms existing Front/8x and Interior/8x were reused
+without encoding and remained playable on Ubuntu26.04.1. The screenshot's active
+Rear/8x pipeline says NVENC encoder, CPU decode and CPU scale,2threads. Full GPU
+processing acceptance remains pending; do not call this screenshot a proven
+libx265 encoder fallback. Matching probe/calibration/fallback evidence is needed. Subsequent helper formatting is verified
 semantically unchanged; no redundant native build is claimed for those edits.
 No protected merge or stable release is authorized by building a test candidate.
 Old variable-rate outputs with neither DB nor receipt cannot safely recover
