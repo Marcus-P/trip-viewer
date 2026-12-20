@@ -5,7 +5,7 @@ permissions:
   contents: write
   actions: read
 concurrency:
-  group: publish-0142-bef08f0
+  group: publish-0142-cuda-2675adf
   cancel-in-progress: false
 jobs:
   publish:
@@ -13,9 +13,9 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      CI_RUN: '50512699081'
-      SOURCE_SHA: bef08f061fba92833563db75790708b26043d148
-      RELEASE_TAG: test-0.14.2-bef08f0
+      CI_RUN: '50616024720'
+      SOURCE_SHA: 2675adf7b5f9c63254fa4493a9b39e1f5256bdf1
+      RELEASE_TAG: test-0.14.2-cuda-2675adf
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
