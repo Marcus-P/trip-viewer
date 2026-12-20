@@ -26,6 +26,8 @@ pub struct OutputReceipt {
     pub missing_count: i64,
     pub encoder: String,
     pub ffmpeg_version: String,
+    #[serde(default)]
+    pub timing_origin: Option<String>,
 }
 
 pub fn stamp_sources(root: &Path, sources: &[String]) -> Result<Vec<SourceStamp>, AppError> {
@@ -104,6 +106,7 @@ impl OutputReceipt {
             missing_count,
             encoder: encoder.into(),
             ffmpeg_version: ffmpeg_version.into(),
+            timing_origin: Some("encoded".into()),
         })
     }
 
@@ -216,6 +219,10 @@ mod tests {
         let saved: OutputReceipt =
             serde_json::from_slice(&fs::read(receipt_path(&output)).unwrap()).unwrap();
         assert_eq!(saved.encoder, "libx265");
+        let mut legacy = serde_json::to_value(&saved).unwrap();
+        legacy.as_object_mut().unwrap().remove("timing_origin");
+        let legacy: OutputReceipt = serde_json::from_value(legacy).unwrap();
+        assert_eq!(legacy.timing_origin, None);
         assert_eq!(saved.sources[0].path, "source.mp4");
         assert_eq!(fs::read(output).unwrap(), b"completed video");
         assert_eq!(fs::read_dir(root.path()).unwrap().count(), 3);

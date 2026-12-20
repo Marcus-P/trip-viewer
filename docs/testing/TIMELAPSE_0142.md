@@ -110,11 +110,17 @@ again.
 
 Automated fixtures already test loss of job rows, backfill, interrupted DB
 completion, exact curve recovery and preservation of old media. No destructive
-DB-deletion test is required on the owner's working archive. If both the old DB
-and completion record for variable16x/60x are already gone, exact event timing
-cannot be inferred from filename/total duration alone. Preserve the file and
-show it for review; do not silently assign a guessed curve. Open an existing DB
-once in0.14.2 to create completion records before any intentional DB removal.
+DB-deletion test is required on the owner's working archive. RC3 also recovers
+legacy16x/60x without JSONs: use an existing DB curve first, otherwise derive
+current timing from the unchanged originals/GPS and validate output duration.
+The JSON marks the latter `reconstructed_from_originals`. Matching duration does
+not prove historical event positions if the old analysis differed; retain this
+qualification rather than calling reconstruction exact historical recovery.
+Missing sources or mismatched durations preserve the MP4 and leave it listed
+for review without blocking unrelated jobs. The synthetic all-channel fixture
+checks all six16x/60x files unchanged, JSON backfill, idempotence and job-row loss.
+Open an existing DB once in0.14.2 to create exact completion records before any
+intentional DB removal.
 
 See the [future upstream slices](../handoff/TIMELAPSE_0142.md), including the
 explicit row-action semantic difference. Storage reorganization and nested

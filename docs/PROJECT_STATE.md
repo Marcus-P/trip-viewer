@@ -6,6 +6,22 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## RC3 follows restored legacy16x/60x media
+
+Owner restored previously completed16x/60x MP4s from Trash, with identical trip
+IDs and no completion JSONs. Recovery now prefers old DB/receipt curves, otherwise
+reconstructs from unchanged originals/GPS with the rendering rules and verifies
+output duration. JSON timing_origin records reconstructed_from_originals; do not
+claim matching duration proves historical event positions. MP4 bytes remain
+unchanged. One GPS/event context serves each trip's channels/tiers. Unverifiable
+files stay protected/reviewable and no longer block other unfinished jobs.
+Local native timelapse checks pass170 cases (three pre-existing ignored), including
+all six legacy16x/60x channel outputs, unchanged bytes, backfill, DB-row loss and
+nonblocking mismatched-file preservation. Interface/type checks pass. The final
+combined installer build remains pending; no owner hardware result is inferred.
+The completed GPU-only CI50616024720 is green on all three platforms; no redundant
+GPU-only installer publication is needed before the combined candidate.
+
 ## RC2 GPU path correction follows the owner's bounded hardware evidence
 
 Owner diagnostic on Ubuntu26.04.1/GTX1050 shows native H.264 CUDA initialization
@@ -66,9 +82,10 @@ processing acceptance remains pending; do not call this screenshot a proven
 libx265 encoder fallback. Matching probe/calibration/fallback evidence is needed. Subsequent helper formatting is verified
 semantically unchanged; no redundant native build is claimed for those edits.
 No protected merge or stable release is authorized by building a test candidate.
-Old variable-rate outputs with neither DB nor receipt cannot safely recover
-exact event positions; preserve them, explain the missing metadata in UI and
-require explicit rebuild to replace them. Existing DB curves backfill receipts.
+RC1 preserved old variable-rate outputs with neither DB nor receipt. RC3 adds
+explicitly marked reconstruction from unchanged originals/GPS, as above; missing
+or incompatible evidence still preserves them. Existing DB curves backfill
+exact timing receipts.
 The per-trip scope semantic change must be called out in a later upstream PR;
 do not assume it matches the maintainer's original intention. File reorganization,
 parent/child archive federation and automatic relocation remain separate work.

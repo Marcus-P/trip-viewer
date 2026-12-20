@@ -9,8 +9,11 @@ extracting them:
    its rebuild action; this changes the row action to Continue/Retry/Rebuild.
    Do not present that change as an already agreed upstream design.
 2. Portable render completion records and DB-loss recovery. These retain exact
-   variable-rate timing without a shared-schema change. Existing variable-rate
-   files with both DB and record gone need review, not guessed synchronization.
+   variable-rate timing without a shared-schema change. Legacy variable-rate
+   files can reconstruct timing from unchanged originals/GPS with duration
+   validation and explicit reconstructed provenance; historical event positions
+   are not proved by matching duration alone. Incompatible files stay for review
+   without blocking other jobs.
 3. File review/cleanup safeguards, including known-but-unregistered trips.
 4. Hardware failure backoff and renewed per-job GPU attempts. No hardware
    root-cause claim until actual FFmpeg evidence or owner testing establishes it.

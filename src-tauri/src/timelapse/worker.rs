@@ -612,23 +612,7 @@ fn process_item(
     // `-ss` seeks land in the gap-closed real-footage source. For a
     // full-coverage channel both equal the trip curve, so the output
     // and metadata are byte-for-byte what the old path produced.
-    let trip_curve = crate::timelapse::speed_curve::build_curve(
-        &ctx.windows,
-        item.tier,
-        ctx.total_duration_s,
-    );
-    let restricted = crate::timelapse::speed_curve::restrict_curve_to_coverage(
-        &trip_curve,
-        &covered,
-    );
-    // Guarantee no segment is so short at its rate that the per-window
-    // NVENC encode can't open (coverage-boundary slivers / near-adjacent
-    // events). Applied before deriving both the persisted and source
-    // curves so they stay consistent.
-    let persist_curve = crate::timelapse::speed_curve::sanitize_for_encode(
-        &restricted,
-        crate::timelapse::speed_curve::MIN_WINDOW_OUTPUT_S,
-    );
+    let persist_curve = channel_curve(&ctx.windows, ctx.total_duration_s, item.tier, &covered);
     let curve = crate::timelapse::speed_curve::collapse_gaps(&persist_curve);
 
     let output_path = output_root.join(format!(
@@ -866,6 +850,19 @@ struct TripEncodeContext {
     front_durations: Vec<f64>,
     windows: Vec<EventWindow>,
     total_duration_s: f64,
+}
+
+/// Rendering and legacy recovery must apply identical event, coverage and
+/// minimum-window rules. No output file is regenerated during recovery.
+fn channel_curve(
+    windows: &[EventWindow],
+    total_duration_s: f64,
+    tier: Tier,
+    covered: &[(f64, f64)],
+) -> Vec<super::speed_curve::CurveSegment> {
+    let curve = super::speed_curve::build_curve(windows, tier, total_duration_s);
+    let restricted = super::speed_curve::restrict_curve_to_coverage(&curve, covered);
+    super::speed_curve::sanitize_for_encode(&restricted, super::speed_curve::MIN_WINDOW_OUTPUT_S)
 }
 
 fn build_trip_context(
@@ -1175,6 +1172,8 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
         Err(error) => return Err(error.into()),
     };
     let mut restored = 0;
+    // Reconstruct each trip's GPS/event context once, shared across tiers and cameras.
+    let mut contexts = std::collections::HashMap::<String, TripEncodeContext>::new();
     for entry in entries {
         let entry = entry?;
         if !entry.file_type()?.is_file() {
@@ -1244,7 +1243,7 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
                     "receipt identity does not match output filename".into(),
                 ));
             }
-            let (curve, encoder, version) = if let Some(row) = existing
+            let (curve, origin) = if let Some(row) = existing
                 .as_ref()
                 .filter(|row| row.speed_curve_json.is_some())
             {
@@ -1255,34 +1254,43 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
                 else {
                     return Ok(None);
                 };
+                (curve, "archive_database")
+            } else if tier.is_variable() {
+                // The MP4 alone cannot reveal variable pacing. Recompute the
+                // deterministic metadata from the current originals/GPS, then
+                // require agreement with the completed render's duration.
+                if !contexts.contains_key(trip_id) {
+                    contexts.insert(trip_id.to_string(), build_trip_context(db, trip_id)?);
+                }
+                let context = &contexts[trip_id];
                 (
-                    curve,
-                    row.encoder_used.clone().unwrap_or_default(),
-                    row.ffmpeg_version.clone().unwrap_or_default(),
-                )
-            } else if !tier.is_variable() {
-                // Fixed-rate legacy media can recover its curve from the current
-                // channel coverage. Variable-rate event positions cannot be proved
-                // from a filename and total duration alone.
-                let curve = super::speed_curve::build_curve(&[], tier, durations.iter().sum());
-                let curve =
-                    super::speed_curve::restrict_curve_to_coverage(&curve, &resolution.covered);
-                (
-                    super::speed_curve::sanitize_for_encode(
-                        &curve,
-                        super::speed_curve::MIN_WINDOW_OUTPUT_S,
+                    channel_curve(
+                        &context.windows,
+                        context.total_duration_s,
+                        tier,
+                        &resolution.covered,
                     ),
-                    "unknown (legacy output)".into(),
-                    "unknown (legacy output)".into(),
+                    "reconstructed_from_originals",
                 )
             } else {
-                return Ok(None);
+                (
+                    channel_curve(&[], durations.iter().sum(), tier, &resolution.covered),
+                    "reconstructed_from_originals",
+                )
             };
+            let encoder = existing
+                .as_ref()
+                .and_then(|row| row.encoder_used.clone())
+                .unwrap_or_else(|| "unknown (legacy output)".into());
+            let version = existing
+                .as_ref()
+                .and_then(|row| row.ffmpeg_version.clone())
+                .unwrap_or_else(|| "unknown (legacy output)".into());
             let media = crate::metadata::mp4_probe::probe(&path)?;
             if !output_receipt::valid_duration(&curve, media.duration_s) {
                 return Ok(None);
             }
-            OutputReceipt::new(
+            let mut receipt = OutputReceipt::new(
                 db.archive_root(),
                 &path,
                 trip_id,
@@ -1293,8 +1301,9 @@ pub fn restore_existing_outputs(db: &DbHandle) -> Result<u64, AppError> {
                 resolution.missing_count as i64,
                 &encoder,
                 &version,
-            )
-            .map(Some)
+            )?;
+            receipt.timing_origin = Some(origin.into());
+            Ok(Some(receipt))
         })();
         match result {
             Ok(Some(receipt)) => {
@@ -1396,10 +1405,11 @@ fn build_work_list(
                         "{}_{}_{}.mp4", trip_id, tier.as_str(), channel.as_str(),
                     ));
                     if !matches!(scope, JobScope::RebuildAll) && output.exists() {
-                        return Err(AppError::Internal(format!(
-                            "Existing timelapse {} was preserved: its timing or source identity could not be verified. Restore its database/receipt or explicitly choose Rebuild all.",
+                        eprintln!(
+                            "[timelapse] existing output left for review; skipping this job without blocking others: {}",
                             output.file_name().unwrap_or_default().to_string_lossy(),
-                        )));
+                        );
+                        continue;
                     }
                     // Create or reset the row so progress tracking has
                     // a home for each unit. `upsert_pending` resets
@@ -2256,6 +2266,90 @@ mod tests {
 
     #[test]
     #[cfg(target_os = "linux")]
+    fn legacy_variable_outputs_backfill_all_channels_without_reencoding() {
+        let (root, db, front, output) = recovery_fixture(Tier::Tier16x, 0.5);
+        let mut originals = Vec::new();
+        for channel in ["F", "I", "R"] {
+            let source = front.with_file_name(format!("2026_04_22_103001_00_{channel}.MP4"));
+            if channel != "F" {
+                fs::copy(&front, &source).unwrap();
+            }
+            for tier in [Tier::Tier16x, Tier::Tier60x] {
+                let path = root
+                    .path()
+                    .join("Timelapses")
+                    .join(format!("recovery-trip_{}_{channel}.mp4", tier.as_str()));
+                // A short fixture is sufficient: the recovery tolerance permits
+                // frame rounding but rejects the mismatched fixture below.
+                if path != output {
+                    fs::copy(&output, &path).unwrap();
+                }
+                originals.push((path.clone(), fs::read(&path).unwrap()));
+            }
+        }
+        // The 60x fixture needs the actual 8/60 duration, not a 16x render.
+        for (path, bytes) in &mut originals {
+            if path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .contains("_60x_")
+            {
+                fs::remove_file(&path).unwrap();
+                let result = std::process::Command::new("ffmpeg")
+                    .args([
+                        "-v",
+                        "error",
+                        "-f",
+                        "lavfi",
+                        "-i",
+                        "color=c=black:s=64x64:r=30",
+                        "-t",
+                        "0.133333",
+                        "-c:v",
+                        "libx264",
+                        "-threads",
+                        "1",
+                        "-an",
+                    ])
+                    .arg(&path)
+                    .output()
+                    .unwrap();
+                assert!(result.status.success());
+                *bytes = fs::read(&path).unwrap();
+            }
+        }
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 6);
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 0);
+        for (path, bytes) in &originals {
+            assert_eq!(fs::read(path).unwrap(), *bytes);
+            let receipt: serde_json::Value = serde_json::from_slice(
+                &fs::read(path.with_extension("mp4.tripviewer.json")).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(receipt["timing_origin"], "reconstructed_from_originals");
+        }
+        assert!(build_work_list(
+            &db,
+            None,
+            &[Tier::Tier16x, Tier::Tier60x],
+            &[Channel::Front, Channel::Interior, Channel::Rear],
+            JobScope::NewOnly
+        )
+        .unwrap()
+        .is_empty());
+        db.lock()
+            .unwrap()
+            .execute("DELETE FROM timelapse_jobs", [])
+            .unwrap();
+        assert_eq!(restore_existing_outputs(&db).unwrap(), 6);
+        for (path, bytes) in originals {
+            assert_eq!(fs::read(path).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
     fn variable_output_receipt_restores_exact_curve_and_rejects_changed_original() {
         use super::super::output_receipt::OutputReceipt;
         let (root, db, front, output) = recovery_fixture(Tier::Tier16x, 0.5);
@@ -2305,18 +2399,20 @@ mod tests {
 
     #[test]
     #[cfg(target_os = "linux")]
-    fn unknown_variable_or_truncated_output_is_preserved_instead_of_overwritten() {
-        let (_root, db, _front, output) = recovery_fixture(Tier::Tier16x, 0.5);
+    fn mismatched_or_truncated_output_is_preserved_without_blocking_other_jobs() {
+        let (_root, db, _front, output) = recovery_fixture(Tier::Tier16x, 1.1);
         let before = fs::read(&output).unwrap();
         assert_eq!(restore_existing_outputs(&db).unwrap(), 0);
-        assert!(build_work_list(
+        let work = build_work_list(
             &db,
             None,
-            &[Tier::Tier16x],
+            &[Tier::Tier16x, Tier::Tier60x],
             &[Channel::Front],
-            JobScope::NewOnly
+            JobScope::NewOnly,
         )
-        .is_err());
+        .unwrap();
+        assert_eq!(work.len(), 1);
+        assert_eq!(work[0].tier, Tier::Tier60x);
         assert_eq!(fs::read(&output).unwrap(), before);
         assert_eq!(
             build_work_list(

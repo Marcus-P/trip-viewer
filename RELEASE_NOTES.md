@@ -1,4 +1,18 @@
-# Trip Viewer 0.14.2-rc.2
+# Trip Viewer 0.14.2-rc.3
+
+## RC3: reuse restored legacy16x/60x videos
+
+- Restore missing completion JSONs for known16x/60x output filenames, keeping
+  the completed MP4 bytes unchanged. Prefer an existing database or completion
+  record's timing curve. Otherwise reconstruct timing from the unchanged
+  original recordings/GPS using the rendering rules, and require agreement with
+  the completed video's duration. Record `reconstructed_from_originals` as the
+  timing origin; this is reconstructed metadata, not recovered historical proof.
+- Cache the GPS/event context once per trip during recovery, across channels and
+  tiers. Register matching completed files without video encoding. Missing or
+  incompatible evidence keeps the file protected and visible in Maintenance;
+  it no longer blocks other unfinished jobs in the same run.
+- Shared archive schema stays13. No media moves or automatic orphan deletion.
 
 ## RC2: retain CUDA scaling when a source rejects NVDEC
 
@@ -14,8 +28,9 @@
 - Refresh capability/performance probes without invalidating completed video
   jobs. Keep important decoder errors/source codec dimensions in local logs.
 - Existing Front/8x and Interior/8x were owner-confirmed reused and playable in
-  RC1. Their job rows, files and playback curves stay unchanged. Rear/8x remains
-  unfinished and can resume through New & unfinished. Shared schema stays13.
+  RC1. Their job rows, files and playback curves stay unchanged. A valid older
+  Rear/8x output is also reused even if the latest attempt was cancelled;
+  only genuinely unfinished outputs resume. Shared schema stays13.
 - Full-length output acceptance of this new route is pending. No driver change,
   GPU-device index heuristic, archive relocation or upstream PR is included.
 
@@ -33,11 +48,11 @@ unchanged. No protected-branch merge or upstream publication is implied.
   beside the video, carrying its exact playback curve and portable source
   identity. Existing completed DB rows can backfill these records. Matching
   records restore results after a DB rebuild without video encoding.
-- Legacy fixed8x files without a record can be restored when their identity,
-  current channel coverage and media duration match. Old16x/60x media whose
-  database and timing record are both lost cannot safely reveal their event
-  positions from the MP4 alone. Preserve these files and report them for review;
-  do not silently invent a curve or overwrite them under a resume/retry scope.
+- Legacy8x/16x/60x files without a record can be restored when their identity,
+  current channel coverage and media duration match. Variable timing requires
+  the original recordings/GPS if both old database and receipt are unavailable,
+  as described above. Preserve incompatible files for review instead of
+  overwriting them under a resume/retry scope.
 - Timelapse maintenance lists unregistered, orphan and unrecognized files with
   reasons, and shows a notice at the top of the view. Missing job rows for a
   known trip do not authorize cleanup. Confirmed orphan cleanup uses the OS
