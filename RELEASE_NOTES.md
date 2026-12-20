@@ -1,4 +1,24 @@
-# Trip Viewer 0.14.2-rc.1
+# Trip Viewer 0.14.2-rc.2
+
+## RC2: retain CUDA scaling when a source rejects NVDEC
+
+- Owner diagnostics on Ubuntu26.04.1/GTX1050 establish that the real H.264
+  source rejects CUDA decoder initialization with `CUDA_ERROR_INVALID_VALUE`.
+  FFmpeg's decode-only exit0 includes software fallback; removing input trim
+  does not repair it. Software decode plus CUDA upload/scale and NVENC succeeds
+  in the owner's bounded test. This is source-specific evidence, not proof that
+  all H.264 or all files from another channel are unsupported.
+- Add that verified intermediate processing route before CPU scaling. Keep a
+  working full-GPU path for other jobs; do not globally disable NVDEC. Validate
+  the upload route on the real source before preparing or replacing output.
+- Refresh capability/performance probes without invalidating completed video
+  jobs. Keep important decoder errors/source codec dimensions in local logs.
+- Existing Front/8x and Interior/8x were owner-confirmed reused and playable in
+  RC1. Their job rows, files and playback curves stay unchanged. Rear/8x remains
+  unfinished and can resume through New & unfinished. Shared schema stays13.
+- Full-length output acceptance of this new route is pending. No driver change,
+  GPU-device index heuristic, archive relocation or upstream PR is included.
+
 
 **Acceptance candidate, not a stable promotion.** Based on published 0.14.1;
 shared archive schema remains13. Existing source media and storage locations are
@@ -799,7 +819,7 @@ and timelapse workflows were inherited from upstream.
 | 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); earlier stable release |
 | 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Detailed scope](#trip-viewer-0140); published stable baseline |
 
-| 0.14.2 candidate | Respect per-trip scope, recover completed outputs, review orphan files and retry hardware per job | [Candidate scope](#trip-viewer-0142-rc1); hardware and owner acceptance pending |
+| 0.14.2 candidate | Respect per-trip scope, recover completed outputs, review orphan files and retry hardware per job | [Candidate scope](#trip-viewer-0142-rc2); hardware and owner acceptance pending |
 | 0.14.1 | Shared timelapse sources, continuous channel preparation, configurable local cache, storage-stop UI and bounded OS-managed RAM use | [Detailed scope](#previous-release-0141); stable promotion after accepted candidates and checked develop integration |
 
 Before every later release, update its detailed notes and this index with the

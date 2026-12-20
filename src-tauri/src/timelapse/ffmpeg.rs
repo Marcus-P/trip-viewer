@@ -4,16 +4,11 @@
 //! - `probe_ffmpeg(path)` verifies the binary and an available NVENC,
 //!   AMF, Windows QSV, VA-API or CPU pipeline. Called by the Test button in the
 //!   settings dialog.
-//! - `encode_trip_channel(...)` invokes ffmpeg with each segment as a
-//!   separate `-i` input fed through the concat *filter* (not the
-//!   concat demuxer), polling the cancel flag while the child runs.
-//!   On cancel, the child is killed and the partial output deleted.
-//!   The concat filter is load-bearing on the CUDA path: NVDEC +
-//!   scale_cuda + concat *demuxer* fails reliably with
-//!   "Error reinitializing filters! ... -40 (Function not implemented)"
-//!   when the segment changes mid-stream, even when the inputs are
-//!   parameter-uniform. The concat filter normalizes streams across
-//!   inputs in the filter graph and survives the same boundaries.
+//! - `encode_trip_channel(...)` reuses a prepared source and encodes its
+//!   windows with a bounded decoder pipeline. Output is staged and replaced
+//!   only on success. Cancellation removes partial work, not accepted media.
+//!   A real-input preflight checks the chosen processing route; NVDEC rejection
+//!   can retain CUDA scaling and NVENC through explicit software-frame upload.
 //!
 //! Missing sibling channels are no longer plugged with black-frame
 //! placeholders — a channel that's off for part of a trip is encoded
@@ -34,7 +29,7 @@ use crate::timelapse::types::{Channel, Decoder, FfmpegCapabilities, Tier};
 use crate::timelapse::CancelFlag;
 use crate::timelapse::progress::{ProgressCallback, Reporter};
 
-pub const FFMPEG_PROBE_REVISION: u32 = 6;
+pub const FFMPEG_PROBE_REVISION: u32 = 7;
 
 // On Windows, a GUI-subsystem process (the installed build sets
 // `windows_subsystem = "windows"`) that spawns a console child via
@@ -214,6 +209,8 @@ pub struct ProcessingProfile {
 
 impl ProcessingProfile {
     pub const SOFTWARE: Self = Self { decoder: Decoder::Software, software_scale: true, gpu_scale: None };
+    /// NVENC can retain GPU scaling when this source cannot use NVDEC.
+    pub const CUDA_UPLOAD: Self = Self { decoder: Decoder::Software, software_scale: false, gpu_scale: None };
 }
 
 pub(crate) fn processing_profiles(encoder: Encoder, hw: &str, windows: bool, linux: bool, mac: bool) -> Vec<ProcessingProfile> {
@@ -221,6 +218,7 @@ pub(crate) fn processing_profiles(encoder: Encoder, hw: &str, windows: bool, lin
     let mut profiles = Vec::new();
     if matches!(encoder, Encoder::HevcNvenc) && has("cuda") {
         profiles.push(ProcessingProfile { decoder: Decoder::Cuda, software_scale: false, gpu_scale: None });
+        profiles.push(ProcessingProfile::CUDA_UPLOAD);
         profiles.push(ProcessingProfile { decoder: Decoder::Cuda, software_scale: true, gpu_scale: None });
     }
     if matches!(encoder, Encoder::HevcVaapi) && has("vaapi") {
@@ -347,13 +345,15 @@ fn processing_probe_command(
 /// Check a bounded, read-only sample before copying/encoding the entire channel.
 fn preflight_hardware_input(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<(), AppError> {
     if cancel.load(Ordering::Relaxed) { return Err(AppError::Internal("cancelled".into())); }
-    if args.software_input || !args.processing.decoder.is_hardware() { return Ok(()); }
+    let cuda_upload = args.encoder == Encoder::HevcNvenc && args.processing == ProcessingProfile::CUDA_UPLOAD;
+    if args.software_input || (!args.processing.decoder.is_hardware() && !cuda_upload) { return Ok(()); }
     let Some(source) = args.source_paths.first() else { return Ok(()); };
     let mut command = processing_probe_command(args.ffmpeg_path, args.encoder, args.vaapi_device,
         args.decoder_device, args.processing, Path::new(source), false)?;
     command.args(["-loglevel", "debug", "-filter_complex_threads", &args.filter_threads.to_string()]);
     run_ffmpeg_capture(command, cancel, Some(Duration::from_secs(20)), None)
-        .and_then(|log| if decoder_verified(&String::from_utf8_lossy(&log), args.processing.decoder) { Ok(()) }
+        .and_then(|log| if !args.processing.decoder.is_hardware()
+            || decoder_verified(&String::from_utf8_lossy(&log), args.processing.decoder) { Ok(()) }
             else { Err(AppError::Internal("hardware decoding was not confirmed on the real input sample".into())) })
         .map_err(|error| if cancel.load(Ordering::Relaxed) { AppError::Internal("cancelled".into()) }
             else { AppError::Internal(format!("Real-input hardware preflight failed: {error}")) })
@@ -406,6 +406,7 @@ impl Encoder {
         }
         match (self, profile.decoder, profile.software_scale) {
             (Encoder::HevcNvenc, Decoder::Cuda, false) => "scale_cuda",
+            (Encoder::HevcNvenc, Decoder::Software, false) => "scale_cuda_upload",
             (Encoder::HevcVaapi, Decoder::Vaapi, false) => "scale_vaapi_native",
             (Encoder::HevcVaapi, _, true) => "scale_then_upload",
             (Encoder::HevcVaapi, _, false) => "scale_vaapi",
@@ -416,7 +417,7 @@ impl Encoder {
     pub fn scaler_label(self, profile: ProcessingProfile) -> &'static str {
         match self.processing_filter(profile) {
             "scale_d3d11_native" => "GPU / D3D11", "vpp_amf_native" => "GPU / AMF",
-            "scale_qsv_native" => "GPU / QSV", "scale_cuda" => "GPU / CUDA",
+            "scale_qsv_native" => "GPU / QSV", "scale_cuda" | "scale_cuda_upload" => "GPU / CUDA",
             "scale_vaapi" | "scale_vaapi_native" => "GPU / VA-API", _ => "CPU",
         }
     }
@@ -659,25 +660,52 @@ pub struct FallbackState {
 }
 
 fn with_processing_fallback(
-    preferred: ProcessingProfile, cancel: &CancelFlag, failed: &std::sync::atomic::AtomicBool,
+    encoder: Encoder,
+    preferred: ProcessingProfile,
+    cancel: &CancelFlag,
+    failed: &std::sync::atomic::AtomicBool,
     mut encode: impl FnMut(ProcessingProfile) -> Result<PathBuf, AppError>,
 ) -> Result<PathBuf, AppError> {
-    // A previous clip's profile or resource failure does not invalidate this one.
-    let profile = preferred;
-    match encode(profile) {
-        Ok(path) => Ok(path),
-        Err(error) if profile != ProcessingProfile::SOFTWARE && !cancel.load(Ordering::Relaxed)
-            && !super::storage::is_space_error(&error) => {
-            failed.store(true, Ordering::Relaxed);
-            eprintln!("[timelapse] hardware processing failed; retaining encoder with software processing: {error}");
-            encode(ProcessingProfile::SOFTWARE).map_err(|fallback| {
-                if cancel.load(Ordering::Relaxed) { fallback } else {
-                    AppError::Internal(format!("Hardware processing failed: {error}; software processing retry failed: {fallback}"))
-                }
-            })
-        }
-        Err(error) => Err(error),
+    // Failures belong to this source. Retain NVENC and GPU scaling before
+    // falling back to software scaling when NVDEC rejects its parameters.
+    let mut profiles = vec![preferred];
+    if encoder == Encoder::HevcNvenc && preferred.decoder == Decoder::Cuda {
+        profiles.push(ProcessingProfile::CUDA_UPLOAD);
     }
+    if preferred != ProcessingProfile::SOFTWARE {
+        profiles.push(ProcessingProfile::SOFTWARE);
+    }
+    let mut errors = Vec::new();
+    for (index, profile) in profiles.iter().copied().enumerate() {
+        match encode(profile) {
+            Ok(path) => return Ok(path),
+            Err(error) => {
+                if cancel.load(Ordering::Relaxed) || super::storage::is_space_error(&error) {
+                    return Err(error);
+                }
+                if profile != ProcessingProfile::SOFTWARE {
+                    failed.store(true, Ordering::Relaxed);
+                }
+                let Some(next) = profiles.get(index + 1) else {
+                    if errors.is_empty() {
+                        return Err(error);
+                    }
+                    errors.push(error.to_string());
+                    return Err(AppError::Internal(format!(
+                        "Processing attempts failed: {}",
+                        errors.join("; "),
+                    )));
+                };
+                eprintln!(
+                    "[timelapse] hardware processing failed; trying decoder={} scale={}: {error}",
+                    next.decoder.as_str(),
+                    encoder.scaler_label(*next),
+                );
+                errors.push(error.to_string());
+            }
+        }
+    }
+    unreachable!("at least the preferred profile is attempted")
 }
 
 /// A GPU may pass the small probe yet fail on real footage or session limits.
@@ -687,6 +715,15 @@ pub fn encode_with_cpu_fallback(
     args: &EncodeArgs<'_>, cancel: &CancelFlag,
     state: &FallbackState,
 ) -> Result<(PathBuf, Encoder), AppError> {
+    if let Some(source) = args.source_paths.first() {
+        if let Ok(meta) = crate::metadata::mp4_probe::probe(Path::new(source)) {
+            eprintln!(
+                "[timelapse] input: tier={} channel={} codec={} size={}x{} fps={}/{}",
+                args.tier.as_str(), args.channel.as_str(), meta.codec, meta.width, meta.height,
+                meta.fps_num, meta.fps_den,
+            );
+        }
+    }
     // After a failure, drain concurrent hardware work before the next attempt.
     let mut shared = Some(state.hardware_jobs.read().map_err(|_| {
         AppError::Internal("hardware job lock poisoned".into())
@@ -711,7 +748,7 @@ pub fn encode_with_cpu_fallback(
         let preferred = if (matches!(encoder, Encoder::LibX265) && state.encoder_failed.load(Ordering::Relaxed)) || args.software_input {
             ProcessingProfile::SOFTWARE
         } else { args.processing };
-        with_processing_fallback(preferred, cancel, &state.processing_failed, |processing| {
+        with_processing_fallback(encoder, preferred, cancel, &state.processing_failed, |processing| {
             let attempt = EncodeArgs { processing, ..retry_args.clone() };
             eprintln!("[timelapse] processing: encoder={} decoder={} software-scale={} scaler={} filter-threads={}",
                 encoder.as_str(), processing.decoder.as_str(), processing.software_scale, encoder.scaler_label(processing), args.filter_threads);
@@ -1207,7 +1244,7 @@ fn apply_encoder_flags(cmd: &mut Command, encoder: Encoder, cpu_pool_threads: Op
 /// exit returns `Ok(())`. On cancel returns
 /// `Err(AppError::Internal("cancelled"))` — the literal string is
 /// matched by the worker to distinguish cancel from a real failure.
-/// On non-zero exit returns the last 8 lines of stderr.
+/// On non-zero exit returns bounded stderr context and its tail.
 ///
 /// The child's stdout is wired to /dev/null and stderr is piped into
 /// a `drain_to_tail` reader thread; this caps captured stderr at
@@ -1291,7 +1328,7 @@ fn run_ffmpeg_capture_poll(
 
     if !exit_status.success() {
         let stderr = String::from_utf8_lossy(&stderr_tail);
-        let tail = tail_lines(&stderr, 32);
+        let tail = summarize_ffmpeg_error(&stderr);
         return Err(AppError::Internal(format!(
             "ffmpeg exited with {exit_status}: {tail}"
         )));
@@ -1344,6 +1381,26 @@ fn drain_to_tail<R: std::io::Read>(mut reader: R, max_bytes: usize) -> Vec<u8> {
         }
     }
     buf
+}
+
+fn summarize_ffmpeg_error(log: &str) -> String {
+    let tail = tail_lines(log, 32);
+    let context = log
+        .lines()
+        .filter(|line| {
+            line.contains("CUDA_ERROR")
+                || line.contains("Failed setup for format")
+                || (line.contains("Stream #") && line.contains("Video:"))
+        })
+        .filter(|line| !tail.contains(*line))
+        .take(8)
+        .collect::<Vec<_>>()
+        .join(" | ");
+    if context.is_empty() {
+        tail
+    } else {
+        format!("{context} | {tail}")
+    }
 }
 
 fn tail_lines(s: &str, n: usize) -> String {
@@ -1434,6 +1491,14 @@ mod tests {
         assert!(error.to_string().contains("Real-input hardware preflight failed"));
         assert_eq!(fs::read(&output).unwrap(), b"accepted output");
         assert!(!scratch.exists());
+        let upload = EncodeArgs {
+            encoder: Encoder::HevcNvenc, processing: ProcessingProfile::CUDA_UPLOAD,
+            vaapi_device: None, ..args.clone()
+        };
+        let error = encode_trip_channel(&upload, &crate::timelapse::worker::new_cancel_flag()).unwrap_err();
+        assert!(error.to_string().contains("Real-input hardware preflight failed"));
+        assert_eq!(fs::read(&output).unwrap(), b"accepted output");
+        assert!(!scratch.exists());
         let cancelled = crate::timelapse::worker::new_cancel_flag();
         cancelled.store(true, Ordering::Relaxed);
         let error = encode_trip_channel(&args, &cancelled).unwrap_err();
@@ -1489,14 +1554,14 @@ mod tests {
         let failed = std::sync::atomic::AtomicBool::new(false);
         let preferred = ProcessingProfile { decoder: Decoder::Vaapi, software_scale: false, gpu_scale: None };
         let mut calls = Vec::new();
-        let result = with_processing_fallback(preferred, &cancel, &failed, |profile| {
+        let result = with_processing_fallback(Encoder::HevcVaapi, preferred, &cancel, &failed, |profile| {
             calls.push(profile);
             if profile == preferred { Err(AppError::Internal("unsupported source profile".into())) }
             else { Ok(PathBuf::from("output.mp4")) }
         });
         assert!(result.is_ok());
         assert_eq!(calls, vec![preferred, ProcessingProfile::SOFTWARE]);
-        let later = with_processing_fallback(preferred, &cancel, &failed, |profile| {
+        let later = with_processing_fallback(Encoder::HevcVaapi, preferred, &cancel, &failed, |profile| {
             assert_eq!(profile, preferred);
             Ok(PathBuf::from("later.mp4"))
         });
@@ -1509,7 +1574,7 @@ mod tests {
         let failed = std::sync::atomic::AtomicBool::new(false);
         let profile = ProcessingProfile { decoder: Decoder::D3d11, software_scale: true, gpu_scale: None };
         let mut calls = 0;
-        let result = with_processing_fallback(profile, &cancel, &failed, |_| {
+        let result = with_processing_fallback(Encoder::HevcAmf, profile, &cancel, &failed, |_| {
             calls += 1;
             cancel.store(true, Ordering::Relaxed);
             Err(AppError::Internal("cancelled".into()))
@@ -1518,7 +1583,7 @@ mod tests {
         assert_eq!(calls, 1);
         assert!(!failed.load(Ordering::Relaxed));
         cancel.store(false, Ordering::Relaxed);
-        let result = with_processing_fallback(profile, &cancel, &failed, |p| {
+        let result = with_processing_fallback(Encoder::HevcAmf, profile, &cancel, &failed, |p| {
             Err(AppError::Internal(if p == profile { "decoder failed" } else { "encoder failed" }.into()))
         });
         let message = result.unwrap_err().to_string();
@@ -1774,8 +1839,149 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(3));
     }
 
-}
+    #[test]
+    fn nvdec_failure_keeps_cuda_scaling_and_nvenc_without_cpu_encode() {
+        let cancel = crate::timelapse::worker::new_cancel_flag();
+        let encoder_failed = std::sync::atomic::AtomicBool::new(false);
+        let processing_failed = std::sync::atomic::AtomicBool::new(false);
+        let preferred = ProcessingProfile {
+            decoder: Decoder::Cuda,
+            software_scale: false,
+            gpu_scale: None,
+        };
+        let mut profiles = Vec::new();
+        let mut encoders = Vec::new();
+        let result = with_cpu_fallback(Encoder::HevcNvenc, &cancel, &encoder_failed, |encoder| {
+            encoders.push(encoder);
+            with_processing_fallback(encoder, preferred, &cancel, &processing_failed, |profile| {
+                profiles.push(profile);
+                if profile == preferred {
+                    Err(AppError::Internal(
+                        "cuvidCreateDecoder failed: CUDA_ERROR_INVALID_VALUE".into(),
+                    ))
+                } else {
+                    assert_eq!(profile, ProcessingProfile::CUDA_UPLOAD);
+                    Ok(PathBuf::from("output.mp4"))
+                }
+            })
+        })
+        .unwrap();
+        assert_eq!(encoders, vec![Encoder::HevcNvenc]);
+        assert_eq!(profiles, vec![preferred, ProcessingProfile::CUDA_UPLOAD]);
+        assert_eq!(result.1, Encoder::HevcNvenc);
+        assert!(processing_failed.load(Ordering::Relaxed));
+        assert!(!encoder_failed.load(Ordering::Relaxed));
+        with_processing_fallback(
+            Encoder::HevcNvenc,
+            preferred,
+            &cancel,
+            &processing_failed,
+            |profile| {
+                assert_eq!(
+                    profile, preferred,
+                    "a different channel may still support NVDEC"
+                );
+                Ok(PathBuf::from("next-channel.mp4"))
+            },
+        )
+        .unwrap();
+    }
 
+    #[test]
+    fn cuda_upload_failure_has_one_software_scale_retry_and_honors_cancel_and_space() {
+        let preferred = ProcessingProfile {
+            decoder: Decoder::Cuda,
+            software_scale: false,
+            gpu_scale: None,
+        };
+        for stop in ["none", "cancel", "space"] {
+            let cancel = crate::timelapse::worker::new_cancel_flag();
+            let failed = std::sync::atomic::AtomicBool::new(false);
+            let mut profiles = Vec::new();
+            let result = with_processing_fallback(
+                Encoder::HevcNvenc,
+                preferred,
+                &cancel,
+                &failed,
+                |profile| {
+                    profiles.push(profile);
+                    if profile == preferred {
+                        return Err(AppError::Internal("NVDEC rejected source".into()));
+                    }
+                    if profile == ProcessingProfile::CUDA_UPLOAD {
+                        if stop == "cancel" {
+                            cancel.store(true, Ordering::Relaxed);
+                        }
+                        return Err(AppError::Internal(
+                            if stop == "space" {
+                                "No space left on device"
+                            } else {
+                                "CUDA upload failed"
+                            }
+                            .into(),
+                        ));
+                    }
+                    Ok(PathBuf::from("software-scale.mp4"))
+                },
+            );
+            if stop == "none" {
+                assert!(result.is_ok());
+                assert_eq!(
+                    profiles,
+                    vec![
+                        preferred,
+                        ProcessingProfile::CUDA_UPLOAD,
+                        ProcessingProfile::SOFTWARE
+                    ]
+                );
+            } else {
+                assert!(result.is_err());
+                assert_eq!(profiles, vec![preferred, ProcessingProfile::CUDA_UPLOAD]);
+            }
+        }
+    }
+
+    #[test]
+    fn cuda_upload_probe_requires_gpu_filters_but_no_hardware_decoder() {
+        let profile = ProcessingProfile::CUDA_UPLOAD;
+        let command = processing_probe_command(
+            "ffmpeg",
+            Encoder::HevcNvenc,
+            None,
+            None,
+            profile,
+            Path::new("real source.mp4"),
+            false,
+        )
+        .unwrap();
+        let args = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        assert!(!args
+            .iter()
+            .any(|arg| arg == "-hwaccel" || arg == "-hwaccel_output_format"));
+        assert!(args.windows(2).any(|pair| pair == ["-c:v", "hevc_nvenc"]));
+        assert!(args.iter().any(|arg| arg == "[0:v]format=nv12,hwupload_cuda,scale_cuda=1920:-2:format=yuv420p,setpts=PTS/8[out]"));
+        assert_eq!(Encoder::HevcNvenc.scaler_label(profile), "GPU / CUDA");
+        assert_eq!(profile.decoder, Decoder::Software);
+        let profiles = processing_profiles(Encoder::HevcNvenc, "cuda", false, true, false);
+        assert_eq!(profiles[1], profile);
+        let log = "[h264] Format yuvj420p chosen by get_format().\n[h264] Format cuda chosen by get_format().\n[h264] Format yuvj420p chosen by get_format().";
+        assert!(!decoder_verified(log, Decoder::Cuda));
+    }
+
+    #[test]
+    fn cuda_error_context_survives_verbose_filter_dump() {
+        let mut log = String::from("Stream #0:0: Video: h264 (High), yuvj420p, 2560x1440\n[h264] cuvidCreateDecoder failed -> CUDA_ERROR_INVALID_VALUE\n");
+        log.push_str(&"Filter format negotiation details\n".repeat(60));
+        log.push_str("Conversion failed!");
+        let error = summarize_ffmpeg_error(&log);
+        assert!(error.contains("CUDA_ERROR_INVALID_VALUE"));
+        assert!(error.contains("Video: h264"));
+        assert!(error.contains("Conversion failed!"));
+    }
+}
 
 /// Bounded read-only inventory/metadata command. Both pipes are drained to avoid
 /// deadlocks; output is capped and cancellation kills/reaps the child.

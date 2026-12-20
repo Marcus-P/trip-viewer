@@ -20,3 +20,14 @@ unchanged. Source authorship and existing style remain intact. Requirements are
 from @Marcus-P; Codex assists implementation and validation. A future storage
 layout change must describe migration/rollback and keep archive safety explicit;
 it is outside this candidate.
+
+## RC2 source-specific NVDEC failure
+
+Owner hardware evidence establishes native CUDA decoding failure for the tested
+H.264 source, with successful software decode/CUDA upload/scale/NVENC. This is a
+separate small processing-fallback correction, not a global driver workaround.
+Keep it separable from the per-trip scope UI, output receipts and maintenance UI.
+No NVIDIA hardware support claim extends beyond that bounded owner test; full
+render/playback acceptance follows separately. Do not treat FFmpeg exit0 with a
+final software pixel format as proof of hardware decode. Keep successful Front
+GPU paths eligible and completed output rows intact.

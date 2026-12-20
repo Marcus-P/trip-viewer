@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const REVISION: u32 = 1;
+const REVISION: u32 = 2;
 const TTL: u64 = 7 * 24 * 3600;
 const GIB: u64 = 1024 * 1024 * 1024;
 pub const BATCH_BUDGET: Duration = Duration::from_secs(45);

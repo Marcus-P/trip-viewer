@@ -6,6 +6,28 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## RC2 GPU path correction follows the owner's bounded hardware evidence
+
+Owner diagnostic on Ubuntu26.04.1/GTX1050 shows native H.264 CUDA initialization
+returns `CUDA_ERROR_INVALID_VALUE`; decode-only exits0 by falling back to software.
+Both trimmed/untrimmed CUDA-scale routes fail, while software decode plus explicit
+CUDA upload/scale and NVENC succeeds. Owner explicitly requests the targeted fix
+for0.14.2, keeping completed outputs and unfinished Rear/8x. Do not infer the Front
+codec/profile/dimensions without comparison or claim all H.264 is unsupported.
+
+RC2 adds the existing-profile-compatible software-decode/GPU-scale combination
+for NVENC and tries it per job before software scaling. Other sources may still
+use full CUDA decoding. Calibration is deliberately not allowed to promote a
+failed representative channel's decoder downgrade across all jobs; only its
+cache revision is refreshed. No new settings enums or archive schema change.
+Real-input preflight protects outputs, error context retains decoder details,
+and local input metadata logs permit channel comparisons without re-encoding
+accepted8x outputs. Tests/build/download preparation is ongoing; RC1 remains the
+published candidate until exact RC2 assets pass. No protected merge/upstream PR.
+
+Work block is bounded from2026-12-20 10:29UTC (earlier diagnostic preparation):
+checkpoint by12:29UTC if incomplete, then observe the agreed5-hour pause.
+
 ## GPU processing fallback localized by the owner's log
 
 The current log starts with a verified NVENC/CUDA baseline. The real-input

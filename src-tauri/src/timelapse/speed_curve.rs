@@ -404,6 +404,8 @@ fn compose_sized_window_filter(scale_filter: &str, rate: u32, width: u32) -> Str
         format!("[0:v]vpp_amf=w={width}:h=-2:format=nv12,setpts=PTS/{rate}[out]")
     } else if scale_filter == "scale_qsv_native" {
         format!("[0:v]hwmap=derive_device=qsv,scale_qsv=w={width}:h=-2:format=nv12,setpts=PTS/{rate}[out]")
+    } else if scale_filter == "scale_cuda_upload" {
+        format!("[0:v]format=nv12,hwupload_cuda,scale_cuda={width}:-2:format=yuv420p,setpts=PTS/{rate}[out]")
     } else if scale_filter == "scale_cuda" {
         format!("[0:v]scale_cuda={width}:-2:format=yuv420p,setpts=PTS/{rate}[out]")
     } else if scale_filter == "scale_vaapi" {
@@ -925,5 +927,18 @@ mod tests {
         // Per-segment scale should NOT appear — normalization is
         // upstream of trim.
         assert_eq!(got.matches(",scale=").count(), 1, "scale should appear exactly once at head: {got}");
+    }
+
+    #[test]
+    fn software_decoded_cuda_scaling_keeps_window_rate_and_explicit_upload() {
+        for rate in [1, 8, 16, 60] {
+            assert_eq!(compose_window_filter("scale_cuda_upload", rate), format!(
+                "[0:v]format=nv12,hwupload_cuda,scale_cuda=1920:-2:format=yuv420p,setpts=PTS/{rate}[out]",
+            ));
+        }
+        assert_eq!(
+            compose_probe_filter("scale_cuda_upload"),
+            "[0:v]format=nv12,hwupload_cuda,scale_cuda=1280:-2:format=yuv420p,setpts=PTS/8[out]"
+        );
     }
 }

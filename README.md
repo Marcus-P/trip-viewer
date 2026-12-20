@@ -22,7 +22,7 @@ Download the latest published stable version from
 [Latest Release](https://github.com/Marcus-P/trip-viewer/releases/latest).
 
 **0.14.2 acceptance candidate:** [test installers](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-bef08f0),
-[changes](RELEASE_NOTES.md#trip-viewer-0142-rc1) and
+[changes](RELEASE_NOTES.md#trip-viewer-0142-rc2) and
 [focused test instructions](docs/testing/TIMELAPSE_0142.md). This is separate
 from the stable release; Ubuntu26.04/NVIDIA hardware acceptance is still pending.
 
