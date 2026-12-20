@@ -71,6 +71,29 @@ The earlier separate CPU-fallback observation is not retracted by this screensho
 The relevant machine has an AMD CPU/integrated GPU, an additional NVIDIA GPU
 and16GiB RAM. Hostnames and screenshot identifiers are not part of this record.
 
+## Confirmed processing-fallback log and bounded diagnosis
+
+The owner supplied the current log. The safe baseline selects NVENC/CUDA GPU
+processing. The real-input preflight of a full-range H.264 source (`yuvj420p`)
+fails filter-format negotiation with `Impossible to convert between the formats`
+and exit218. The app then retains NVENC but uses software decode/scale. The
+synthetic probe uses HEVC, so its success does not certify this real H.264 route.
+Memory exhaustion, a defective GPU and the second adapter are not established
+by that message. The precise decoder/filter failure remains to be isolated.
+
+[CUDA diagnostic helper](../../scripts/diagnose-cuda-processing.py) runs bounded,
+sequential tests: CUDA decode alone, the current CUDA filter path with and
+without input trimming, and if needed software decode with CUDA upload/scale.
+Each has a4-output-frame ceiling and25-second timeout, uses only a null output,
+and makes no recording/DB changes or uploads. Source names are redacted from
+its report. Run after the current conversion finishes and close Trip Viewer to
+avoid competing GPU contexts; this is diagnosis, not a throughput benchmark.
+The helper's command bounds/log parsing are tested locally. A synthetic full-range
+input smoke test runs here with expected CUDA-unavailable failures; no NVIDIA
+hardware result is claimed. No speculative application pipeline change or new
+installer was made for this helper. Existing accepted media do not need encoding
+again.
+
 ## Focused acceptance
 
 1. Keep the existing archive DB. Choose a small trip and **New & unfinished**.

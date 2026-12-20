@@ -6,6 +6,19 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## GPU processing fallback localized by the owner's log
+
+The current log starts with a verified NVENC/CUDA baseline. The real-input
+preflight on full-range H.264/yuvj420p fails filter-format negotiation (exit218,
+Impossible to convert), after which NVENC encoding continues with software
+decode/scale. The HEVC synthetic probe does not certify that source format.
+Do not diagnose VRAM exhaustion or dual-GPU device mismatch from this evidence.
+The bounded read-only CUDA helper in the acceptance guide distinguishes decoder,
+input-trimming/filter and upload/scaler paths on the owner's hardware. Local
+checks validate its command limits and redaction, not GPU support. The app stays
+unchanged until actual evidence supports a specific correction. Preserve accepted
+Front/8x and Interior/8x reuse/playback and do not request another full encode.
+
 ## 0.14.2 resume/recovery and hardware retry candidate
 
 The owner reports on Ubuntu26.04 that a completed Front/8x was overwritten when
