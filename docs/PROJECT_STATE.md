@@ -6,6 +6,25 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Integration completed; verification-only UI path added for safe acceptance
+
+The canonical-camera fixture correction passes the full native timelapse set:
+172passed,3existing ignored. Actual sampled image matching, incompatible-content
+rejection, unchanged rendered bytes, JSON creation, DB registration, legacy curve
+reader compatibility and job-row-loss recovery all pass. This is synthetic evidence,
+not confirmation of the owner's private recordings.
+
+Owner now requests the Ubuntu download/start/restart package and insists existing
+videos never be recomputed or overwritten. A dedicated Verify existing videos
+trip action uses verifyExisting scope: native entry bypasses encoder probes and
+calls only existing-file verification/registration, never queue creation or source
+concat. Queue-selection defense also returns false for every verifyExisting job.
+The action does not inherit Rebuild all or encoding pickers and needs only a
+configured FFmpeg path, not working GPU/encoder probes. Normal encoding actions
+retain their scopes. Native/frontend/WebKit follow-up checks are running before
+building the immutable acceptance package. No stable merge or upstream PR.
+Current work block began2026-12-20 18:43:47UTC; stop/checkpoint by20:43:47 if needed.
+
 ## Visual-recovery checkpoint: code prepared; final integration rerun outstanding
 
 Native frame matching succeeds on a moving synthetic per-window render; wrong

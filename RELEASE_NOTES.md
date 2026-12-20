@@ -16,6 +16,11 @@ new installers and exact-package checks pass.
   files. Static/ambiguous footage, missing channels or unsupported large/gappy
   curves stay protected for review. Each output has a90-second frame-decoding budget
   and cancellation reaps the decoder child. Samples exist only in RAM.
+- Add a dedicated **Verify existing videos** action for each trip with files
+  needing review. It checks/registers existing videos only, independently of
+  encoding scope/tier/channel pickers. This path never probes encoders, constructs
+  an encoding queue or prepares concatenated sources. It remains usable with a
+  configured FFmpeg decoder path even when GPU/encoder probes are unavailable.
 - Record measured per-window playback lengths from matched positions, together
   with the rendered file's SHA-256 and source size/modification fingerprints.
   Reopening checks the unchanged rendered bytes; the player uses measured window

@@ -159,8 +159,12 @@ and verifies that both receipt and video bytes stay unchanged.
 
 ## RC4 visual recovery candidate
 
-The pending candidate verifies protected existing files during New & unfinished
-using a configured FFmpeg. It decodes samples to RAM, compares original image
+The pending candidate has a dedicated **Verify existing videos** action in the
+trip's Run column when files need review. Use this action for recovery acceptance;
+it never probes encoders, builds an encode queue or prepares concatenated sources.
+It is independent of the selected encoding scope/tiers/channels. New & unfinished
+also retains recovery before any genuine encoding work. A configured FFmpeg path
+is sufficient for verification; GPU/encoder capability probes are not required. It decodes samples to RAM, compares original image
 content, and requires coherent matches in every curve window and every source.
 Static/ambiguous images remain unverified. It records the output hash and measured
 window lengths in portable metadata; no original/rendered MP4 is rewritten.

@@ -5,7 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 export type TimelapseTier = "8x" | "16x" | "60x";
 export type TimelapseChannel = "F" | "I" | "R";
 export type TimelapseJobStatus = "pending" | "running" | "done" | "failed";
-export type TimelapseJobScope = "newOnly" | "failedOnly" | "rebuildAll";
+export type TimelapseJobScope = "newOnly" | "failedOnly" | "rebuildAll" | "verifyExisting";
 
 export interface FfmpegCapabilities {
   version: string;

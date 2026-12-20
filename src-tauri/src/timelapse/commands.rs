@@ -231,6 +231,40 @@ pub async fn start_timelapse(
     let ffmpeg_path = s.ffmpeg_path.ok_or_else(|| {
         AppError::Internal("ffmpeg not configured — set path in settings first".into())
     })?;
+    if matches!(args.scope, JobScope::VerifyExisting) {
+        // This path never probes encoders, constructs an encode queue or
+        // prepares concatenated sources. Only original/rendered frames are read.
+        let cancel = {
+            let mut state = worker_state.lock()
+                .map_err(|_| AppError::Internal("timelapse worker state poisoned".into()))?;
+            if state.running {
+                return Err(AppError::Internal("timelapse already running".into()));
+            }
+            let flag = new_cancel_flag();
+            state.running = true;
+            state.cancel = Some(flag.clone());
+            flag
+        };
+        let state: SharedWorkerState = (*worker_state).clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let _ = app.emit("timelapse:scanning", true);
+            let result = super::worker::restore_existing_outputs_with_frames(
+                &db, Some(&ffmpeg_path), &cancel, args.trip_ids.as_deref(),
+            );
+            if let Ok(mut state) = state.lock() {
+                state.running = false;
+                state.cancel = None;
+            }
+            let _ = app.emit("timelapse:scanning", false);
+            let _ = app.emit("timelapse:done", super::worker::TimelapseDoneEvent {
+                total: 0, done: 0, failed: 0,
+                cancelled: cancel.load(Ordering::Relaxed) || result.is_err(),
+                error_message: result.err().map(|error| format!("Verification stopped: {error}")),
+            });
+        });
+        return Ok(());
+    }
+
     // Old caches only proved that NVENC was compiled in. Revalidate before
     // each batch so changed drivers/devices never silently select that path.
     let probe_path = ffmpeg_path.clone();

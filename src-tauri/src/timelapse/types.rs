@@ -140,6 +140,8 @@ pub enum JobScope {
     NewOnly,
     FailedOnly,
     RebuildAll,
+    /// Register existing media only; never enqueue encoding work.
+    VerifyExisting,
 }
 
 /// A window of concat-timeline seconds where playback should slow to

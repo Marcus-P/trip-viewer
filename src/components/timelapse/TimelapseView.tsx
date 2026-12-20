@@ -340,6 +340,15 @@ export function TimelapseView() {
     });
   }
 
+  async function onVerifyTrip(tripId: string) {
+    await startEncode({
+      tripIds: [tripId],
+      tiers: ["8x", "16x", "60x"],
+      channels: ["F", "I", "R"],
+      scope: "verifyExisting",
+    });
+  }
+
   const rebuildDisabledReason = !configured
     ? "Configure ffmpeg first"
     : running
@@ -866,6 +875,16 @@ export function TimelapseView() {
                           >
                             {scope === "rebuildAll" ? "Rebuild" : scope === "failedOnly" ? "Retry" : doneCount > 0 ? "Continue" : "Start"}
                           </button>
+                          {outputIssues.some((issue) => issue.filename.startsWith(`${t.id}_`)) && (
+                            <button
+                              onClick={() => void onVerifyTrip(t.id)}
+                              disabled={!ffmpegPath || running || !libraryReady}
+                              title="Check and register existing videos for this trip. Never creates or replaces videos."
+                              className="mt-2 block rounded border border-sky-700 px-2 py-1 text-xs text-sky-200 hover:bg-sky-950 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              Verify existing videos
+                            </button>
+                          )}
                         </td>
                         <td className="px-3 py-2">
                           <TripActionsMenu trip={t} variant="icon" />

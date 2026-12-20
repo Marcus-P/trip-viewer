@@ -1555,6 +1555,7 @@ fn should_enqueue(
         (JobScope::FailedOnly, Some(row)) => row.status == db::timelapse_jobs::STATUS_FAILED,
         (JobScope::FailedOnly, None) => false,
         (JobScope::RebuildAll, _) => true,
+        (JobScope::VerifyExisting, _) => false,
     })
 }
 
@@ -2238,6 +2239,13 @@ mod tests {
         .unwrap();
         assert_eq!(work.len(), 1);
         assert_eq!(work[0].trip_id, trip_id);
+
+        let before = db::timelapse_jobs::get(&db.lock().unwrap(), trip_id, "8x", "F").unwrap();
+        assert!(build_work_list_after_recovery(&db, None, &[Tier::Tier8x], &[Channel::Front],
+            JobScope::VerifyExisting).unwrap().is_empty());
+        let after = db::timelapse_jobs::get(&db.lock().unwrap(), trip_id, "8x", "F").unwrap();
+        assert_eq!(before.unwrap().created_at_ms, after.unwrap().created_at_ms,
+            "verification cannot reset or enqueue an existing job");
 
         let _ = fs::remove_dir_all(&scan_dir);
     }
