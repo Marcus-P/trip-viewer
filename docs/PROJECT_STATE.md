@@ -6,6 +6,28 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Owner RC3 log: partial recovery; 60x files still protected
+
+Owner log confirms native package upgrade to0.14.2-rc.50617641927 and archive scan
+completed. The _apt sandbox notice did not prevent installation. Recovery reports
+three restored outputs without encoding; it does not identify their tiers. The
+three60x channel files are explicitly skipped for review without blocking other
+jobs. Do not claim all six restored legacy files passed or that those three were
+certainly16x without filename-specific evidence. Repeated GPS parsing occurs in
+several recovery calls, not encoding. The per-call context cache is insufficient
+to avoid that repeated work; correction should respect archive/source changes.
+
+No encoding/preflight outcome is present after the starting encoder=hevc_nvenc
+line, so this log does not establish full-length acceptance of the new GPU route.
+The current duration gate returns no diagnostic numbers when rejecting an old
+file. Obtain actual completed durations and available JSON curve summaries before
+changing tolerances or assigning a different curve. A bounded read-only helper
+scripts/diagnose-timelapse-timing.py inspects only nine rendered MP4 headers and
+bounded JSONs, omitting original-source paths and GPS. Two focused tests and a
+real synthetic header smoke check pass; no archive/database writes or encoding.
+Owner-run report is the next external prerequisite. No new installer is needed
+for this diagnostic, and existing MP4s remain protected.
+
 ## RC3 follows restored legacy16x/60x media
 
 Owner restored previously completed16x/60x MP4s from Trash, with identical trip

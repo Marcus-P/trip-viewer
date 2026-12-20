@@ -136,3 +136,16 @@ intentional DB removal.
 See the [future upstream slices](../handoff/TIMELAPSE_0142.md), including the
 explicit row-action semantic difference. Storage reorganization and nested
 archive federation remain outside this candidate.
+
+## Follow-up: partial recovery in the owner's RC3 log
+
+The package upgrade and archive scan succeed. The log reports three restored
+outputs without encoding, but does not name them; three60x files remain protected
+for review. Repeated GPS parsing is analysis, not video re-encoding. GPU encoding
+acceptance is not established by the starting encoder line alone.
+
+[Timing diagnostic](../../scripts/diagnose-timelapse-timing.py) reports only MP4
+header duration/frame metadata and optional completion-curve summaries for one
+trip's nine rendered outputs. It does not open originals or the database, encode,
+change media or upload anything. Compare these numbers before weakening duration
+validation or claiming a specific cause for the60x rejection.
