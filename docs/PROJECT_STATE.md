@@ -28,8 +28,8 @@ bypasses GPS/recovery. Normal Start/Continue now performs metadata recovery only
 image matching requires explicit Verify existing videos. Unregistered60x without
 receipts skips repeated source/GPS preparation and stays protected.
 
-Eight focused native trash tests pass; the full timelapse integration run is
-finishing. Frontend154 tests, TypeScript/interfaces and22 real WebKit DOM checks
+Eight focused native trash tests pass; the complete timelapse integration suite
+passes180 tests (three existing ignored). Frontend154 tests, TypeScript/interfaces and22 real WebKit DOM checks
 pass (10 new checks cover confirmation, exact archive/file scope, no automatic
 encoding/recovery, single-file recalculation, capability independence, failure
 preservation and running-state guards). These use synthetic files/mock IPC and

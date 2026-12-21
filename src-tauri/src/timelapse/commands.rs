@@ -537,10 +537,13 @@ pub async fn trash_timelapse_output(
     slot: State<'_, ArchiveSlot>,
     worker_state: State<'_, SharedWorkerState>,
 ) -> Result<super::output_trash::TrashResult, AppError> {
-    let state = worker_state.lock()
+    let state = worker_state
+        .lock()
         .map_err(|_| AppError::Internal("timelapse worker state poisoned".into()))?;
     if state.running {
-        return Err(AppError::Internal("Wait for the timelapse run to finish before cleanup".into()));
+        return Err(AppError::Internal(
+            "Wait for the timelapse run to finish before cleanup".into(),
+        ));
     }
     let db = require_db(&slot)?;
     super::output_trash::trash_output(&db, &filename, std::path::Path::new(&expected_archive_root))

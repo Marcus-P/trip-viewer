@@ -1240,7 +1240,9 @@ pub(super) fn restore_existing_outputs_with_frames(
         }
         // Unregistered legacy60x always needs explicit visual verification.
         // Ordinary listing/encoding must not repeatedly parse its originals/GPS.
-        if !already_done && tier == Tier::Tier60x && ffmpeg.is_none()
+        if !already_done
+            && tier == Tier::Tier60x
+            && ffmpeg.is_none()
             && !path.with_extension("mp4.tripviewer.json").exists()
         {
             continue;

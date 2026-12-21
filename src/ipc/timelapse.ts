@@ -250,6 +250,9 @@ export function listTimelapseOutputFiles(): Promise<string[]> {
   return invoke<string[]>("list_timelapse_output_files");
 }
 
-export function trashTimelapseOutput(filename: string, expectedArchiveRoot: string): Promise<{ filename: string; warning: string | null }> {
+export function trashTimelapseOutput(
+  filename: string,
+  expectedArchiveRoot: string,
+): Promise<{ filename: string; warning: string | null }> {
   return invoke("trash_timelapse_output", { filename, expectedArchiveRoot });
 }

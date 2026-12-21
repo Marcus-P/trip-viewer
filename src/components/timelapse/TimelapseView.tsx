@@ -6,7 +6,13 @@ import type {
   TimelapseJobScope,
   TimelapseTier,
 } from "../../ipc/timelapse";
-import { inspectTimelapseOutputs, listTimelapseOutputFiles, trashTimelapseOutput, pruneOrphanTimelapseFiles, type TimelapseOutputIssue } from "../../ipc/timelapse";
+import {
+  inspectTimelapseOutputs,
+  listTimelapseOutputFiles,
+  trashTimelapseOutput,
+  pruneOrphanTimelapseFiles,
+  type TimelapseOutputIssue,
+} from "../../ipc/timelapse";
 import { formatBytes } from "../../utils/format";
 import { formatTripStart } from "../../utils/format";
 import { parseCurveJson } from "../../utils/speedCurve";
@@ -141,7 +147,7 @@ export function TimelapseView() {
   const [outputIssues, setOutputIssues] = useState<TimelapseOutputIssue[]>([]);
   const [outputFiles, setOutputFiles] = useState<string[]>([]);
   const [trashingFilename, setTrashingFilename] = useState<string | null>(null);
-  const [trashResult, setTrashResult] = useState<{filename: string; warning: string | null} | null>(null);
+  const [trashResult, setTrashResult] = useState<{ filename: string; warning: string | null } | null>(null);
   useEffect(() => {
     setTrashingFilename(null);
     setTrashResult(null);
@@ -346,8 +352,12 @@ export function TimelapseView() {
 
   function recalculateTrashedOutput(filename: string) {
     const [tripId, tier, channel] = filename.slice(0, -4).split("_");
-    void startEncode({tripIds: [tripId], tiers: [tier as TimelapseTier],
-      channels: [channel as TimelapseChannel], scope: "newOnly"});
+    void startEncode({
+      tripIds: [tripId],
+      tiers: [tier as TimelapseTier],
+      channels: [channel as TimelapseChannel],
+      scope: "newOnly",
+    });
   }
 
   async function onPruneOrphans() {
