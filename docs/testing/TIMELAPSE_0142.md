@@ -1,55 +1,50 @@
 # Timelapse0.14.2 acceptance
 
-[Permanent RC4 test downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-verify-2832c8a)
+[Permanent RC5 test downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-trash-7e3365f)
 provide Ubuntu x86_64, Windows x64 and experimental macOS universal installers.
-Version is0.14.2-rc.50670104428, compiled from
-`2832c8a35a051754bdb7040ca4aeb0af426001dc`. This uses the standard app identity
+Version is0.14.2-rc.50841948227, compiled from
+`7e3365f8e7ba97797bde95ce97ce29b12915e44f`. This uses the standard app identity
 and machine settings; close earlier instances before upgrading. Stable Latest
 remains0.14.1. No protected merge or upstream PR is part of this test release.
 
 ## Checked source and evidence
 
-- [Desktop CI50670104428](https://github.com/Marcus-P/trip-viewer/actions/runs/50670104428)
-  covers native tests and all three desktop packages, including the required
-  Ubuntu AppImage codec and installer checks.
-- [Freshness50670107026](https://github.com/Marcus-P/trip-viewer/actions/runs/50670107026)
-  compares the source with upstream main01e20d6a.
-- Full native suites pass462 tests each (three existing ignored), with FFmpeg7
-  and official Ubuntu24.04 FFmpeg6 respectively on a Debian13 host. Actual moving
-  synthetic footage exercises image matches, wrong content/appended tail rejection,
-  unchanged rendered bytes, JSON creation, DB registration, legacy curve-reader
-  compatibility and completed-job recovery after row loss.
-- Frontend154 tests, TypeScript/interfaces and12 real WebKit DOM checks pass.
-  The UI checks cover the unchanged Verify existing videos action independently
-  of Rebuild all, tier/channel selections and absent GPU capability results.
-- [Collector50672079504](https://github.com/Marcus-P/trip-viewer/actions/runs/50672079504)
-  reuses the successful CI installers without another build. All three complete
-  anonymous public downloads match SHA-256. The downloaded Ubuntu package opens
-  its native window with isolated settings on the Debian13 host, and its actual
-  process environment runs system FFmpeg version/encoder listing/tiny CPU encode.
-- Matched content starts distinguish extra boundary frames from moving footage.
-  Longer padding requires additional image comparisons near its middle/end.
-  The player holds GPS at the boundary rather than stretching the moving content.
-  Optional curve-envelope fields preserve nominal old-reader fields and schema13.
+- Compiled source7e3365f8e7ba97797bde95ce97ce29b12915e44f.
+- [Desktop CI50841948227](https://github.com/Marcus-P/trip-viewer/actions/runs/50841948227)
+  covers native tests and all three desktop packages, including required Ubuntu
+  AppImage codec and native Debian installer checks.
+- [Freshness50841955328](https://github.com/Marcus-P/trip-viewer/actions/runs/50841955328)
+  checks against upstream main01e20d6a.
+- Local native timelapse integration passes180 tests (three existing ignored),
+  including8 new focused trash/failure/isolation tests. Frontend154 tests and
+  TypeScript/interfaces pass.22 actual WebKit DOM checks cover confirmation,
+  file/archive scope, failed/cancelled operations, no automatic encoding/recovery,
+  capability independence and exact recalculation despite global Rebuild all.
+- [Collector50844178365](https://github.com/Marcus-P/trip-viewer/actions/runs/50844178365)
+  reuses successful CI installers without another build. All three full anonymous
+  public downloads match SHA-256. The downloaded Ubuntu package opens its native
+  window with isolated settings on the Debian13 host; its actual process
+  environment runs system FFmpeg version/encoder listing/tiny CPU encode.
+- A separate real Linux OS-trash smoke test creates recoverable entries with
+  unchanged synthetic MP4/JSON bytes in an isolated task-owned trash directory.
+  It is not physical Windows/macOS trash acceptance.
 
-Synthetic/package checks do not certify the owner's private60x recordings or
-physical GPU behavior. Full-length software-decode/CUDA-upload/scaling/NVENC
-acceptance remains pending. The separate Ubuntu26.04/NVIDIA EGL playback freeze
-is not claimed fixed. macOS remains experimental.
+Synthetic/package checks do not certify full-length NVIDIA behavior. The separate
+Ubuntu26/NVIDIA EGL playback issue remains open; macOS remains experimental.
 
 ## Ubuntu install and start
 
-Close other Trip Viewer instances. Keep existing databases, MP4s and completion
-JSONs. This installs the native Debian package; it does not run the old AppImage.
+Close other Trip Viewer instances. Keep the existing databases, original videos
+and all results you want to retain; do not reset the archive by deleting the DB. This installs the native Debian package; it does not run the old AppImage.
 X11 applies only to this launch and is not a new global GPU/rendering policy.
 
 ```bash
 bash <<'BASH'
 set -euo pipefail
 cd -- "$HOME"
-tripDir="$HOME/Downloads/TripViewer-0.14.2-2832c8a"
-tripDeb="Trip.Viewer_0.14.2-rc.50670104428_test-2832c8a_Ubuntu-24.04_amd64.deb"
-tripUrl="https://github.com/Marcus-P/trip-viewer/releases/download/test-0.14.2-verify-2832c8a"
+tripDir="$HOME/Downloads/TripViewer-0.14.2-7e3365f"
+tripDeb="Trip.Viewer_0.14.2-rc.50841948227_test-7e3365f_Ubuntu-24.04_amd64.deb"
+tripUrl="https://github.com/Marcus-P/trip-viewer/releases/download/test-0.14.2-trash-7e3365f"
 mkdir -p -- "$tripDir"
 cd -- "$tripDir"
 curl -fL --retry 2 "$tripUrl/SHA256SUMS.txt" -o SHA256SUMS.txt
@@ -69,30 +64,35 @@ cd -- "$HOME"
 GDK_BACKEND=x11 /usr/bin/tripviewer
 ```
 
-## Focused existing-video acceptance
+## Focused single-video trash and recalculation acceptance
 
-Open the existing archive and select **Timelapse → Verify existing videos** in
-the affected trip's Run column. This action appears where files need review.
-It only verifies/registers existing videos and adds completion JSONs/DB entries;
-it never probes encoders, constructs an encode queue or prepares concatenated
-sources. GPU/encoder checks are not a prerequisite; a configured FFmpeg decoder
-path is sufficient. Original and rendered videos are never overwritten here.
-Normal Start/Continue may encode unfinished jobs; do not use those actions for
-this verification-only test, and do not select Rebuild all.
+1. Open the existing archive and select **Timelapse → Maintenance**.
+2. Use **Move to trash…** beside the affected Front/60x file. The same action is
+   available for completed variants under **Manage existing timelapse videos**.
+3. Check the exact filename/archive in the confirmation. Confirm only the desired
+   camera/speed. Its MP4 goes to the OS trash; its completion JSON goes too if
+   present. Only that job is cleared. A missing legacy JSON is not an error.
+4. Check that Interior/60x and accepted8x/16x results remain available. No encode
+   starts from the trash action. Failed video trash leaves the file/job intact;
+   a partial sidecar failure is shown explicitly.
+5. Choose the separate **Recalculate this video** action if desired. It targets
+   only the removed trip/tier/camera using New & unfinished, independent of global
+   pickers/Rebuild all. Other completed videos must not be re-encoded. After it
+   finishes, check playback/GPS. Repeat for Rear/60x only when wanted.
 
-Check whether the existing60x Front/Interior/Rear outputs become playable and
-whether the GPS map follows their playback. Existing accepted8x/16x results must
-remain available. Unclear/ambiguous files stay unchanged for review. Verification
-reads local original/rendered samples in RAM and uploads no recordings or GPS.
+Normal Start/Continue no longer runs image comparisons. These are optional via
+Verify existing videos; unregistered60x without receipts stays protected without
+repeated original/GPS preparation. Inventory/trash UI updates never perform those
+expensive checks. No new automatic media cleanup or shared-schema migration.
 
-## Earlier RC3 evidence and owner feedback
+## Earlier RC4 evidence and owner feedback
 
-[RC3 downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-recovery-761175d)
-remain immutable. Its CI50617641927 and collector50618741971 passed and all three
-complete anonymous public downloads matched SHA-256. Source761175d recovered the
-owner's16x results; the60x discrepancy motivated RC4 image-content verification.
-The first RC4 attempt96db339 was not published because its Linux integration test
-failed on FFmpeg6. Candidate2832c8a corrects that version-dependent failure.
+[RC4 downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-verify-2832c8a)
+remain immutable. The owner's actual footage test identified Interior/60x from13
+original-frame matches without encoding. Front/Rear were not registered; the
+rejection detail was not logged. Subsequent ExifTool -ee3 checks recognized no
+GPS/location fields in any of the three60x MP4s. The owner chose an explicit
+trash/recalculation alternative to further expensive image recovery.
 
 ## Owner feedback on Ubuntu26.04.1
 

@@ -1,7 +1,11 @@
 # Trip Viewer 0.14.2-rc.5
 
-**RC5 source candidate.** Existing published RC4 installers remain available
-until the new installers and exact-package checks pass.
+**RC5 test installers:** [permanent downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-trash-7e3365f)
+and [Ubuntu install/start/restart instructions](docs/testing/TIMELAPSE_0142.md).
+Compiled source7e3365f; installable version0.14.2-rc.50841948227. Desktop CI,
+exact Ubuntu startup/FFmpeg environment and all three public download checks
+pass. Stable Latest remains0.14.1; physical Windows/macOS trash and full-length
+NVIDIA acceptance remain pending. RC4 downloads are unchanged.
 
 ## RC5: move individual timelapses to OS trash before recalculation
 

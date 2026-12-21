@@ -6,7 +6,7 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
-## RC5 individual-trash workflow implemented; acceptance build next
+## RC5 individual-trash acceptance release published
 
 Owner's ExifTool -ee3 run completed successfully for all three existing60x MP4s
 with no GPS/location fields recognized. Do not equate this with a proof about all
@@ -32,12 +32,23 @@ Eight focused native trash tests pass; the complete timelapse integration suite
 passes180 tests (three existing ignored). Frontend154 tests, TypeScript/interfaces and22 real WebKit DOM checks
 pass (10 new checks cover confirmation, exact archive/file scope, no automatic
 encoding/recovery, single-file recalculation, capability independence, failure
-preservation and running-state guards). These use synthetic files/mock IPC and
-do not replace real OS/owner acceptance. RC5 source version0.14.2-rc.5; shared
-schema13. Next: desktop CI/freshness, collect immutable test installers, verify
-actual Ubuntu package/public downloads, update instructions. Keep existing RC4
-assets/Latest0.14.1; no protected merge/upstream PR. Work block began about
-2026-12-21 15:54UTC; stop/checkpoint by17:54UTC if unfinished.
+preservation and running-state guards). These use synthetic files/mock IPC and do not replace owner acceptance. A separate
+real Linux OS-trash smoke test preserved synthetic MP4/JSON bytes and created
+recoverable entries in an isolated task-owned trash directory. Windows library
+requests undo support and a warning for non-recyclable operations; physical
+Windows/macOS trash acceptance is not claimed.
+
+Compiled source7e3365f8e7ba97797bde95ce97ce29b12915e44f is published as
+[test-0.14.2-trash-7e3365f](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-trash-7e3365f),
+version0.14.2-rc.50841948227. Desktop CI50841948227, freshness50841955328 and
+collector50844178365 pass. All three complete anonymous public downloads match
+SHA-256. The exact downloaded Ubuntu native-window startup and system FFmpeg
+version/encoder listing/tiny CPU encode pass in the actual app environment on
+the Debian13 host; Ubuntu CI separately passes AppImage codec and native Debian
+installer gates. Latest0.14.1 and immutable RC4 downloads stay unchanged. No
+protected merge or upstream PR. [Install/start/restart and focused test](testing/TIMELAPSE_0142.md):
+trash only Front/60x, keep Interior/60x and accepted8x/16x, then optionally
+Recalculate this video; repeat for Rear only when wanted. Keep originals/DB.
 
 ## RC4 acceptance downloads published; owner60x acceptance next
 

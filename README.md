@@ -21,13 +21,10 @@ See the [compatibility evidence](docs/COMPATIBILITY.md).
 Download the latest published stable version from
 [Latest Release](https://github.com/Marcus-P/trip-viewer/releases/latest).
 
-**0.14.2 acceptance candidate:** [test installers](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-verify-2832c8a),
-[changes](RELEASE_NOTES.md#rc4-identify-protected-legacy-renders-by-original-image-content) and
+**0.14.2 acceptance candidate:** [test installers](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-trash-7e3365f),
+[changes](RELEASE_NOTES.md#rc5-move-individual-timelapses-to-os-trash-before-recalculation) and
 [focused test instructions](docs/testing/TIMELAPSE_0142.md). This is separate
 from the stable release; Ubuntu26.04/NVIDIA hardware acceptance is still pending.
-
-RC5 individual-trash/recalculation changes on this source branch are pending
-new acceptance installers. The linked RC4 installer does not include that button.
 
 ### Install and update without a terminal
 
