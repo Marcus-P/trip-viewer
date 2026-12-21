@@ -6,6 +6,39 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## RC5 individual-trash workflow implemented; acceptance build next
+
+Owner's ExifTool -ee3 run completed successfully for all three existing60x MP4s
+with no GPS/location fields recognized. Do not equate this with a proof about all
+proprietary possible metadata. RC4 owner log confirms Interior60x matched13
+original frames and one output was restored without encoding; Front/Rear were
+checked repeatedly without successful registration. The exact visual rejection
+reason was not logged. The long repeated GPS/image work motivates a simpler
+owner-authorized alternative, not speculative changes to existing-video identity.
+
+RC5 adds an explicit single-file OS trash action for registered and unregistered
+recognized timelapses. Confirmation includes file/archive; backend rejects links,
+traversal, changed archive roots, active jobs and conflicting job paths. Only that
+MP4/completion JSON/job are removed. A failed video trash leaves the DB row and
+JSON intact; no permanent deletion fallback. Sidecar/commit failures report their
+actual partial outcome. Originals and other channels/tiers stay untouched.
+Separate Recalculate this video uses one trip/tier/channel with newOnly regardless
+of global pickers/Rebuild all. No automatic encoding. Local inventory/UI refresh
+bypasses GPS/recovery. Normal Start/Continue now performs metadata recovery only;
+image matching requires explicit Verify existing videos. Unregistered60x without
+receipts skips repeated source/GPS preparation and stays protected.
+
+Eight focused native trash tests pass; the full timelapse integration run is
+finishing. Frontend154 tests, TypeScript/interfaces and22 real WebKit DOM checks
+pass (10 new checks cover confirmation, exact archive/file scope, no automatic
+encoding/recovery, single-file recalculation, capability independence, failure
+preservation and running-state guards). These use synthetic files/mock IPC and
+do not replace real OS/owner acceptance. RC5 source version0.14.2-rc.5; shared
+schema13. Next: desktop CI/freshness, collect immutable test installers, verify
+actual Ubuntu package/public downloads, update instructions. Keep existing RC4
+assets/Latest0.14.1; no protected merge/upstream PR. Work block began about
+2026-12-21 15:54UTC; stop/checkpoint by17:54UTC if unfinished.
+
 ## RC4 acceptance downloads published; owner60x acceptance next
 
 The first RC4 desktop run at96db339 failed a Linux media integration test;

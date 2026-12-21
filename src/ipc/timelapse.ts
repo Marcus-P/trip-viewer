@@ -243,3 +243,13 @@ export interface TimelapseOutputIssue {
 export function inspectTimelapseOutputs(): Promise<TimelapseOutputIssue[]> {
   return invoke<TimelapseOutputIssue[]>("inspect_timelapse_outputs");
 }
+
+
+/** Cheap filename inventory; never decodes video or extracts GPS. */
+export function listTimelapseOutputFiles(): Promise<string[]> {
+  return invoke<string[]>("list_timelapse_output_files");
+}
+
+export function trashTimelapseOutput(filename: string, expectedArchiveRoot: string): Promise<{ filename: string; warning: string | null }> {
+  return invoke("trash_timelapse_output", { filename, expectedArchiveRoot });
+}

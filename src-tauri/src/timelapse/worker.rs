@@ -159,7 +159,7 @@ fn run_inner(
     let output_root = resolve_output_root(db)?;
 
     if !matches!(scope, JobScope::RebuildAll) {
-        restore_existing_outputs_with_frames(db, Some(ffmpeg_path), cancel, trip_ids.as_deref())?;
+        restore_existing_outputs_with_frames(db, None, cancel, trip_ids.as_deref())?;
     }
     let _ = app.emit("timelapse:scanning", false);
     let work = build_work_list_after_recovery(db, trip_ids.as_deref(), tiers, channels, scope)?;
@@ -1236,6 +1236,13 @@ pub(super) fn restore_existing_outputs_with_frames(
             .as_ref()
             .is_some_and(|row| row.status == db::timelapse_jobs::STATUS_DONE);
         if already_done && path.with_extension("mp4.tripviewer.json").exists() {
+            continue;
+        }
+        // Unregistered legacy60x always needs explicit visual verification.
+        // Ordinary listing/encoding must not repeatedly parse its originals/GPS.
+        if !already_done && tier == Tier::Tier60x && ffmpeg.is_none()
+            && !path.with_extension("mp4.tripviewer.json").exists()
+        {
             continue;
         }
         let result = (|| -> Result<Option<OutputReceipt>, AppError> {

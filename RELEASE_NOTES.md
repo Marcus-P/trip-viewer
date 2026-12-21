@@ -1,4 +1,32 @@
-# Trip Viewer 0.14.2-rc.4
+# Trip Viewer 0.14.2-rc.5
+
+**RC5 source candidate.** Existing published RC4 installers remain available
+until the new installers and exact-package checks pass.
+
+## RC5: move individual timelapses to OS trash before recalculation
+
+- Add **Move to trash…** beside recognized files needing review and under
+  **Maintenance → Manage existing timelapse videos** for completed outputs too.
+  Confirmation names the exact filename and archive. Only that camera/tier's
+  MP4, completion JSON and database job are affected; originals and other
+  completed outputs remain unchanged. No permanent-delete fallback.
+- Trash works without FFmpeg/GPU capabilities and is blocked during encoding or
+  verification. Native validation rejects archive switches, links, path traversal,
+  active jobs and conflicting output paths. A failed video-trash operation rolls
+  back the prepared DB change; sidecar failures surface an explicit warning.
+- **Recalculate this video** is a separate, optional action. It requests one trip,
+  tier and camera using New & unfinished, independent of global Rebuild all or
+  picker selections. Moving a video never automatically starts encoding.
+- Filename inventory and UI removal refreshes do not parse originals/GPS or
+  decode images. Normal Start/Continue no longer performs image comparisons;
+  they remain available only through explicit Verify existing videos. Unknown
+  legacy60x files without receipts stay protected without repeated GPS parsing.
+- Shared archive schema stays13. Requirements and hardware reports come from
+  @Marcus-P; Codex assists implementation and validation. No upstream PR or
+  protected-branch merge is included.
+
+## Earlier RC4 acceptance
+
 
 **RC4 test installers:** [permanent downloads](https://github.com/Marcus-P/trip-viewer/releases/tag/test-0.14.2-verify-2832c8a)
 and [Ubuntu install/start/restart instructions](docs/testing/TIMELAPSE_0142.md).

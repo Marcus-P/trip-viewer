@@ -26,6 +26,9 @@ Download the latest published stable version from
 [focused test instructions](docs/testing/TIMELAPSE_0142.md). This is separate
 from the stable release; Ubuntu26.04/NVIDIA hardware acceptance is still pending.
 
+RC5 individual-trash/recalculation changes on this source branch are pending
+new acceptance installers. The linked RC4 installer does not include that button.
+
 ### Install and update without a terminal
 
 Choose the asset for your computer (available after the matching release is

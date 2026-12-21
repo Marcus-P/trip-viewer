@@ -6,7 +6,7 @@ import type {
   TimelapseJobScope,
   TimelapseTier,
 } from "../../ipc/timelapse";
-import { inspectTimelapseOutputs, pruneOrphanTimelapseFiles, type TimelapseOutputIssue } from "../../ipc/timelapse";
+import { inspectTimelapseOutputs, listTimelapseOutputFiles, trashTimelapseOutput, pruneOrphanTimelapseFiles, type TimelapseOutputIssue } from "../../ipc/timelapse";
 import { formatBytes } from "../../utils/format";
 import { formatTripStart } from "../../utils/format";
 import { parseCurveJson } from "../../utils/speedCurve";
@@ -139,12 +139,23 @@ export function TimelapseView() {
     | { kind: "error"; message: string }
   >({ kind: "idle" });
   const [outputIssues, setOutputIssues] = useState<TimelapseOutputIssue[]>([]);
+  const [outputFiles, setOutputFiles] = useState<string[]>([]);
+  const [trashingFilename, setTrashingFilename] = useState<string | null>(null);
+  const [trashResult, setTrashResult] = useState<{filename: string; warning: string | null} | null>(null);
+  useEffect(() => {
+    setTrashingFilename(null);
+    setTrashResult(null);
+  }, [archive]);
   useEffect(() => {
     let current = true;
     setOutputIssues([]);
+    setOutputFiles([]);
     if (archive && libraryReady && !running && !scanning) {
-      void inspectTimelapseOutputs().then((issues) => {
-        if (current) setOutputIssues(issues);
+      void Promise.all([inspectTimelapseOutputs(), listTimelapseOutputFiles()]).then(([issues, files]) => {
+        if (current) {
+          setOutputIssues(issues);
+          setOutputFiles(files);
+        }
       }).catch((error) => {
         if (current) setError(`Could not inspect timelapse files: ${String(error)}`);
       });
@@ -277,14 +288,16 @@ export function TimelapseView() {
   }, [trips, jobsByTrip]);
 
   const canStart =
-    configured && !running && tiers.size > 0 && channels.size > 0;
+    configured && !running && !trashingFilename && tiers.size > 0 && channels.size > 0;
 
   // Missing sibling channels no longer carry any penalty (no black-
   // placeholder padding, no slow CPU path — they're encoded real-footage-
   // only on the fast GPU pipeline and shown as a black overlay at
   // playback), so there's nothing to warn about pre-encode. Just start.
   async function startEncode(args: Parameters<typeof startRun>[0]) {
+    if (trashingFilename) return;
     setError(null);
+    setTrashResult(null);
     try {
       await startRun(args);
     } catch (e) {
@@ -299,6 +312,42 @@ export function TimelapseView() {
       channels: Array.from(channels),
       scope,
     });
+  }
+
+  async function onTrashOutput(filename: string) {
+    if (!archive || running || scanning || trashingFilename || pruneState.kind === "running") return;
+    const selectedArchive = archive;
+    if (!window.confirm(
+      `Move this timelapse video to the OS trash?\n\n${filename}\nArchive: ${archive.root}\n\n` +
+      "Its completion JSON is also moved and only this video's job is cleared. " +
+      "Other timelapses and original recordings stay unchanged. No encoding starts automatically.",
+    )) return;
+    setError(null);
+    setTrashResult(null);
+    setTrashingFilename(filename);
+    try {
+      const result = await trashTimelapseOutput(filename, selectedArchive.root);
+      if (useStore.getState().currentArchive !== selectedArchive) return;
+      const [tripId, tier, channel] = filename.slice(0, -4).split("_");
+      // A local removal must not trigger the expensive legacy GPS/recovery pass.
+      useStore.setState((state) => ({
+        timelapseJobs: state.timelapseJobs.filter((job) =>
+          !(job.tripId === tripId && job.tier === tier && job.channel === channel)),
+      }));
+      setTrashResult(result);
+      void useStore.getState().refreshLibrarySummary();
+      void useStore.getState().refreshOrphanCount();
+    } catch (error) {
+      if (useStore.getState().currentArchive === selectedArchive) setError(String(error));
+    } finally {
+      if (useStore.getState().currentArchive === selectedArchive) setTrashingFilename(null);
+    }
+  }
+
+  function recalculateTrashedOutput(filename: string) {
+    const [tripId, tier, channel] = filename.slice(0, -4).split("_");
+    void startEncode({tripIds: [tripId], tiers: [tier as TimelapseTier],
+      channels: [channel as TimelapseChannel], scope: "newOnly"});
   }
 
   async function onPruneOrphans() {
@@ -349,7 +398,9 @@ export function TimelapseView() {
     });
   }
 
-  const rebuildDisabledReason = !configured
+  const rebuildDisabledReason = trashingFilename
+    ? "Moving a timelapse to trash"
+    : !configured
     ? "Configure ffmpeg first"
     : running
       ? "Encoding in progress"
@@ -878,7 +929,7 @@ export function TimelapseView() {
                           {outputIssues.some((issue) => issue.filename.startsWith(`${t.id}_`)) && (
                             <button
                               onClick={() => void onVerifyTrip(t.id)}
-                              disabled={!ffmpegPath || running || !libraryReady}
+                              disabled={!ffmpegPath || running || !!trashingFilename || !libraryReady}
                               title="Check and register existing videos for this trip. Never creates or replaces videos."
                               className="mt-2 block rounded border border-sky-700 px-2 py-1 text-xs text-sky-200 hover:bg-sky-950 disabled:cursor-not-allowed disabled:opacity-40"
                             >
@@ -897,24 +948,67 @@ export function TimelapseView() {
             </div>
           </section>
         )}
-        {configured && (
+        {archive && libraryReady && (
           <section className="mb-6" id="timelapse-maintenance">
             <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-neutral-400">
               Maintenance
             </h2>
+            {trashResult && (
+              <div className="mb-3 rounded border border-neutral-700 p-3 text-sm" role="status">
+                <p className="break-all">Moved to OS trash: {trashResult.filename}</p>
+                {trashResult.warning && <p className="mt-1 text-amber-300">{trashResult.warning}</p>}
+                <button
+                  onClick={() => recalculateTrashedOutput(trashResult.filename)}
+                  disabled={!configured || running || scanning || !!trashingFilename}
+                  className="mt-2 rounded bg-violet-700 px-3 py-1 text-white hover:bg-violet-600 disabled:opacity-40"
+                  title="Calculate only this camera and speed for this trip. Other completed videos are kept."
+                >
+                  Recalculate this video
+                </button>
+              </div>
+            )}
             {outputIssues.length > 0 && (
               <div className="mb-3 rounded-md border border-amber-700/60 bg-amber-950/30 p-3 text-sm text-amber-100" role="status">
                 <p className="font-medium">{outputIssues.length} timelapse file(s) need review</p>
-                <p className="mt-1 text-xs">Recovery runs first. Unregistered videos and unknown files are preserved. Review the reasons below; only confirmed orphan videos are eligible for Prune.</p>
+                <p className="mt-1 text-xs">Existing files are preserved. Image comparison runs only when you choose Verify existing videos. To recalculate a variant, move that video to trash first. Prune handles confirmed orphans only.</p>
                 <ul className="mt-2 max-h-60 space-y-2 overflow-auto text-xs">
                   {outputIssues.map((issue) => (
                     <li key={issue.filename}>
                       <span className="break-all font-mono">{issue.filename}</span>
                       <span className="block text-neutral-300">{issue.reason}{issue.trashable ? " — eligible for confirmed trash cleanup" : " — kept for manual review"}</span>
+                      {outputFiles.includes(issue.filename) && (
+                        <button
+                          onClick={() => void onTrashOutput(issue.filename)}
+                          disabled={running || scanning || !!trashingFilename || pruneState.kind === "running"}
+                          className="mt-1 rounded border border-red-800 px-2 py-1 text-red-200 hover:bg-red-950 disabled:opacity-40"
+                        >
+                          {trashingFilename === issue.filename ? "Moving…" : "Move to trash…"}
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
               </div>
+            )}
+            {outputFiles.length > 0 && (
+              <details className="mb-3 rounded border border-neutral-800 p-3 text-sm">
+                <summary className="cursor-pointer">Manage existing timelapse videos ({outputFiles.length})</summary>
+                <p className="mt-2 text-xs text-neutral-400">Move individual videos and their completion records to the OS trash. Recalculation is a separate step.</p>
+                <ul className="mt-2 max-h-60 space-y-2 overflow-auto text-xs">
+                  {outputFiles.map((filename) => (
+                    <li key={filename} className="flex items-center justify-between gap-3">
+                      <span className="break-all font-mono">{filename}</span>
+                      <button
+                        onClick={() => void onTrashOutput(filename)}
+                        disabled={running || scanning || !!trashingFilename || pruneState.kind === "running"}
+                        className="shrink-0 rounded border border-red-800 px-2 py-1 text-red-200 hover:bg-red-950 disabled:opacity-40"
+                      >
+                        {trashingFilename === filename ? "Moving…" : "Move to trash…"}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
             <div
               className={clsx(
@@ -949,11 +1043,11 @@ export function TimelapseView() {
                 <button
                   onClick={() => void onPruneOrphans()}
                   disabled={
-                    !libraryReady || running || scanning || pruneState.kind === "running" || orphanCount === 0
+                    !libraryReady || running || scanning || !!trashingFilename || pruneState.kind === "running" || orphanCount === 0
                   }
                   className={clsx(
                     "shrink-0 rounded-md px-3 py-1.5 text-sm font-medium",
-                    !libraryReady || running || scanning || pruneState.kind === "running" || orphanCount === 0
+                    !libraryReady || running || scanning || !!trashingFilename || pruneState.kind === "running" || orphanCount === 0
                       ? "cursor-not-allowed bg-neutral-800 text-neutral-500"
                       : orphanCount > 0
                         ? "bg-amber-700 text-white hover:bg-amber-600"

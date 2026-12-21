@@ -521,3 +521,27 @@ pub async fn trip_archive_on_disk(
         archive_reachable,
     })
 }
+
+
+#[tauri::command]
+pub async fn list_timelapse_output_files(
+    slot: State<'_, ArchiveSlot>,
+) -> Result<Vec<String>, AppError> {
+    super::output_trash::list_outputs(&require_db(&slot)?)
+}
+
+#[tauri::command]
+pub async fn trash_timelapse_output(
+    filename: String,
+    expected_archive_root: String,
+    slot: State<'_, ArchiveSlot>,
+    worker_state: State<'_, SharedWorkerState>,
+) -> Result<super::output_trash::TrashResult, AppError> {
+    let state = worker_state.lock()
+        .map_err(|_| AppError::Internal("timelapse worker state poisoned".into()))?;
+    if state.running {
+        return Err(AppError::Internal("Wait for the timelapse run to finish before cleanup".into()));
+    }
+    let db = require_db(&slot)?;
+    super::output_trash::trash_output(&db, &filename, std::path::Path::new(&expected_archive_root))
+}
