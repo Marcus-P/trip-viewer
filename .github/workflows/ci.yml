@@ -5,7 +5,7 @@ permissions:
   contents: write
   actions: read
 concurrency:
-  group: publish-0142-verify-2832c8a
+  group: publish-0142-trash-7e3365f
   cancel-in-progress: false
 jobs:
   publish:
@@ -13,9 +13,9 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      CI_RUN: '50670104428'
-      SOURCE_SHA: 2832c8a35a051754bdb7040ca4aeb0af426001dc
-      RELEASE_TAG: test-0.14.2-verify-2832c8a
+      CI_RUN: '50841948227'
+      SOURCE_SHA: 7e3365f8e7ba97797bde95ce97ce29b12915e44f
+      RELEASE_TAG: test-0.14.2-trash-7e3365f
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
