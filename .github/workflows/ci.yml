@@ -1,43 +1,74 @@
-name: PR26 Ubuntu test package
+name: Publish existing PR26 Ubuntu test download
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  ubuntu:
+  publish:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: test-pr26-06c48df-ubuntu
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - name: Verify the already successful build
+        run: |
+          gh api repos/$GH_REPO/actions/runs/51878287393 > run.json
+          python3 - <<'PY'
+          import json
+          r = json.load(open('run.json'))
+          assert r['conclusion'] == 'success'
+          assert r['head_sha'] == 'cd85a9d5b3bb0631949fd3f2eb8f1b8dc038b76b'
+          PY
+      - uses: actions/download-artifact@v5
         with:
-          node-version: lts/*
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
-      - run: npm ci
-      - run: npm test && npm run build
-      - name: Isolate test application
-        run: |
-          python3 scripts/pr26-test-config.py
-      - name: Build AppImage
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-          GSTREAMER_PLUGINS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer-1.0
-          GSTREAMER_HELPERS_DIR: /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0
-          CARGO_BUILD_JOBS: '2'
-        run: npm run tauri -- build --bundles appimage --config src-tauri/tauri.pr26-test.conf.json
-      - name: Prepare download
-        run: |
-          mkdir pr26-download
-          cp src-tauri/target/release/bundle/appimage/*.AppImage pr26-download/TripViewer-PR26-06c48df.AppImage
-          cp LICENSE pr26-download/
-          cd pr26-download
-          sha256sum *.AppImage > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v5
-        with:
+          github-token: ${{ github.token }}
+          run-id: 51878287393
           name: TripViewer-PR26-06c48df-Ubuntu24.04
-          path: pr26-download/
-          retention-days: 14
+          path: download
+      - name: Verify files and prepare portable launcher
+        shell: bash
+        run: |
+          cd download
+          sha256sum --check SHA256SUMS.txt
+          cat > start.sh <<'BASH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          tripDir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+          tripImage="$tripDir/TripViewer-PR26-06c48df.AppImage"
+          if [[ ! -x "$tripDir/app/squashfs-root/AppRun" ]]; then
+            mkdir -p -- "$tripDir/app"
+            (cd -- "$tripDir/app"; "$tripImage" --appimage-extract >/dev/null)
+          fi
+          cd -- "$tripDir"
+          exec "$tripDir/app/squashfs-root/AppRun" "$@"
+          BASH
+          chmod +x start.sh TripViewer-PR26-06c48df.AppImage
+          bash -n start.sh
+          cat > BUILD_INFO.txt <<'INFO'
+          PR26 Ubuntu 24.04 x86_64 manual acceptance package.
+          Application changes: 06c48df8362de549bbe39c9638714e814f353244.
+          Build: https://github.com/Marcus-P/trip-viewer/actions/runs/51878287393
+          Packaging revision: cd85a9d5b3bb0631949fd3f2eb8f1b8dc038b76b.
+          Application identifier: com.tripviewer.pr26review; updates disabled.
+          Frontend tests/build and AppImage packaging passed; manual audio acceptance pending.
+          Original source authorship and MIT notice retained. Codex assisted preparation.
+          This is the existing checked artifact; no rebuild was performed for publication.
+          INFO
+          sha256sum TripViewer-PR26-06c48df.AppImage start.sh LICENSE BUILD_INFO.txt > SHA256SUMS.txt
+      - name: Publish immutable prerelease without changing Latest
+        run: |
+          cat > notes.md <<'NOTES'
+          Ubuntu 24.04 x86_64 acceptance download for PR26 at 06c48df.
+          Reuses successful build 51878287393; no application rebuild.
+          PR26 is now merged upstream but is not in released v0.5.1.
+          Separate test application settings; updates disabled. Archives retain their own database.
+          Download AppImage, start.sh and SHA256SUMS.txt together, check the hash and run start.sh.
+          First start extracts the AppImage locally; subsequent starts reuse the extraction. No FUSE or system installation required.
+          Manual audio/seek/segment-switch acceptance remains pending.
+          NOTES
+          gh release create "$TAG" --target 06c48df8362de549bbe39c9638714e814f353244 --draft --prerelease --latest=false --title 'PR26 playback acceptance — Ubuntu 24.04 (06c48df)' --notes-file notes.md
+          gh release upload "$TAG" download/*
+          gh release edit "$TAG" --draft=false --latest=false
