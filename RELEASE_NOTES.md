@@ -1,4 +1,26 @@
-# Trip Viewer 0.14.1
+# Trip Viewer 0.14.2-rc.1
+
+Documentation-only preparation for the next fork integration, not a published
+release or a claim that the separate0.14.2GPU work is complete.
+
+- Restore the current unmodified upstream CLAUDE.md and load it through Codex's
+  AGENTS.md before supplementary FORK_RULES.md and current project state.
+- Preserve every prior owner AGENTS rule verbatim, retain historical fork
+  CLAUDE source, and document provenance plus instruction-scope verification.
+- Record the current GPS25 correctness contribution, measured worker comparison,
+  separate follow-up boundaries and publication/work-allocation prerequisites.
+- Keep fork-only policy, release/version and project records out of upstream PRs.
+- Apply that separation as a permanent owner working preference, independent of
+  GPS work allocation; document adoption in other projects and remote activation.
+
+No application runtime, encoder, GPS decoder, schema, dependencies, packaging or
+CI workflow changes are included on this policy branch. The version metadata
+follows the existing fork integration rule; protected promotion, approval and
+actual release-build success remain separate requirements. Validation is
+limited to documentation/link, preserved-rule/upstream-byte-equality and version
+checks; accepted runtime checks are not repeated for this documentation change.
+
+## Trip Viewer 0.14.1
 
 **Stable 0.14.1 promotion authorized after Windows/Ubuntu candidate acceptance.**
 Based on published 0.14.0, independently of the 0.15 archive-management previews.
@@ -757,8 +779,8 @@ and timelapse workflows were inherited from upstream.
 | 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
 | 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); earlier stable release |
 | 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Detailed scope](#trip-viewer-0140); published stable baseline |
-
 | 0.14.1 | Shared timelapse sources, continuous channel preparation, configurable local cache, storage-stop UI and bounded OS-managed RAM use | [Detailed scope](#trip-viewer-0141); stable promotion after accepted candidates and checked develop integration |
+| 0.14.2-rc.1 (policy candidate) | Upstream instruction loader, preserved fork rules and GPS25 development records; no runtime changes on this branch | Documentation-only local preparation, not published |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.
@@ -767,3 +789,4 @@ feature's origin from when it was discussed. Do not assign future versions to
 unimplemented ideas or to upstream contributions whose acceptance/order is
 still the maintainer's decision. A future upstream PR may extract an existing
 fork capability without making it a newly invented fork feature.
+

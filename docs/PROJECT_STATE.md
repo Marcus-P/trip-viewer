@@ -6,6 +6,88 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Current upstream/GPS25 work (2026-12-27)
+
+This section supersedes historical pending-PR instructions below. Owner requirements
+come from @Marcus-P; Codex assists implementation/analysis, with historical ChatGPT
+assistance retained in its actual context. Read [AGENTS.md](../AGENTS.md), upstream
+[CLAUDE.md](../CLAUDE.md) and [FORK_RULES.md](../FORK_RULES.md) first.
+
+- Actual upstream main: fd8848895e2816e4f00d2cd6f81ca8becf12e99c. Recent changes
+  add Thinkware/Wolfcam recognition and safer sibling/coverage checks. VIOFO core
+  decoder, timing/parking/validation and MP4 probe remain byte-identical to73ad02b.
+- Prior upstream contributions23,24,26,27,28 are merged. Issue25 now offers three
+  small contributions and Chris explicitly offered to implement parts himself.
+  No new scope/allocation has been posted on the owner's behalf.
+- First GPS candidate is local contrib/gps-track-cache-safety atdaaaa6f, current
+  upstream ancestor, seven Rust files, schema13/no new DB/sidecar/checkpoints/deps.
+  503 native tests pass (2 existing ignored),73frontend, typecheck/Vite and strict
+  Clippy. Exact case/limitations and dependencies: [GPS25 plan](development/GPS25_PLAN.md).
+- c3d6b47 Ubuntu24 package was downloaded/tested by the owner; detailed outcomes
+  were not provided. It predates the new audit. No newer hardware/package acceptance
+  is inferred. No redundant app installer build was requested or performed.
+- Owner measurements:76Front files,10,741points;7natural trips[9,2,2,26,26,10,1],
+  real-duration regrouping/0header errors;13,028.533331video seconds. No manual
+  merge count is inferred. One-worker NVMe7.344529/0.373471s, USB116.904664/0.301797s.
+  Rayon-default actually8workers: NVMe0.313057/0.083056s, USB0.077246/0.077496s.
+  Historic2workers: NVMe3.823686/0.166013s, USB342.033677/0.217820s. First/repeat
+  with uncontrolled caches, not controlled cold/warm or isolated worker speedups.
+  Owner's local comparison of8new passes confirms same selection and identical
+  validated GPS across1and8workers, all complete. Old2has counts, not full digests.
+- Owner also measured8workers after normal USB unmount/reconnect: NVMe0.080229/
+  0.079557s, USB314.675815/44.869155s. All76reads complete/0failed,10,741points,
+  identical validated GPS within that comparison, same selected metadata and
+  natural trip inventory. This is a labelled reconnect observation, not a
+  controlled cold cache. It supports I/O/concurrency investigation, not a
+  proved seek cause, global worker-policy change or checkpoint implementation.
+- New read-only standalone measurement tool extends the existing harness and
+  uses actual upstream grouping after timing. It changes no footage or DB,
+  uploads nothing and shares only aggregate counts/equality, not coordinates.
+- Follow-up worktrees gps-save-reuse-prep / gps-progressive-prep are prepared on
+  PR1. Production implementation awaits agreed work allocation; no competing
+  large implementation, migration or checkpoint framework is being started.
+  This coordination gate applies to the proposed overlapping upstream work,
+  not to maintaining the owner's fork or its permanent rule structure. Chris
+  is offered choices, not assigned tasks; the owner retains the fork roadmap.
+- New rule structure on docs/upstream-rule-loader is separate documentation-only
+  work. Upstream CLAUDE is byte-identical; all old AGENTS rule bytes remain in
+  FORK_RULES. See [migration audit](development/RULES_MIGRATION.md). Local ignored
+  overrides activate the loader for existing worktrees; normal protected fork
+  version/release-note/merge gates still precede default-branch promotion.
+  The owner clarified that this separation is a general working preference for
+  future projects, independent of GPS collaboration. The portable adaptation
+  procedure is [owner rule structure](development/OWNER_RULE_STRUCTURE.md).
+  Current GPS constraints remain here and in the GPS25 plan: schema13, existing
+  trip_gps/segment metadata, no new DB, sidecar or persistent checkpoints.
+  The rule branch and Draft PR32 are published, but not merged. A fresh clone
+  of main therefore does not yet load the proposed structure. Protected
+  integration needs separate authorization; a Draft PR does not imply adoption.
+- The owner explicitly authorized three publications: the GPS Draft PR, the
+  Issue25 reply and the separate rule Draft PR in this fork. No merge or release
+  is authorized. GPS branch contrib/gps-track-cache-safety is published atdaaaa6f.
+  The integration rejected upstream PR/comment creation with HTTP403; the owner
+  subsequently submitted both through GitHub. Verified publication:
+  [GPS Draft PR29](https://github.com/chrisl8/trip-viewer/pull/29) targets upstream
+  main atdaaaa6f, one commit/seven Rust files, full body identical to the draft.
+  The [Issue25 reply](https://github.com/chrisl8/trip-viewer/issues/25#issuecomment-8116924295)
+  is complete and identical to the reviewed text, including all seven trip counts.
+  Initial hosted frontend and Linux/Windows Rust checks passed; macOS checks were
+  still pending at verification. No newer Chris reply/review or main commit was
+  found then. This does not claim that pending checks or physical acceptance passed.
+  The separate [rule Draft PR32](https://github.com/Marcus-P/trip-viewer/pull/32)
+  is published against develop using the ordinary fork review path. Its initial
+  docs/version/upstream checks passed; unrelated native/build jobs were skipped
+  by documentation scope. Later documentation pushes still need their own
+  current CI result. A published Draft PR is not default-branch adoption.
+  Work-allocation decisions
+  remain with Chris. Actual app performance after PR2/PR3 and checkpoint benefit
+  measurements remain pending their implementations.
+
+## Historical records below
+
+Historical versions, accepted tests and preservation requirements retain their
+original scope; old unmerged/pending PR instructions are not current directions.
+
 ## 0.14.1 stable promotion authorized (2026-12-11)
 
 The owner accepted the Ubuntu `c8b64ea` candidate for encoding and output playback
