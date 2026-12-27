@@ -777,8 +777,8 @@ and timelapse workflows were inherited from upstream.
 | 0.12.0 | Hardware decoding/scaling, bounded buffers, fallback and unique acceptance-version ordering | [Detailed scope](#trip-viewer-0120) |
 | 0.13.0 | Automatic bounded local performance calibration and cached hardware/workload tuning | [Detailed scope](#trip-viewer-0130); earlier stable release |
 | 0.14.0 | Preserve that complete scope while integrating upstream 70mai; shared schema-13 compatibility with retained fork data; central settings; metadata reuse/progress; direct positioning; GPS preview, P/RO and segment-boundary corrections; source additions for repository-aware feedback and completed-run duration | [Detailed scope](#trip-viewer-0140); published stable baseline |
-
 | 0.14.1 | Shared timelapse sources, continuous channel preparation, configurable local cache, storage-stop UI and bounded OS-managed RAM use | [Detailed scope](#trip-viewer-0141); stable promotion after accepted candidates and checked develop integration |
+| 0.14.2-rc.1 (policy candidate) | Upstream instruction loader, preserved fork rules and GPS25 development records; no runtime changes on this branch | Documentation-only local preparation, not published |
 
 Before every later release, update its detailed notes and this index with the
 actual incremental scope, compatibility implications and publication status.
@@ -788,4 +788,3 @@ unimplemented ideas or to upstream contributions whose acceptance/order is
 still the maintainer's decision. A future upstream PR may extract an existing
 fork capability without making it a newly invented fork feature.
 
-| 0.14.2-rc.1 (policy candidate) | Upstream instruction loader, preserved fork rules and GPS25 development records; no runtime changes on this branch | Documentation-only local preparation, not published |

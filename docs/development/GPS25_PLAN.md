@@ -126,6 +126,8 @@ extracting and verify zero cross-trip/archive writes or UI updates. Do not call
 cached opens faster because of storage without measuring source-read counts.
 No implementation or new measurements of these follow-ups is claimed yet.
 
+See the concrete [app measurement protocol](../testing/GPS25_PERFORMANCE.md).
+
 ## Checkpoints remain separate
 
 Durable per-clip progress and avoiding repeated source reads after interruption
