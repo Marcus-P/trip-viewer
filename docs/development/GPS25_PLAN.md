@@ -26,7 +26,12 @@ Evidence:503 Rust tests pass (2 existing ignored),73 frontend tests, TypeScript/
 Vite build, upstream Clippy plus tests-as-errors, shared schema13 unchanged.
 The owner downloaded/tested c3d6b47, but no detailed acceptance outcomes were
 provided; that package predates this audit. No physical test ofdaaaa6f is claimed.
-No remote branch/PR/release/comment exists for this candidate.
+The owner published [Draft PR29](https://github.com/chrisl8/trip-viewer/pull/29)
+from the reviewed branch after the integration lacked upstream write permission.
+The [Issue25 reply](https://github.com/chrisl8/trip-viewer/issues/25#issuecomment-8116924295)
+was verified against the complete draft. No merge or release is authorized.
+Initial hosted frontend/Linux/Windows Rust checks passed; pending macOS checks
+are not recorded as successful. Refresh live checks before review/merge decisions.
 
 The actual manual merge writer previously deleted saved GPS rows. PR1 now
 checks this path too: where stored positions exist, it computes a complete

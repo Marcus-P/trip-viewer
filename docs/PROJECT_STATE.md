@@ -59,16 +59,21 @@ assistance retained in its actual context. Read [AGENTS.md](../AGENTS.md), upstr
   procedure is [owner rule structure](development/OWNER_RULE_STRUCTURE.md).
   Current GPS constraints remain here and in the GPS25 plan: schema13, existing
   trip_gps/segment metadata, no new DB, sidecar or persistent checkpoints.
-  Rules have not yet been pushed or merged into the remote fork. A fresh clone
-  of main therefore does not yet load the proposed structure. Publication and
-  protected integration must be authorized and verified, not implied by a draft.
+  The rule branch and Draft PR32 are published, but not merged. A fresh clone
+  of main therefore does not yet load the proposed structure. Protected
+  integration needs separate authorization; a Draft PR does not imply adoption.
 - The owner explicitly authorized three publications: the GPS Draft PR, the
   Issue25 reply and the separate rule Draft PR in this fork. No merge or release
   is authorized. GPS branch contrib/gps-track-cache-safety is published atdaaaa6f.
-  The available GitHub integration rejects both upstream PR creation and the
-  Issue25 comment with HTTP403, Resource not accessible by integration. Neither
-  upstream message was created. Complete reviewed texts and the now-valid
-  compare link are available for the owner's normal GitHub web submission.
+  The integration rejected upstream PR/comment creation with HTTP403; the owner
+  subsequently submitted both through GitHub. Verified publication:
+  [GPS Draft PR29](https://github.com/chrisl8/trip-viewer/pull/29) targets upstream
+  main atdaaaa6f, one commit/seven Rust files, full body identical to the draft.
+  The [Issue25 reply](https://github.com/chrisl8/trip-viewer/issues/25#issuecomment-8116924295)
+  is complete and identical to the reviewed text, including all seven trip counts.
+  Initial hosted frontend and Linux/Windows Rust checks passed; macOS checks were
+  still pending at verification. No newer Chris reply/review or main commit was
+  found then. This does not claim that pending checks or physical acceptance passed.
   The separate [rule Draft PR32](https://github.com/Marcus-P/trip-viewer/pull/32)
   is published against develop using the ordinary fork review path. Its initial
   docs/version/upstream checks passed; unrelated native/build jobs were skipped
