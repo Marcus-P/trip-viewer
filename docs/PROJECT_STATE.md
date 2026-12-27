@@ -62,9 +62,15 @@ assistance retained in its actual context. Read [AGENTS.md](../AGENTS.md), upstr
   Rules have not yet been pushed or merged into the remote fork. A fresh clone
   of main therefore does not yet load the proposed structure. Publication and
   protected integration must be authorized and verified, not implied by a draft.
-- No branch push, upstream issue/comment/PR, merge, CI dispatch or release is
-  authorized or performed. Prepare complete English drafts and request one
-  combined owner approval for PR1 and Issue25 reply. Work-allocation decisions
+- The owner explicitly authorized three publications: the GPS Draft PR, the
+  Issue25 reply and the separate rule Draft PR in this fork. No merge or release
+  is authorized. GPS branch contrib/gps-track-cache-safety is published atdaaaa6f.
+  The available GitHub integration rejects both upstream PR creation and the
+  Issue25 comment with HTTP403, Resource not accessible by integration. Neither
+  upstream message was created. Complete reviewed texts and the now-valid
+  compare link are available for the owner's normal GitHub web submission.
+  Publication of this rule branch/Draft PR uses the fork's ordinary review path;
+  a published Draft PR is not default-branch adoption. Work-allocation decisions
   remain with Chris. Actual app performance after PR2/PR3 and checkpoint benefit
   measurements remain pending their implementations.
 

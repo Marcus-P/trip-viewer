@@ -61,7 +61,7 @@ been adopted on a remote/default branch or in another project's checkout.
 ## Retained fork behavior from the previous CLAUDE.md
 
 The previous fork-specific CLAUDE.md is retained byte-for-byte at
-[the historical source](docs/history/CLAUDE-fork-before-loader.txt). Its statement
+[the historical source](docs/history/CLAUDE-fork-before-loader.md). Its statement
 that upstream guidance was merely legacy is superseded by this loader structure.
 Its valid technical requirements remain in force for existing fork behavior:
 
