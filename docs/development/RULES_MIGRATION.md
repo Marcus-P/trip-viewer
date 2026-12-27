@@ -32,3 +32,11 @@ work. Byte equality is point-in-time evidence, not proof future upstream is
 unchanged. This policy branch intentionally does not merge new runtime code;
 its upstream drift uses the existing docs-only exception, while GPS candidate
 ancestry is refreshed separately. These files must never be in an upstream PR.
+
+The permanent structure is an owner working preference independent of GPS work
+allocation or upstream adoption. Current GPS constraints are recorded in project
+state and the GPS plan, not the general rule preamble. The portable
+[adaptation procedure](OWNER_RULE_STRUCTURE.md) explains how future projects can
+adopt the principle without importing Trip Viewer-specific requirements. It is
+not an account-wide setting: activation in clean clones requires approved remote
+integration, and another project needs its own supported entry point.

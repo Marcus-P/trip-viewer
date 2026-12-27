@@ -46,11 +46,22 @@ assistance retained in its actual context. Read [AGENTS.md](../AGENTS.md), upstr
 - Follow-up worktrees gps-save-reuse-prep / gps-progressive-prep are prepared on
   PR1. Production implementation awaits agreed work allocation; no competing
   large implementation, migration or checkpoint framework is being started.
+  This coordination gate applies to the proposed overlapping upstream work,
+  not to maintaining the owner's fork or its permanent rule structure. Chris
+  is offered choices, not assigned tasks; the owner retains the fork roadmap.
 - New rule structure on docs/upstream-rule-loader is separate documentation-only
   work. Upstream CLAUDE is byte-identical; all old AGENTS rule bytes remain in
   FORK_RULES. See [migration audit](development/RULES_MIGRATION.md). Local ignored
   overrides activate the loader for existing worktrees; normal protected fork
   version/release-note/merge gates still precede default-branch promotion.
+  The owner clarified that this separation is a general working preference for
+  future projects, independent of GPS collaboration. The portable adaptation
+  procedure is [owner rule structure](development/OWNER_RULE_STRUCTURE.md).
+  Current GPS constraints remain here and in the GPS25 plan: schema13, existing
+  trip_gps/segment metadata, no new DB, sidecar or persistent checkpoints.
+  Rules have not yet been pushed or merged into the remote fork. A fresh clone
+  of main therefore does not yet load the proposed structure. Publication and
+  protected integration must be authorized and verified, not implied by a draft.
 - No branch push, upstream issue/comment/PR, merge, CI dispatch or release is
   authorized or performed. Prepare complete English drafts and request one
   combined owner approval for PR1 and Issue25 reply. Work-allocation decisions

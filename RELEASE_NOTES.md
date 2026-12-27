@@ -10,6 +10,8 @@ release or a claim that the separate0.14.2GPU work is complete.
 - Record the current GPS25 correctness contribution, measured worker comparison,
   separate follow-up boundaries and publication/work-allocation prerequisites.
 - Keep fork-only policy, release/version and project records out of upstream PRs.
+- Apply that separation as a permanent owner working preference, independent of
+  GPS work allocation; document adoption in other projects and remote activation.
 
 No application runtime, encoder, GPS decoder, schema, dependencies, packaging or
 CI workflow changes are included on this policy branch. The version metadata

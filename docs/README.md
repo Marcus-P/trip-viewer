@@ -27,6 +27,7 @@ The existing logos/icons and source/dependency license notices are retained.
 | [Project state](PROJECT_STATE.md) | Top-level findings, feature/version milestones, current delivery status, deferred ideas and detailed evidence |
 | [Codex entry](../AGENTS.md), [upstream development contract](../CLAUDE.md), [fork rules](../FORK_RULES.md) | Unmodified upstream guidance plus preserved owner requirements and publication safeguards |
 | [Rule migration audit](development/RULES_MIGRATION.md) | Source attribution, byte-preservation evidence and instruction scope |
+| [Owner rule structure](development/OWNER_RULE_STRUCTURE.md) | Permanent separation and a portable adoption procedure for other projects |
 | [GPS25 contribution plan](development/GPS25_PLAN.md) / [app measurement protocol](testing/GPS25_PERFORMANCE.md) | Reviewed first fix, proposed follow-up dependencies and evidence boundaries |
 | [Third-party notices](../THIRD_PARTY_NOTICES.md) / [MIT license](../LICENSE) | Source, dependency and asset notices |
 

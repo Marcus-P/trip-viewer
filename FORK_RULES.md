@@ -36,13 +36,27 @@ policy, packaging, branding or unrelated cleanup. Fork-only rule/doc maintenance
 is permitted to record upstream drift without runtime integration, as already
 specified below. Never treat that documentation exception as application freshness.
 
-Current GPS agreement: schema13, existing trip_gps and existing segment metadata;
-no new database, sidecar or persistent segment checkpoints. PR1 addresses failed
-reads and membership invalidation. PR2 save/reuse and PR3 progressive processing
-are separate proposed contributions. Do not implement competing large follow-ups
-until owner/upstream work allocation is agreed. Follow the active project state
-rather than historical PR numbers in retained records. Only the owner may approve
-external publication, merges and releases; preparing drafts is not approval.
+## Permanent instruction structure and maintainer autonomy
+
+For work performed for @Marcus-P across projects, keep the target project's
+canonical development instructions unchanged and load them before supplementary
+owner rules. Use the project's existing instruction-file conventions rather than
+imposing Trip Viewer's filenames or technical choices on another project.
+Keep enduring owner rules separate from current tasks, measurements and proposed
+work allocation, which belong in the project state. The portable adaptation
+procedure is [documented here](docs/development/OWNER_RULE_STRUCTURE.md).
+
+This structure is the owner's working preference, independent of any upstream
+maintainer's implementation choices or an agreement to share work. It imposes no
+workflow, responsibility or adoption requirement on other contributors. @Marcus-P
+decides this fork's roadmap; @chrisl8 decides upstream's. Coordinate overlapping
+upstream proposals without treating that coordination as permission to maintain
+this fork or its rules. Ordinary fork work still needs the applicable owner scope.
+
+Follow the active project state rather than historical PR numbers in retained
+records. Only the owner may approve external publication, merges and releases;
+preparing drafts is not approval. A local loader is not evidence that rules have
+been adopted on a remote/default branch or in another project's checkout.
 
 ## Retained fork behavior from the previous CLAUDE.md
 
