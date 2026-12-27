@@ -19,9 +19,9 @@ assistance retained in its actual context. Read [AGENTS.md](../AGENTS.md), upstr
 - Prior upstream contributions23,24,26,27,28 are merged. Issue25 now offers three
   small contributions and Chris explicitly offered to implement parts himself.
   No new scope/allocation has been posted on the owner's behalf.
-- First GPS candidate is local contrib/gps-track-cache-safety at472ff21, current
-  upstream ancestor, six Rust files, schema13/no new DB/sidecar/checkpoints/deps.
-  500 native tests pass (2 existing ignored),73frontend, typecheck/Vite and strict
+- First GPS candidate is local contrib/gps-track-cache-safety atdaaaa6f, current
+  upstream ancestor, seven Rust files, schema13/no new DB/sidecar/checkpoints/deps.
+  503 native tests pass (2 existing ignored),73frontend, typecheck/Vite and strict
   Clippy. Exact case/limitations and dependencies: [GPS25 plan](development/GPS25_PLAN.md).
 - c3d6b47 Ubuntu24 package was downloaded/tested by the owner; detailed outcomes
   were not provided. It predates the new audit. No newer hardware/package acceptance
@@ -34,9 +34,12 @@ assistance retained in its actual context. Read [AGENTS.md](../AGENTS.md), upstr
   with uncontrolled caches, not controlled cold/warm or isolated worker speedups.
   Owner's local comparison of8new passes confirms same selection and identical
   validated GPS across1and8workers, all complete. Old2has counts, not full digests.
-- Owner is optionally testing8workers after normal USB unmount/reconnect; label
-  those conditions accurately, never claim a proved cold cache. No system cache
-  flush or new reader optimization authorized by the timings alone.
+- Owner also measured8workers after normal USB unmount/reconnect: NVMe0.080229/
+  0.079557s, USB314.675815/44.869155s. All76reads complete/0failed,10,741points,
+  identical validated GPS within that comparison, same selected metadata and
+  natural trip inventory. This is a labelled reconnect observation, not a
+  controlled cold cache. It supports I/O/concurrency investigation, not a
+  proved seek cause, global worker-policy change or checkpoint implementation.
 - New read-only standalone measurement tool extends the existing harness and
   uses actual upstream grouping after timing. It changes no footage or DB,
   uploads nothing and shares only aggregate counts/equality, not coordinates.

@@ -8,11 +8,11 @@ Current upstream `fd8848895e2816e4f00d2cd6f81ca8becf12e99c`.
 ## Existing candidate, not a second implementation
 
 PR1 is local `contrib/gps-track-cache-safety`, head
-`472ff21e14899a56995cd4569762bb56db24364e`, based directly on current main.
+`daaaa6f26a62b8481f3324d69ede627c2368ec2b`, based directly on current main.
 The previous local commits are retained on backup/gps25-audit-history-20261227;
 review history was consolidated because all unpublished contribution authors
 were the same verified owner. Upstream ancestry/authorship is unchanged.
-Six Rust files; no rule documents, versions, packaging, migrations or deps.
+Seven Rust files; no rule documents, versions, packaging, migrations or deps.
 Errors and incomplete decoder reads cannot become completed archived tracks.
 Missing sources retain existing tombstones and the previous route. The input
 snapshot includes segment identity/order/timing/type and is checked with a
@@ -22,11 +22,19 @@ Tolerant single-file Wolf Box/70mai behavior remains available; batches that
 can be persisted use strict completion checks. New strict tests preserve the
 existing tolerant decoder tests rather than weakening them.
 
-Evidence:500 Rust tests pass (2 existing ignored),73 frontend tests, TypeScript/
+Evidence:503 Rust tests pass (2 existing ignored),73 frontend tests, TypeScript/
 Vite build, upstream Clippy plus tests-as-errors, shared schema13 unchanged.
 The owner downloaded/tested c3d6b47, but no detailed acceptance outcomes were
-provided; that package predates this audit. No physical test of472ff21 is claimed.
+provided; that package predates this audit. No physical test ofdaaaa6f is claimed.
 No remote branch/PR/release/comment exists for this candidate.
+
+The actual manual merge writer previously deleted saved GPS rows. PR1 now
+checks this path too: where stored positions exist, it computes a complete
+merged track outside the write transaction, verifies sources again before
+committing, and publishes replacement GPS with the merge atomically. Missing
+or unreadable sources block that data-loss case before side effects. An empty
+stored result alone does not impose that guard, but is invalidated on merge.
+No stored coordinates are discarded while a failed rebuild remains pending.
 
 ## Proposed work allocation and actual dependencies
 

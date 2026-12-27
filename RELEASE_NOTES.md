@@ -1,4 +1,24 @@
-# Trip Viewer 0.14.1
+# Trip Viewer 0.14.2-rc.1
+
+Documentation-only preparation for the next fork integration, not a published
+release or a claim that the separate0.14.2GPU work is complete.
+
+- Restore the current unmodified upstream CLAUDE.md and load it through Codex's
+  AGENTS.md before supplementary FORK_RULES.md and current project state.
+- Preserve every prior owner AGENTS rule verbatim, retain historical fork
+  CLAUDE source, and document provenance plus instruction-scope verification.
+- Record the current GPS25 correctness contribution, measured worker comparison,
+  separate follow-up boundaries and publication/work-allocation prerequisites.
+- Keep fork-only policy, release/version and project records out of upstream PRs.
+
+No application runtime, encoder, GPS decoder, schema, dependencies, packaging or
+CI workflow changes are included on this policy branch. The version metadata
+follows the existing fork integration rule; protected promotion, approval and
+actual release-build success remain separate requirements. Validation is
+limited to documentation/link, preserved-rule/upstream-byte-equality and version
+checks; accepted runtime checks are not repeated for this documentation change.
+
+## Trip Viewer 0.14.1
 
 **Stable 0.14.1 promotion authorized after Windows/Ubuntu candidate acceptance.**
 Based on published 0.14.0, independently of the 0.15 archive-management previews.
@@ -767,3 +787,5 @@ feature's origin from when it was discussed. Do not assign future versions to
 unimplemented ideas or to upstream contributions whose acceptance/order is
 still the maintainer's decision. A future upstream PR may extract an existing
 fork capability without making it a newly invented fork feature.
+
+| 0.14.2-rc.1 (policy candidate) | Upstream instruction loader, preserved fork rules and GPS25 development records; no runtime changes on this branch | Documentation-only local preparation, not published |
