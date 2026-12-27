@@ -6,6 +6,59 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Current upstream/GPS25 work (2026-12-27)
+
+This section supersedes historical pending-PR instructions below. Owner requirements
+come from @Marcus-P; Codex assists implementation/analysis, with historical ChatGPT
+assistance retained in its actual context. Read [AGENTS.md](../AGENTS.md), upstream
+[CLAUDE.md](../CLAUDE.md) and [FORK_RULES.md](../FORK_RULES.md) first.
+
+- Actual upstream main: fd8848895e2816e4f00d2cd6f81ca8becf12e99c. Recent changes
+  add Thinkware/Wolfcam recognition and safer sibling/coverage checks. VIOFO core
+  decoder, timing/parking/validation and MP4 probe remain byte-identical to73ad02b.
+- Prior upstream contributions23,24,26,27,28 are merged. Issue25 now offers three
+  small contributions and Chris explicitly offered to implement parts himself.
+  No new scope/allocation has been posted on the owner's behalf.
+- First GPS candidate is local contrib/gps-track-cache-safety at472ff21, current
+  upstream ancestor, six Rust files, schema13/no new DB/sidecar/checkpoints/deps.
+  500 native tests pass (2 existing ignored),73frontend, typecheck/Vite and strict
+  Clippy. Exact case/limitations and dependencies: [GPS25 plan](development/GPS25_PLAN.md).
+- c3d6b47 Ubuntu24 package was downloaded/tested by the owner; detailed outcomes
+  were not provided. It predates the new audit. No newer hardware/package acceptance
+  is inferred. No redundant app installer build was requested or performed.
+- Owner measurements:76Front files,10,741points;7natural trips[9,2,2,26,26,10,1],
+  real-duration regrouping/0header errors;13,028.533331video seconds. No manual
+  merge count is inferred. One-worker NVMe7.344529/0.373471s, USB116.904664/0.301797s.
+  Rayon-default actually8workers: NVMe0.313057/0.083056s, USB0.077246/0.077496s.
+  Historic2workers: NVMe3.823686/0.166013s, USB342.033677/0.217820s. First/repeat
+  with uncontrolled caches, not controlled cold/warm or isolated worker speedups.
+  Owner's local comparison of8new passes confirms same selection and identical
+  validated GPS across1and8workers, all complete. Old2has counts, not full digests.
+- Owner is optionally testing8workers after normal USB unmount/reconnect; label
+  those conditions accurately, never claim a proved cold cache. No system cache
+  flush or new reader optimization authorized by the timings alone.
+- New read-only standalone measurement tool extends the existing harness and
+  uses actual upstream grouping after timing. It changes no footage or DB,
+  uploads nothing and shares only aggregate counts/equality, not coordinates.
+- Follow-up worktrees gps-save-reuse-prep / gps-progressive-prep are prepared on
+  PR1. Production implementation awaits agreed work allocation; no competing
+  large implementation, migration or checkpoint framework is being started.
+- New rule structure on docs/upstream-rule-loader is separate documentation-only
+  work. Upstream CLAUDE is byte-identical; all old AGENTS rule bytes remain in
+  FORK_RULES. See [migration audit](development/RULES_MIGRATION.md). Local ignored
+  overrides activate the loader for existing worktrees; normal protected fork
+  version/release-note/merge gates still precede default-branch promotion.
+- No branch push, upstream issue/comment/PR, merge, CI dispatch or release is
+  authorized or performed. Prepare complete English drafts and request one
+  combined owner approval for PR1 and Issue25 reply. Work-allocation decisions
+  remain with Chris. Actual app performance after PR2/PR3 and checkpoint benefit
+  measurements remain pending their implementations.
+
+## Historical records below
+
+Historical versions, accepted tests and preservation requirements retain their
+original scope; old unmerged/pending PR instructions are not current directions.
+
 ## 0.14.1 stable promotion authorized (2026-12-11)
 
 The owner accepted the Ubuntu `c8b64ea` candidate for encoding and output playback
