@@ -69,8 +69,12 @@ assistance retained in its actual context. Read [AGENTS.md](../AGENTS.md), upstr
   Issue25 comment with HTTP403, Resource not accessible by integration. Neither
   upstream message was created. Complete reviewed texts and the now-valid
   compare link are available for the owner's normal GitHub web submission.
-  Publication of this rule branch/Draft PR uses the fork's ordinary review path;
-  a published Draft PR is not default-branch adoption. Work-allocation decisions
+  The separate [rule Draft PR32](https://github.com/Marcus-P/trip-viewer/pull/32)
+  is published against develop using the ordinary fork review path. Its initial
+  docs/version/upstream checks passed; unrelated native/build jobs were skipped
+  by documentation scope. Later documentation pushes still need their own
+  current CI result. A published Draft PR is not default-branch adoption.
+  Work-allocation decisions
   remain with Chris. Actual app performance after PR2/PR3 and checkpoint benefit
   measurements remain pending their implementations.
 
