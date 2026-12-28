@@ -86,16 +86,16 @@ export function classifyChanges(changes) {
   return scope;
 }
 
-export function scopeFromGit(base, head = "HEAD") {
+export function scopeFromGit(base, head = "HEAD", cwd) {
   if (!base) {
     return { docs: true, docs_only: false, metadata_only: false, frontend: true,
       backend: true, bundle: true, audit: true, tooling: true };
   }
   if (!/^[a-f0-9]{40}$/i.test(base)) throw Error("CHECK_BASE_SHA must be a full commit SHA");
   const names = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", base, head],
-    { encoding: "utf8" }).split("\0").filter(Boolean);
+    { cwd, encoding: "utf8" }).split("\0").filter(Boolean);
   const read = (ref, path) => {
-    try { return execFileSync("git", ["show", ref + ":" + path], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); }
+    try { return execFileSync("git", ["show", ref + ":" + path], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); }
     catch { return null; }
   };
   return classifyChanges(names.map((path) => ({ path,

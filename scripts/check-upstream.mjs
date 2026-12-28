@@ -17,12 +17,34 @@ export function needsCurrentUpstream(scope) {
   return ["frontend", "backend", "bundle", "audit"].some(key => scope[key]);
 }
 
+export function upstreamImpact(upstream, head = "HEAD", cwd) {
+  const base = git(["merge-base", upstream, head], cwd);
+  const changedPaths = (ref) => git(
+    ["diff", "--no-renames", "--name-only", "-z", base, ref], cwd,
+  ).split("\0").filter(Boolean);
+  const upstreamPaths = changedPaths(upstream);
+  const forkPaths = new Set(changedPaths(head));
+  return {
+    base,
+    scope: scopeFromGit(base, upstream, cwd),
+    upstreamPaths,
+    overlappingPaths: upstreamPaths.filter(path => forkPaths.has(path)),
+  };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     // Fixed public source; never execute or merge upstream code in this check.
     git(["fetch", "--quiet", "--no-tags", "https://github.com/chrisl8/trip-viewer.git",
       "+refs/heads/main:refs/upstream-check/main"]);
     const head = process.env.UPSTREAM_HEAD_SHA || "HEAD";
+    if (process.argv.includes("--impact")) {
+      console.log(JSON.stringify({
+        ...upstreamStatus("refs/upstream-check/main", head),
+        ...upstreamImpact("refs/upstream-check/main", head),
+      }, null, 2));
+      process.exit(0);
+    }
     const base = process.env.UPSTREAM_BASE_SHA;
     const required = base ? needsCurrentUpstream(scopeFromGit(base, head)) : true;
     const result = upstreamStatus("refs/upstream-check/main", head);

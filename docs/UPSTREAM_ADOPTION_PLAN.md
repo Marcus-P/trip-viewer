@@ -54,6 +54,22 @@ gaps, RO grouping/media health, then narrowly scoped timelapse pieces. Prefer
 existing upstream reader/cache work and check for maintained alternatives before
 preparing any candidate. No contribution is assigned or published here.
 
+## Local upstream monitoring
+
+Run `node scripts/check-upstream.mjs --impact` before an integration batch.
+It fetches upstream main into the existing check ref and reports exact SHAs,
+the merge base, affected check scopes, new upstream paths and paths changed on
+both sides. Map those paths to the feature IDs above and update the register
+only for decisions or evidence that changed. Path overlap identifies review
+work; it does not establish a conflict or behavioral equivalence. The ordinary
+freshness command and the required CI path still enforce their existing gates.
+There is no scheduled Actions workflow or retention change.
+
+The [upstream contribution discussion](
+https://github.com/chrisl8/trip-viewer/issues/30) is open and had no replies
+when checked for this checkpoint. The offer is voluntary. GPS PR29 and the
+implemented progressive cache remain out of the follow-up contribution queue.
+
 ## Historical adoption plan
 
 **Working draft, reviewed 2026-12-15.** This is a planning document in the
