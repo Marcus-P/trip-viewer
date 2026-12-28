@@ -58,6 +58,50 @@ records. Only the owner may approve external publication, merges and releases;
 preparing drafts is not approval. A local loader is not evidence that rules have
 been adopted on a remote/default branch or in another project's checkout.
 
+## Upstream portability and continuous convergence
+
+@Marcus-P specified these fork working rules. Codex assisted with their wording
+and integration into the existing rules.
+
+Before implementing a feature, fix or optimization, record the current upstream
+revision, applicable rules, equivalent or ongoing upstream work and the smallest
+coherent contribution. Identify prerequisites, integration order, focused
+tests and provenance. Use upstream architecture and extension patterns. Keep
+fork-specific behavior and infrastructure separable. Use sequential or stacked
+contributions where useful and give each a scope and verification boundary.
+
+Before contribution handoff, recheck current upstream work, commit history and
+the net diff. Verify behavior, data compatibility, prerequisites, tests and
+original attribution. Record significant overlap and retained fork behavior in
+the existing project state.
+
+Regularly incorporate compatible upstream changes and consolidate overlapping
+implementations when behavior, compatibility and reliability are preserved.
+Document why any remaining parallel implementation is needed. The fork can
+continue to implement and release independent work under its approval rules.
+These requirements govern work for the fork owner.
+
+## Working-branch checkpoints and GitHub Actions
+
+When the owner authorizes remote checkpoints, save coherent reviewed commits
+and compact progress and test records on the dedicated branches in
+`Marcus-P/trip-viewer`. This permission applies only to the named scope and
+leaves the existing protected-branch, release and publication rules in force.
+
+Before each checkpoint push, inspect workflow events and filters on the
+destination and confirm that the push cannot publish a release or start
+unnecessary jobs. Prefer local verification and run GitHub Actions only for
+meaningful verification, required gates or approved release preparation.
+Preserve mandatory checks, branch protection and release verification.
+
+Use the existing storage and verification limits. Generate downloads only for
+a concrete verification or acceptance need, keep temporary artifacts for the
+shortest practicable period within the existing limit, and reuse caches where
+they help. Keep upstream monitoring lightweight. Minimize necessary compute
+and storage even within available quotas. Obtain explicit owner approval
+before deleting artifacts, caches or releases or introducing paid
+infrastructure or recurring costs.
+
 ## Retained fork behavior from the previous CLAUDE.md
 
 The previous fork-specific CLAUDE.md is retained byte-for-byte at
