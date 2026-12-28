@@ -304,6 +304,7 @@ export function Timeline({ onSeekTripTime }: Props) {
     // — we paint the hatch under whatever colored frame the state would
     // normally use, and use a translucent overlay to keep the "active"
     // / "selected" cues legible.
+    // Keep an amber outline when active/selection colors cover an event.
     const baseFill = selected
       ? "#f43f5e"
       : seg.isEvent
@@ -320,8 +321,9 @@ export function Timeline({ onSeekTripTime }: Props) {
         height={SEG_BAR_H}
         rx={2}
         fill={tombstone ? "url(#tombstone-hatch)" : baseFill}
-        stroke={active && seg.isEvent ? "#93c5fd" : undefined}
-        strokeWidth={active && seg.isEvent ? 1 : undefined}
+        stroke={active && seg.isEvent ? "#93c5fd" : seg.isEvent ? "#f59e0b" : undefined}
+        strokeWidth={seg.isEvent ? 1.5 : undefined}
+        vectorEffect="non-scaling-stroke"
         onClick={
           selectionMode
             ? (e) => {

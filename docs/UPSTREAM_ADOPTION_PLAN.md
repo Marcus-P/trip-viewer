@@ -54,6 +54,112 @@ gaps, RO grouping/media health, then narrowly scoped timelapse pieces. Prefer
 existing upstream reader/cache work and check for maintained alternatives before
 preparing any candidate. No contribution is assigned or published here.
 
+## WP1 resolution checkpoint
+
+This dedicated checkpoint saves resolved index entries from the pending merge
+of the pinned baselines. It is a recovery branch for those paths, with no
+integrated ancestry or build claim. Never promote it directly. Resume the
+pending merge from the pinned checkpoint parent and restore these exact paths
+from the resolution checkpoint after verifying the same upstream head. Then
+finish the open paths and review automatically merged code before committing
+the real two-parent merge.
+
+Preserved fork workflow, Tauri configuration and npm manifests match the
+fork baseline byte for byte. The checkpoint uses the fork package version and
+manual updater. Upstream-only signed updater and Flatpak workflow entry points
+remain in upstream history, outside the fork workflow set. Upstream Linux
+display initialization retains the libva preload and incorporates the
+settings-controlled renderer defaults. The selected VIOFO timing file has
+the same runtime logic. The naming resolution keeps both Thinkware forms.
+
+The map resolution reuses upstream camera-aware route drawing while allowing
+a seek only on validated, short edges or a known point. It also retains
+upstream progressive GPS status and the fork timeline's seek handler.
+Paused zoom uses the upstream implementation including its focused tests.
+The branch also records the merged IPC declarations and resource gating module
+registration, which still rely on unresolved integrated application paths.
+
+Verification at this checkpoint was limited to 22 tests in four Vitest suites
+(route continuity, route seek, paused zoom and speed units), locked offline
+Cargo metadata on Linux x86_64, and byte comparisons of the workflows and
+distribution files. A clean full typecheck and Rust build require completing
+the remaining conflict work. No installer, Actions dispatch or hardware
+retest was performed.
+
+### Index entries to restore
+
+- `.github/workflows/ci.yml`
+- `.github/workflows/flatpak.yml`
+- `.github/workflows/release.yml`
+- `.github/workflows/verify-dry-run.yml`
+- `.gitignore`
+- `DESIGN.md`
+- `LINUX_DEV_SETUP.md`
+- `README.md`
+- `RELEASING.md`
+- `package-lock.json`
+- `package.json`
+- `scripts/mac-release.sh`
+- `scripts/verify-updater.sh`
+- `src-tauri/Cargo.lock`
+- `src-tauri/Cargo.toml`
+- `src-tauri/capabilities/default.json`
+- `src-tauri/src/gps/viofo_timing.rs`
+- `src-tauri/src/lib.rs`
+- `src-tauri/src/linux_media_env.rs`
+- `src-tauri/src/scan/naming.rs`
+- `src-tauri/src/timelapse/mod.rs`
+- `src-tauri/tauri.conf.json`
+- `src/components/MainNavTabs.tsx`
+- `src/components/UpdateChecker.tsx`
+- `src/components/hud/SpeedReadout.tsx`
+- `src/components/issues/IssuesView.tsx`
+- `src/components/loader/TripList.tsx`
+- `src/components/map/MapPanel.tsx`
+- `src/components/map/TrackPolyline.tsx`
+- `src/components/map/routeContinuity.test.ts`
+- `src/components/map/routeContinuity.ts`
+- `src/components/map/routeSeek.test.ts`
+- `src/components/map/routeSeek.ts`
+- `src/components/timelapse/FfmpegConfig.tsx`
+- `src/components/timeline/Timeline.tsx`
+- `src/components/video/pausedZoom.test.ts`
+- `src/components/video/pausedZoom.ts`
+- `src/components/video/usePausedZoom.ts`
+- `src/index.css`
+- `src/ipc/gps.ts`
+- `src/ipc/timelapse.ts`
+
+### Conflicts still open
+
+- `src-tauri/src/gps/mod.rs`
+- `src-tauri/src/gps/viofo.rs`
+- `src-tauri/src/gps/viofo/parking.rs`
+- `src-tauri/src/scan/grouping.rs`
+- `src-tauri/src/scan/mod.rs`
+- `src-tauri/src/scan/viofo.rs`
+- `src-tauri/src/timelapse/cleanup.rs`
+- `src-tauri/src/timelapse/commands.rs`
+- `src-tauri/src/timelapse/concurrency.rs`
+- `src-tauri/src/timelapse/ffmpeg.rs`
+- `src-tauri/src/timelapse/types.rs`
+- `src-tauri/src/timelapse/worker.rs`
+- `src/App.tsx`
+- `src/components/review/SegmentTagBar.tsx`
+- `src/components/video/ChannelPanel.tsx`
+- `src/components/video/PlayerShell.tsx`
+- `src/components/video/VideoGrid.tsx`
+- `src/engine/SyncEngine.test.ts`
+- `src/engine/SyncEngine.ts`
+
+GPS/camera scan still needs a single freshness and runtime dispatch contract.
+The merged database module currently retains the fork's rollback journal and
+FULL sync, which protect archive-local attached writes. The current GPS readers
+cannot treat persisted fork generation 8 as an upstream generation 2 result.
+Keep old tracks readable and use source/completion provenance for reuse before
+any new write path is enabled. Reconcile this with upstream's transactional
+input recheck, stale/backfill markers and preservation of archive-only GPS.
+
 ## Historical adoption plan
 
 **Working draft, reviewed 2026-12-15.** This is a planning document in the

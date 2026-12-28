@@ -1,14 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
-import { prepareTripGps } from "../../state/gpsPreparation";
 import { useStore } from "../../state/store";
 import type { Trip } from "../../types/model";
 import type { TimelapseJobRow } from "../../ipc/timelapse";
 import { TripBadges } from "../sidebar/TripBadges";
 import { TripActionsMenu } from "../trip/TripActionsMenu";
 import { MergeTripsDialog } from "../trip/MergeTripsDialog";
-import { BulkDeleteTripsDialog } from "../review/BulkDeleteTripsDialog";
+import { ConfirmDeleteDialog } from "../manage/ConfirmDeleteDialog";
 import { formatBytes, formatTripStart } from "../../utils/format";
+import { keepVisible } from "../../utils/tripSelection";
 
 function formatDuration(trip: Trip): string {
   const total = trip.segments.reduce((sum, s) => sum + s.durationS, 0);
@@ -66,14 +66,16 @@ function tripTimelapseCoverage(
 }
 
 export function TripList() {
+  const selectTrip = useStore((s) => s.selectTrip);
   const trips = useStore((s) => s.trips);
   const selectedTripId = useStore((s) => s.selectedTripId);
-  const selectTrip = useStore((s) => s.selectTrip);
   const selectedTripIds = useStore((s) => s.selectedTripIds);
   const toggleTripSelection = useStore((s) => s.toggleTripSelection);
   const clearTripSelection = useStore((s) => s.clearTripSelection);
-  const deleteTripsCompletely = useStore((s) => s.deleteTripsCompletely);
-  const deleteOriginalsForTrips = useStore((s) => s.deleteOriginalsForTrips);
+  const undeleted = useStore((s) => s.undeleted);
+  // The Manage tab ticks trips in its own table. Showing a second set of
+  // checkboxes and delete buttons next to it would only confuse.
+  const managing = useStore((s) => s.mainView === "manage");
   const timelapseJobs = useStore((s) => s.timelapseJobs);
   const reclaimableFilter = useStore((s) => s.reclaimableFilter);
   const setReclaimableFilter = useStore((s) => s.setReclaimableFilter);
@@ -82,13 +84,10 @@ export function TripList() {
   );
   const libraryFirstLoadDone = useStore((s) => s.libraryFirstLoadDone);
   const [showMergeDialog, setShowMergeDialog] = useState(false);
-  // Bulk-delete dialog: which mode, plus a snapshot of the targeted trips
-  // captured at open time so the summary stays stable even after the
-  // store action clears the live selection on completion.
-  const [bulkMode, setBulkMode] = useState<null | "trip" | "originals">(null);
-  const [bulkTrips, setBulkTrips] = useState<Trip[]>([]);
-  const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{
+    kind: "trips" | "originals";
+    trips: Trip[];
+  } | null>(null);
 
   const selectedTrips = trips.filter((t) => selectedTripIds.has(t.id));
   const canMerge = selectedTrips.length >= 2;
@@ -100,27 +99,23 @@ export function TripList() {
     return trips.filter((t) => allow.has(t.id));
   }, [trips, reclaimableFilter, reclaimableIds]);
 
-  async function onSelectTrip(tripId: string) {
-    selectTrip(tripId);
-    const trip = useStore.getState().trips.find((t) => t.id === tripId);
-    if (!trip) return;
-
-    // GPS is now a real library cache, not a per-view calculation. The backend
-    // returns the current trip_gps row when available; otherwise it extracts
-    // once from the segment camera files, chooses the strongest usable camera
-    // source per segment, persists the stitched result, and returns it.
-    try {
-      await prepareTripGps(trip);
-    } catch (e) {
-      console.error("ensureTripGps failed:", e);
-    }
-  }
+  // Never leave hidden trips selected: merge and delete act on the whole
+  // selection, so the user must be able to see all of it.
+  useEffect(() => {
+    useStore.setState((s) => {
+      const next = keepVisible(
+        s.selectedTripIds,
+        visibleTrips.map((t) => t.id),
+      );
+      return next === s.selectedTripIds ? {} : { selectedTripIds: next };
+    });
+  }, [visibleTrips]);
 
   function onRowClick(e: React.MouseEvent, tripId: string) {
     // Shift = range from anchor; Ctrl/Cmd = toggle one into the
     // multi-selection. preventDefault stops the browser from text-selecting
     // row labels while range-clicking.
-    if (e.shiftKey) {
+    if (!managing && e.shiftKey) {
       e.preventDefault();
       toggleTripSelection(tripId, {
         range: true,
@@ -128,45 +123,15 @@ export function TripList() {
       });
       return;
     }
-    if (e.ctrlKey || e.metaKey) {
+    if (!managing && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       toggleTripSelection(tripId);
       return;
     }
-    // Plain click: open the trip and collapse any multi-selection, but
-    // keep this row as the anchor so a follow-up Shift-click ranges from
-    // here.
-    useStore.setState({
-      selectedTripIds: new Set<string>(),
-      tripSelectionAnchorId: tripId,
-    });
-    void onSelectTrip(tripId);
-  }
-
-  async function onConfirmBulkDelete() {
-    if (!bulkMode) return;
-    setBulkBusy(true);
-    setBulkError(null);
-    try {
-      const ids = bulkTrips.map((t) => t.id);
-      const result =
-        bulkMode === "trip"
-          ? await deleteTripsCompletely(ids)
-          : await deleteOriginalsForTrips(ids);
-      if (result.failures.length > 0) {
-        setBulkError(
-          `${result.failures.length} of ${ids.length} ${ids.length === 1 ? "trip" : "trips"} had files that couldn't be moved to trash`,
-        );
-        // Selection is already cleared by the action; keep the dialog open
-        // on the captured snapshot so the failure stays visible.
-        return;
-      }
-      setBulkMode(null);
-    } catch (e) {
-      setBulkError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBulkBusy(false);
-    }
+    // Plain click: open the trip and make it the anchor, so a follow-up
+    // Shift-click ranges from here. Ticked trips stay ticked.
+    useStore.setState({ tripSelectionAnchorId: tripId });
+    selectTrip(tripId);
   }
 
   if (!libraryFirstLoadDone) {
@@ -207,7 +172,15 @@ export function TripList() {
           </button>
         </div>
       )}
-      {selectedTrips.length > 0 && (
+      {!managing && selectedTrips.length === 0 && visibleTrips.length > 0 && (
+        <p
+          className="mx-2 mt-2 px-2 py-1.5 text-xs text-neutral-500"
+          title="Ctrl-click (Cmd on Mac) adds or removes one trip."
+        >
+          Tick trips to merge or delete · Shift-click for a range
+        </p>
+      )}
+      {!managing && selectedTrips.length > 0 && (
         <div className="mx-2 mt-2 rounded-md border border-sky-700 bg-sky-950/60 px-2 py-1.5 text-xs text-sky-200">
           <div className="flex items-center gap-2">
             <span className="flex-1">
@@ -241,11 +214,9 @@ export function TripList() {
               Merge
             </button>
             <button
-              onClick={() => {
-                setBulkTrips(originalsSelectable);
-                setBulkError(null);
-                setBulkMode("originals");
-              }}
+              onClick={() =>
+                setDeleting({ kind: "originals", trips: originalsSelectable })
+              }
               disabled={originalsSelectable.length === 0}
               className={clsx(
                 "rounded px-2 py-0.5 font-medium",
@@ -262,11 +233,9 @@ export function TripList() {
               Delete originals…
             </button>
             <button
-              onClick={() => {
-                setBulkTrips(selectedTrips);
-                setBulkError(null);
-                setBulkMode("trip");
-              }}
+              onClick={() =>
+                setDeleting({ kind: "trips", trips: selectedTrips })
+              }
               className="rounded bg-red-800 px-2 py-0.5 font-medium text-red-100 hover:bg-red-700"
               title="Trash originals and timelapse archives, remove the trips"
             >
@@ -283,6 +252,7 @@ export function TripList() {
         {visibleTrips.map((trip) => {
           const active = trip.id === selectedTripId;
           const archive = trip.archiveOnly === true;
+          const eventCount = trip.segments.filter((s) => s.isEvent).length;
           const selected = selectedTripIds.has(trip.id);
           const archiveBytes = archive
             ? tripTimelapseBytes(trip.id, timelapseJobs)
@@ -301,15 +271,38 @@ export function TripList() {
                     : "text-neutral-300 hover:bg-neutral-800",
                   // Multi-selected trips get a sky-blue ring so the user
                   // can see the group selection at a glance while scrolling.
-                  selected && "ring-1 ring-inset ring-sky-500",
+                  selected && !managing && "ring-1 ring-inset ring-sky-500",
                 )}
               >
+                <label
+                  className={clsx(
+                    "flex cursor-pointer select-none self-stretch py-2.5 pl-2 pr-1",
+                    managing && "invisible",
+                    selectedTrips.length === 0 &&
+                      "opacity-40 transition-opacity focus-within:opacity-100 group-hover:opacity-100",
+                  )}
+                  title="Select this trip (Shift-click for a range)"
+                >
+                  <input
+                    type="checkbox"
+                    className="self-start"
+                    checked={selected}
+                    aria-label={`Select trip ${formatTripStart(trip.startTime)}`}
+                    onChange={(e) => {
+                      const { shiftKey } = e.nativeEvent as MouseEvent;
+                      toggleTripSelection(trip.id, {
+                        range: shiftKey,
+                        order: visibleTrips.map((t) => t.id),
+                      });
+                    }}
+                  />
+                </label>
                 <button
                   onClick={(e) => onRowClick(e, trip.id)}
-                  className="flex-1 select-none px-3 py-2 text-left text-sm"
+                  className="min-w-0 flex-1 select-none py-2 pl-1 pr-3 text-left text-sm"
                 >
-                  <div className="flex items-center gap-2 pr-7 font-medium">
-                    <span>{formatTripStart(trip.startTime)}</span>
+                  <div className="flex flex-wrap items-center gap-x-2 pr-7 font-medium">
+                    <span className="whitespace-nowrap">{formatTripStart(trip.startTime)}</span>
                     {archive && (
                       <span
                         className="rounded-sm bg-amber-900/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200"
@@ -326,20 +319,22 @@ export function TripList() {
                         Timelapse {timelapseCoverage}/{TOTAL_TIMELAPSE_TUPLES}
                       </span>
                     )}
-                    {selected && (
-                      <span
-                        className="rounded-sm bg-sky-900/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200"
-                        title="Selected"
-                      >
-                        ✓
-                      </span>
-                    )}
                   </div>
                   <div className="text-xs text-neutral-500">
                     {archive
                       ? `Timelapse only · ${formatBytes(archiveBytes)}`
                       : `${trip.segments.length} ${trip.segments.length === 1 ? "segment" : "segments"} · ${formatDuration(trip)} · ${formatBytes(originalsBytes)}`}
                   </div>
+                  {eventCount > 0 && (
+                    <div className="text-xs text-amber-400">
+                      {eventCount} event {eventCount === 1 ? "clip" : "clips"}
+                    </div>
+                  )}
+                  {undeleted[trip.id] && (
+                    <div className="text-xs text-red-400" title={undeleted[trip.id]}>
+                      Couldn&apos;t delete everything
+                    </div>
+                  )}
                   <TripBadges tripId={trip.id} />
                 </button>
                 <div className="absolute right-1 top-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
@@ -357,16 +352,14 @@ export function TripList() {
           onClose={() => setShowMergeDialog(false)}
         />
       )}
-      {bulkMode && bulkTrips.length > 0 && (
-        <BulkDeleteTripsDialog
-          trips={bulkTrips}
-          mode={bulkMode}
-          busy={bulkBusy}
-          errorMessage={bulkError}
-          onCancel={() => {
-            if (!bulkBusy) setBulkMode(null);
-          }}
-          onConfirm={() => void onConfirmBulkDelete()}
+      {deleting && (
+        <ConfirmDeleteDialog
+          kind={deleting.kind}
+          items={deleting.trips.map((trip) => ({
+            trip,
+            segments: trip.segments,
+          }))}
+          onClose={() => setDeleting(null)}
         />
       )}
     </>

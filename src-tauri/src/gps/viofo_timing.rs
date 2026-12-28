@@ -119,8 +119,12 @@ mod tests {
     #[test]
     fn filename_generations_share_the_same_gps_time_anchor() {
         let utc = dt(2025, 7, 6, 18, 20, 3);
-        for name in ["2025_0706_201953_F.MP4", "2025_0706_201953_000123F.MP4",
-            "2025_0706_201953_PF.MP4", "2025_0706_201953_123PF.MP4"] {
+        for name in [
+            "2025_0706_201953_F.MP4",
+            "2025_0706_201953_000123F.MP4",
+            "2025_0706_201953_PF.MP4",
+            "2025_0706_201953_123PF.MP4",
+        ] {
             assert_eq!(first_fix_delay_s(Path::new(name), utc, 180.0), Some(10.0));
         }
     }

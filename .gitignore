@@ -28,3 +28,6 @@ dist-ssr
 
 # Generated release packages and dependency notices
 /release-assets/
+
+# Output from the upstream Flatpak tooling
+flatpak/out/
