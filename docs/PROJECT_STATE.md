@@ -6,6 +6,28 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Current consolidation
+
+The owner selected a history-preserving integration from fork `develop`
+`1d4f57a7321d47f1850e0282ebaa3550c20a1034` and Upstream `main`
+`3ca204ef4ee0518aa3e27189874d779d3b6bbe09`. The [consolidation register](
+UPSTREAM_ADOPTION_PLAN.md#current-consolidation-register) pins sources, carry-over
+requirements and verification gates. See its current section before following
+historical implementation directions below.
+
+WP0 pins the baseline and separates permanent rule changes from application
+work. The policy branch retains canonical upstream CLAUDE content byte for byte
+and adds owner-defined portability and GitHub Actions rules. Dedicated branch
+pushes preserve checkpoints. Existing workflows only publish on a push to
+`main`; branch checkpoints do not dispatch tests or packages. No version
+or stable promotion is proposed at this checkpoint.
+
+WP1 is pending full conflict resolution and ancestry proof. WP2 must establish
+GPS generation, archive extras and write safety before testing migrated data.
+Reuse the completed upstream A229 Pro acceptance, PR29 merge and earlier
+extraction measurements as scoped evidence. Fork 0.14.2 and 0.15 candidates
+remain separate. No new runtime or installer validation is claimed here.
+
 ## Current upstream/GPS25 work (2026-12-27)
 
 This section supersedes historical pending-PR instructions below. Owner requirements
