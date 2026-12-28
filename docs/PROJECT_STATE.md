@@ -22,11 +22,25 @@ pushes preserve checkpoints. Existing workflows only publish on a push to
 `main`; branch checkpoints do not dispatch tests or packages. No version
 or stable promotion is proposed at this checkpoint.
 
-WP1 is pending full conflict resolution and ancestry proof. WP2 must establish
-GPS generation, archive extras and write safety before testing migrated data.
-Reuse the completed upstream A229 Pro acceptance, PR29 merge and earlier
-extraction measurements as scoped evidence. Fork 0.14.2 and 0.15 candidates
-remain separate. No new runtime or installer validation is claimed here.
+WP1 resolves the pinned merge on the integration working branch.
+The merge keeps fork distribution identity and release workflows. It adopts
+upstream camera formats, progressive per-clip reads, Manage/delete coverage
+and Linux renderer configuration, with fork layout, direct seek and archive
+extensions on top. See the [integration notes](
+UPSTREAM_ADOPTION_PLAN.md#first-merged-integration-candidate).
+
+The consolidation uses GPS parser generation 9, which leaves both previous
+generations readable while requiring a fresh complete decode before they
+count as current. Failed reads leave the previous trip GPS untouched. A
+mixed trip can preview newly read sections while its persisted route stays
+intact until every source is available. The archive data format is still
+schema 13 plus the existing fork extensions.
+
+WP2 through WP7 still require archive-copy and real Ubuntu acceptance before
+promotion. Existing upstream A229 Pro acceptance, PR29 and extraction
+measurements remain scoped evidence. Fork 0.14.2 and 0.15 candidates stay
+separate. No release, installer upgrade or hardware acceptance is implied by
+this merge.
 
 ## Current upstream/GPS25 work (2026-12-27)
 

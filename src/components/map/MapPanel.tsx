@@ -9,6 +9,7 @@ import { VehicleMarker } from "./VehicleMarker";
 import { TrackPolyline } from "./TrackPolyline";
 import { SpeedReadout } from "../hud/SpeedReadout";
 import { HeadingReadout } from "../hud/HeadingReadout";
+import { allGpsRead } from "../../utils/loadGps";
 import { computeTripTime } from "../../utils/tripTime";
 import "leaflet/dist/leaflet.css";
 
@@ -153,14 +154,23 @@ interface Props {
   onSeekTripTime: (time: number) => void;
 }
 
+function loadingText(progress: { done: number; total: number } | null) {
+  return progress
+    ? `Reading GPS: ${progress.done} of ${progress.total} clips`
+    : "Loading GPS…";
+}
+
 function GpsMissingRibbon({
   gpsPoints,
   interpolationTime,
   activeSegment,
+  loading,
 }: {
   gpsPoints: GpsPoint[];
   interpolationTime: number;
   activeSegment: Segment | null;
+  /** What to say while GPS is still being read, or null when it all was. */
+  loading: string | null;
 }) {
   const interp = useMemo(
     () =>
@@ -168,6 +178,13 @@ function GpsMissingRibbon({
     [gpsPoints, interpolationTime, activeSegment],
   );
 
+  if (loading) {
+    return (
+      <div className="pointer-events-none absolute left-0 right-0 top-0 z-[1000] bg-neutral-900/80 px-3 py-1 text-center text-xs text-neutral-200">
+        {loading}
+      </div>
+    );
+  }
   if (!activeSegment) return null;
 
   const noGps = gpsPoints.length === 0;
@@ -187,6 +204,7 @@ function GpsMissingRibbon({
 export function MapPanel({ activeSegment, onSeekTripTime }: Props) {
   const gpsByFile = useStore((s) => s.gpsByFile);
   const tripGpsByTrip = useStore((s) => s.tripGpsByTrip);
+  const gpsProgress = useStore((s) => s.gpsProgress);
   const loadedTripId = useStore((s) => s.loadedTripId);
   const trips = useStore((s) => s.trips);
   const currentTime = useStore((s) => s.currentTime);
@@ -202,9 +220,7 @@ export function MapPanel({ activeSegment, onSeekTripTime }: Props) {
   // MapPanel picks the right pair once and propagates it.
   const trip = trips.find((t) => t.id === loadedTripId);
   const isTiered = sourceMode !== "original";
-  const concatTime = isTiered
-    ? computeTripTime(trip, activeSegmentId, currentTime, sourceMode, activeSpeedCurve)
-    : 0;
+  const concatTime = computeTripTime(trip, activeSegmentId, currentTime, sourceMode, activeSpeedCurve);
 
   const tripGpsPoints: GpsPoint[] = useMemo(() => {
     const trip = trips.find((t) => t.id === loadedTripId);
@@ -309,6 +325,11 @@ export function MapPanel({ activeSegment, onSeekTripTime }: Props) {
   // silently fail to paint until you click away and back). The
   // "No GPS data" caption renders on top instead of replacing it.
   const hasTripGps = tripGpsPoints.length > 0;
+  // "No GPS data" is only true once every clip was read.
+  const loading =
+    gpsProgress || (trip && !allGpsRead(trip, gpsByFile))
+      ? loadingText(gpsProgress)
+      : null;
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-md">
@@ -321,29 +342,45 @@ export function MapPanel({ activeSegment, onSeekTripTime }: Props) {
       >
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <MapResizeObserver />
-        {hasTripGps && <TrackPolyline points={tripGpsPoints} currentTripTime={concatTime} onSeekTripTime={onSeekTripTime} />}
+        {hasTripGps && (
+          <TrackPolyline
+            points={tripGpsPoints}
+            cameraKind={activeSegment?.cameraKind ?? "generic"}
+            currentTripTime={concatTime}
+            onSeekTripTime={onSeekTripTime}
+          />
+        )}
         {hasTripGps && (
           <VehicleMarker
             gpsPoints={consumerGpsPoints}
             tripGpsPoints={tripGpsPoints}
             interpolationTime={consumerInterpTime}
             activeSegment={activeSegment}
+            reading={loading !== null}
           />
         )}
       </MapContainer>
 
-      {hasTripGps && <div className="pointer-events-none absolute left-3 top-3 z-[1000] rounded bg-black/60 px-2 py-1 text-[10px] text-neutral-200">Click route to seek video</div>}
+      {hasTripGps && (
+        <div className="pointer-events-none absolute left-3 top-3 z-[1000] rounded bg-black/60 px-2 py-1 text-[10px] text-neutral-200">
+          Click route to seek video
+        </div>
+      )}
+      {/* Covers the map, which has no place to show yet. */}
       {!hasTripGps && (
-        <div className="pointer-events-none absolute inset-0 z-[1000] flex items-center justify-center bg-neutral-900/70 text-xs text-neutral-400">
-          Loading GPS…
+        <div className="pointer-events-none absolute inset-0 z-[1000] flex items-center justify-center bg-neutral-900 p-3 text-center text-sm text-neutral-200">
+          {loading ?? "No GPS data for this trip"}
         </div>
       )}
 
-      <GpsMissingRibbon
-        gpsPoints={consumerGpsPoints}
-        interpolationTime={consumerInterpTime}
-        activeSegment={activeSegment}
-      />
+      {hasTripGps && (
+        <GpsMissingRibbon
+          gpsPoints={consumerGpsPoints}
+          interpolationTime={consumerInterpTime}
+          activeSegment={activeSegment}
+          loading={loading}
+        />
+      )}
 
       {activeSegment && <MiltonaDebugButton segment={activeSegment} />}
 

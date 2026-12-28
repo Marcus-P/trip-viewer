@@ -29,6 +29,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::error::AppError;
+use crate::timelapse::gpu_gate::{GpuGate, RunError};
 use crate::timelapse::speed_curve::{self, CurveSegment};
 use crate::timelapse::types::{Channel, Decoder, FfmpegCapabilities, Tier};
 use crate::timelapse::CancelFlag;
@@ -293,8 +294,7 @@ fn probe_encoder_profiles(path: &str, encoder: Encoder, device: Option<&str>, de
 fn decoder_format(log: &str) -> Option<&str> {
     log.lines().filter_map(|line| line.split("Format ").nth(1)
         .and_then(|tail| tail.strip_suffix(" chosen by get_format().")))
-        .filter(|value| value.len() <= 64 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
-        .last()
+        .rfind(|value| value.len() <= 64 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
 }
 
 fn decoder_verified(log: &str, decoder: Decoder) -> bool {
@@ -516,6 +516,7 @@ fn apply_decode_flags_tuned(cmd: &mut Command, encoder: Encoder, device: Option<
 #[derive(Clone)]
 pub struct EncodeArgs<'a> {
     /// Shared completed stream-copy inputs; independent of tier/encoder choice.
+    pub gpu_gate: Option<&'a GpuGate<'a>>,
     pub prepared_sources: Option<&'a super::prepared_source::PreparedSources>,
     pub ffmpeg_path: &'a str,
     pub vaapi_device: Option<&'a str>,
@@ -610,6 +611,7 @@ pub fn encode_trip_channel(
     }
 
     let tmp_args = EncodeArgs {
+        gpu_gate: args.gpu_gate,
         prepared_sources: args.prepared_sources,
         ffmpeg_path: args.ffmpeg_path,
         vaapi_device: args.vaapi_device,
@@ -781,7 +783,7 @@ fn encode_single_shot(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Path
     apply_decode_flags_tuned(&mut cmd, args.encoder, args.decoder_device.or(args.vaapi_device), profile, args.filter_threads);
 
     cmd.arg("-i")
-        .arg(&source_path)
+        .arg(source_path)
         .arg("-filter_complex")
         .arg(&filter)
         .arg("-map")
@@ -792,7 +794,9 @@ fn encode_single_shot(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Path
 
     cmd.arg(args.output_path);
 
-    let result = run_ffmpeg_with_cancel(cmd, cancel, reporter(args, "encoding", output_seconds(args)));
+    let result = run_encode(
+        cmd, args.encoder, args.gpu_gate, cancel, reporter(args, "encoding", output_seconds(args)),
+    );
 
     match result {
         Ok(()) => Ok(args.output_path.to_path_buf()),
@@ -826,7 +830,7 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
     // ("hw_frames_ctx must be set" / -22). Clamp every window's seek+len
     // to the real source so that can never happen. Probe failure → no
     // clamp (treat as unbounded; preserves prior behavior).
-    let source_dur = crate::metadata::mp4_probe::probe(&source_path)
+    let source_dur = crate::metadata::mp4_probe::probe(source_path)
         .map(|m| m.duration_s)
         .unwrap_or(f64::INFINITY);
 
@@ -860,7 +864,7 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
         }
         let window_path = args.scratch_dir.join(format!("__multi_window_{i}.mp4"));
         match encode_window(
-            &source_path,
+            source_path,
             seg.concat_start,
             duration,
             seg.rate,
@@ -873,6 +877,7 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
             args.processing,
             args.filter_threads,
             args.cpu_pool_threads,
+            args.gpu_gate,
             cancel,
             report.as_ref().map(|report| report.offset(output_offset)),
         ) {
@@ -1001,6 +1006,7 @@ fn encode_window(
     processing: ProcessingProfile,
     filter_threads: usize,
     cpu_pool_threads: Option<usize>,
+    gpu_gate: Option<&GpuGate<'_>>,
     cancel: &CancelFlag,
     progress: Option<Reporter>,
 ) -> Result<(), AppError> {
@@ -1034,7 +1040,7 @@ fn encode_window(
 
     cmd.arg(output);
 
-    match run_ffmpeg_with_cancel(cmd, cancel, progress) {
+    match run_encode(cmd, encoder, gpu_gate, cancel, progress) {
         Ok(()) => Ok(()),
         Err(e) => {
             if output.exists() {
@@ -1211,19 +1217,48 @@ fn run_ffmpeg_capture(
     run_ffmpeg_capture_poll(cmd, cancel, timeout, progress, Duration::from_millis(500))
 }
 
+fn run_encode(
+    mut cmd: Command,
+    encoder: Encoder,
+    gate: Option<&GpuGate<'_>>,
+    cancel: &CancelFlag,
+    progress: Option<Reporter>,
+) -> Result<(), AppError> {
+    if progress.is_some() {
+        cmd.args(["-progress", "pipe:1"]);
+    }
+    let mut launch = || {
+        run_ffmpeg_child(&mut cmd, cancel, None, progress.clone(), Duration::from_millis(500))
+            .map(|_| ())
+    };
+    if let Some(gate) = gate.filter(|_| encoder == Encoder::HevcNvenc) {
+        gate.run(cancel, launch)
+    } else {
+        Ok(launch()?)
+    }
+}
+
 fn run_ffmpeg_capture_poll(
     mut cmd: Command, cancel: &CancelFlag, timeout: Option<Duration>, progress: Option<Reporter>, poll: Duration,
 ) -> Result<Vec<u8>, AppError> {
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     if progress.is_some() {
         cmd.args(["-progress", "pipe:1"]);
+    }
+    Ok(run_ffmpeg_child(&mut cmd, cancel, timeout, progress, poll)?)
+}
+
+fn run_ffmpeg_child(
+    cmd: &mut Command, cancel: &CancelFlag, timeout: Option<Duration>, progress: Option<Reporter>, poll: Duration,
+) -> Result<Vec<u8>, RunError> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    if progress.is_some() {
         cmd.stdout(Stdio::piped());
     }
     let started = Instant::now();
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| AppError::Internal(format!("failed to spawn ffmpeg: {e}")))?;
+        .map_err(|e| RunError::Other(AppError::Internal(format!("failed to spawn ffmpeg: {e}"))))?;
 
     const STDERR_TAIL_BYTES: usize = 64 * 1024;
     let stderr_handle = child
@@ -1248,16 +1283,16 @@ fn run_ffmpeg_capture_poll(
             Ok(Some(_status)) => break (false, false),
             Ok(None) => thread::sleep(poll),
             Err(e) => {
-                return Err(AppError::Internal(format!(
-                    "error waiting on ffmpeg: {e}"
-                )));
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(RunError::Other(AppError::Internal(format!("error waiting on ffmpeg: {e}"))));
             }
         }
     };
 
     let exit_status = child
         .wait()
-        .map_err(|e| AppError::Internal(format!("ffmpeg wait failed: {e}")))?;
+        .map_err(|e| RunError::Other(AppError::Internal(format!("ffmpeg wait failed: {e}"))))?;
 
     let stderr_tail = stderr_handle
         .map(|h| h.join().unwrap_or_default())
@@ -1265,19 +1300,20 @@ fn run_ffmpeg_capture_poll(
     if let Some(handle) = progress_handle { let _ = handle.join(); }
 
     if timed_out {
-        return Err(AppError::Internal(format!("FFmpeg capability test timed out after {} seconds", timeout.map(|limit| limit.as_secs()).unwrap_or(0))));
+        return Err(RunError::Other(AppError::Internal(format!("FFmpeg capability test timed out after {} seconds", timeout.map(|limit| limit.as_secs()).unwrap_or(0)))));
     }
 
     if cancelled {
-        return Err(AppError::Internal("cancelled".into()));
+        return Err(RunError::Other(AppError::Internal("cancelled".into())));
     }
 
     if !exit_status.success() {
-        let stderr = String::from_utf8_lossy(&stderr_tail);
+        let stderr = String::from_utf8_lossy(&stderr_tail).into_owned();
         let tail = tail_lines(&stderr, 8);
-        return Err(AppError::Internal(format!(
-            "ffmpeg exited with {exit_status}: {tail}"
-        )));
+        return Err(RunError::Exit {
+            error: AppError::Internal(format!("ffmpeg exited with {exit_status}: {tail}")),
+            stderr,
+        });
     }
 
     Ok(stderr_tail)
@@ -1288,7 +1324,7 @@ fn run_ffmpeg_capture_poll(
 /// buffer grows past 2× the cap, it drains the front half. The
 /// amortized cost is O(total bytes read) and the steady-state memory
 /// footprint is `2 * max_bytes` regardless of how chatty the child is.
-fn drain_to_tail<R: std::io::Read>(mut reader: R, max_bytes: usize) -> Vec<u8> {
+pub(crate) fn drain_to_tail<R: std::io::Read>(mut reader: R, max_bytes: usize) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::with_capacity(max_bytes.saturating_mul(2));
     let high_water = max_bytes.saturating_mul(2).max(8192);
     let mut chunk = [0u8; 4096];
@@ -1329,10 +1365,65 @@ fn drain_to_tail<R: std::io::Read>(mut reader: R, max_bytes: usize) -> Vec<u8> {
     buf
 }
 
-fn tail_lines(s: &str, n: usize) -> String {
+pub(crate) fn tail_lines(s: &str, n: usize) -> String {
     let lines: Vec<&str> = s.lines().collect();
     let start = lines.len().saturating_sub(n);
     lines[start..].join(" | ")
+}
+
+/// Bounded read-only inventory/metadata command. Both pipes are drained to avoid
+/// deadlocks; output is capped and cancellation kills/reaps the child.
+pub(crate) fn tuning_query(mut cmd: Command, cancel: &CancelFlag, timeout: Duration) -> Result<String, AppError> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| AppError::Internal(e.to_string()))?;
+    let stdout = child.stdout.take().map(|p| thread::spawn(move || drain_to_tail(p, 128 * 1024)));
+    let stderr = child.stderr.take().map(|p| thread::spawn(move || drain_to_tail(p, 128 * 1024)));
+    let start = Instant::now();
+    let status = loop {
+        if cancel.load(Ordering::Relaxed) || start.elapsed() >= timeout {
+            let _ = child.kill(); let _ = child.wait(); break None;
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => thread::sleep(Duration::from_millis(20)),
+            Err(_) => { let _ = child.kill(); let _ = child.wait(); break None; }
+        }
+    };
+    let out = stdout.map(|h| h.join().unwrap_or_default()).unwrap_or_default();
+    let err = stderr.map(|h| h.join().unwrap_or_default()).unwrap_or_default();
+    if !status.is_some_and(|s| s.success()) { return Err(AppError::Internal("calibration query cancelled, failed or timed out".into())); }
+    Ok(format!("{}\n{}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err)))
+}
+
+/// Same finite real-source workload for every candidate, including frame
+/// transfers and encoder drain. Null output never touches archive outputs.
+#[allow(clippy::too_many_arguments)] // explicit benchmark profile and resource bounds
+pub(crate) fn benchmark(
+    path: &str, source: &Path, encoder: Encoder, profile: ProcessingProfile,
+    device: Option<&str>, decoder_device: Option<&str>, threads: usize,
+    cpu_threads: usize, cancel: &CancelFlag, timeout: Duration,
+) -> Result<Duration, AppError> {
+    use std::sync::{Arc, atomic::AtomicBool};
+    let mut cmd = ffmpeg_command(path);
+    apply_loglevel_flags(&mut cmd);
+    apply_device_flags(&mut cmd, encoder, device)?;
+    apply_decode_flags_tuned(&mut cmd, encoder, decoder_device.or(device), profile, threads);
+    cmd.args(["-loglevel", "debug", "-t", "4", "-i"]).arg(source)
+        .arg("-filter_complex").arg(speed_curve::compose_window_filter(encoder.processing_filter(profile), 8))
+        .args(["-map", "[out]", "-an", "-fps_mode", "cfr"]);
+    apply_processing_encoder_flags(&mut cmd, encoder, Some(cpu_threads), profile);
+    cmd.args(["-f", "null", "-"]);
+    let produced = Arc::new(AtomicBool::new(false));
+    let flag = produced.clone();
+    let reporter = Reporter::new(Arc::new(move |p| {
+        if p.processed_seconds > 0.0 { flag.store(true, Ordering::Relaxed); }
+    }), "calibrating", encoder.as_str(), 10.0);
+    let started = Instant::now();
+    let log = run_ffmpeg_capture_poll(cmd, cancel, Some(timeout), Some(reporter), Duration::from_millis(20))?;
+    if !produced.load(Ordering::Relaxed) || (profile.decoder.is_hardware() && !decoder_verified(&String::from_utf8_lossy(&log), profile.decoder)) {
+        return Err(AppError::Internal("calibration produced no timed output or hardware decoding was not confirmed".into()));
+    }
+    Ok(started.elapsed())
 }
 
 #[cfg(test)]
@@ -1408,7 +1499,7 @@ mod tests {
         let missing = dir.path().join("missing-ffmpeg");
         let sources = vec![dir.path().join("source.mp4").to_string_lossy().into_owned()];
         let scratch = dir.path().join("scratch");
-        let args = EncodeArgs { prepared_sources: None, ffmpeg_path: missing.to_str().unwrap(), vaapi_device: Some("/dev/dri/renderD128"),
+        let args = EncodeArgs { gpu_gate: None, prepared_sources: None, ffmpeg_path: missing.to_str().unwrap(), vaapi_device: Some("/dev/dri/renderD128"),
             decoder_device: None, filter_threads: 2, processing: ProcessingProfile { decoder: Decoder::Vaapi, software_scale: false, gpu_scale: None },
             source_paths: &sources, output_path: &output, tier: Tier::Tier8x, channel: Channel::Front,
             encoder: Encoder::HevcVaapi, curve: &[], scratch_dir: &scratch, cpu_pool_threads: Some(1),
@@ -1757,59 +1848,4 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(3));
     }
 
-}
-
-
-/// Bounded read-only inventory/metadata command. Both pipes are drained to avoid
-/// deadlocks; output is capped and cancellation kills/reaps the child.
-pub(crate) fn tuning_query(mut cmd: Command, cancel: &CancelFlag, timeout: Duration) -> Result<String, AppError> {
-    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| AppError::Internal(e.to_string()))?;
-    let stdout = child.stdout.take().map(|p| thread::spawn(move || drain_to_tail(p, 128 * 1024)));
-    let stderr = child.stderr.take().map(|p| thread::spawn(move || drain_to_tail(p, 128 * 1024)));
-    let start = Instant::now();
-    let status = loop {
-        if cancel.load(Ordering::Relaxed) || start.elapsed() >= timeout {
-            let _ = child.kill(); let _ = child.wait(); break None;
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) => thread::sleep(Duration::from_millis(20)),
-            Err(_) => { let _ = child.kill(); let _ = child.wait(); break None; }
-        }
-    };
-    let out = stdout.map(|h| h.join().unwrap_or_default()).unwrap_or_default();
-    let err = stderr.map(|h| h.join().unwrap_or_default()).unwrap_or_default();
-    if !status.is_some_and(|s| s.success()) { return Err(AppError::Internal("calibration query cancelled, failed or timed out".into())); }
-    Ok(format!("{}\n{}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err)))
-}
-
-/// Same finite real-source workload for every candidate, including frame
-/// transfers and encoder drain. Null output never touches archive outputs.
-pub(crate) fn benchmark(
-    path: &str, source: &Path, encoder: Encoder, profile: ProcessingProfile,
-    device: Option<&str>, decoder_device: Option<&str>, threads: usize,
-    cpu_threads: usize, cancel: &CancelFlag, timeout: Duration,
-) -> Result<Duration, AppError> {
-    use std::sync::{Arc, atomic::AtomicBool};
-    let mut cmd = ffmpeg_command(path);
-    apply_loglevel_flags(&mut cmd);
-    apply_device_flags(&mut cmd, encoder, device)?;
-    apply_decode_flags_tuned(&mut cmd, encoder, decoder_device.or(device), profile, threads);
-    cmd.args(["-loglevel", "debug", "-t", "4", "-i"]).arg(source)
-        .arg("-filter_complex").arg(speed_curve::compose_window_filter(encoder.processing_filter(profile), 8))
-        .args(["-map", "[out]", "-an", "-fps_mode", "cfr"]);
-    apply_processing_encoder_flags(&mut cmd, encoder, Some(cpu_threads), profile);
-    cmd.args(["-f", "null", "-"]);
-    let produced = Arc::new(AtomicBool::new(false));
-    let flag = produced.clone();
-    let reporter = Reporter::new(Arc::new(move |p| {
-        if p.processed_seconds > 0.0 { flag.store(true, Ordering::Relaxed); }
-    }), "calibrating", encoder.as_str(), 10.0);
-    let started = Instant::now();
-    let log = run_ffmpeg_capture_poll(cmd, cancel, Some(timeout), Some(reporter), Duration::from_millis(20))?;
-    if !produced.load(Ordering::Relaxed) || (profile.decoder.is_hardware() && !decoder_verified(&String::from_utf8_lossy(&log), profile.decoder)) {
-        return Err(AppError::Internal("calibration produced no timed output or hardware decoding was not confirmed".into()));
-    }
-    Ok(started.elapsed())
 }

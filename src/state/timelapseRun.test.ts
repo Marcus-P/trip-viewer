@@ -4,7 +4,7 @@ import { useStore } from "./store";
 
 vi.mock("../ipc/timelapse", async (original) => ({
   ...await original<typeof import("../ipc/timelapse")>(),
-  startTimelapse: vi.fn().mockResolvedValue(undefined),
+  startTimelapse: vi.fn().mockResolvedValue({ gpuFellBack: false }),
 }));
 
 beforeEach(() => {

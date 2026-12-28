@@ -1,9 +1,14 @@
 //! GPS extraction — dispatches to a brand-specific decoder based on
 //! `CameraKind` since each dashcam stores GPS in its own proprietary layout.
 
+pub(crate) mod cache;
 pub mod mai70;
+pub(crate) mod mai70_log;
 pub mod miltona;
+mod mp4_samples;
+pub mod progressive;
 pub mod shenshu;
+pub mod thinkware;
 pub mod validation;
 pub mod viofo;
 pub mod viofo_timing;
@@ -16,7 +21,9 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(test)]
+use std::time::Instant;
 use tauri::State;
 
 /// Bump when GPS decoders change semantics so previously archived GPS becomes
@@ -37,7 +44,9 @@ use tauri::State;
 ///     segment when the embedded UTC cadence itself proves local continuity.
 /// v8: caches trip GPS for ordinary playback and can choose a healthy sibling
 ///     camera as the GPS source for each segment instead of assuming Front.
-pub const GPS_PARSER_VERSION: i32 = 8;
+/// v9: consolidates upstream's complete cached reads with fork source
+///      selection. Earlier rows are still readable, including without media.
+pub const GPS_PARSER_VERSION: i32 = 9;
 
 /// A single path plus the camera brand the scanner identified for it. The
 /// frontend builds one of these per segment (by pairing each master channel's
@@ -77,6 +86,118 @@ pub async fn extract_gps(path: String, camera_kind: CameraKind) -> Result<Vec<Gp
     extract_for_kind(Path::new(&path), camera_kind)
 }
 
+#[derive(Clone)]
+enum Decoded {
+    Other(Vec<GpsPoint>),
+    /// Points with their UTC, which the check between clips needs.
+    Viofo(Vec<viofo::TimedGpsPoint>),
+}
+
+impl Decoded {
+    fn into_points(self) -> Vec<GpsPoint> {
+        match self {
+            Decoded::Other(points) => points,
+            Decoded::Viofo(points) => points.into_iter().map(|p| p.point).collect(),
+        }
+    }
+}
+
+/// Read one clip completely, or fail. Goes through the cache.
+fn decode_complete(request: &GpsRequest) -> Result<Decoded, AppError> {
+    let path = Path::new(&request.path);
+    let kind = if request.camera_kind == CameraKind::Generic && is_viofo_path(path) {
+        CameraKind::Viofo
+    } else {
+        request.camera_kind
+    };
+    let key = cache::key(path, kind);
+    let decoded = match key.as_ref().and_then(cache::get) {
+        Some(decoded) => decoded,
+        None => {
+            let decoded = match kind {
+                CameraKind::Viofo => Decoded::Viofo(viofo::extract_video_timed(path)?),
+                CameraKind::WolfBox | CameraKind::Generic => Decoded::Other(shenshu::extract_complete(path)?),
+                CameraKind::Mai70 => Decoded::Other(mai70::extract_complete(path)?),
+                CameraKind::Thinkware => Decoded::Other(thinkware::extract_complete(path)?),
+                CameraKind::Miltona => {
+                    Decoded::Other(extract_tolerant(path, kind)?)
+                }
+            };
+            if let Some(key) = &key {
+                cache::put(key, &decoded);
+            }
+            decoded
+        }
+    };
+    with_camera_log(path, kind, decoded)
+}
+
+/// For playback: a damaged clip yields the points before the damage.
+fn decode_live(request: &GpsRequest) -> Result<Decoded, AppError> {
+    let (path, kind) = (Path::new(&request.path), request.camera_kind);
+    decode_complete(request).or_else(|_| {
+        with_camera_log(path, kind, Decoded::Other(extract_tolerant(path, kind)?))
+    })
+}
+
+/// Some 70mai cameras keep GPS in a log beside the clips. That isn't cached,
+/// because the log can arrive after the clip.
+fn with_camera_log(path: &Path, kind: CameraKind, decoded: Decoded) -> Result<Decoded, AppError> {
+    match decoded {
+        Decoded::Other(points) if kind == CameraKind::Mai70 && points.is_empty() => {
+            Ok(Decoded::Other(mai70_log::points_for_clip(path)?))
+        }
+        decoded => Ok(decoded),
+    }
+}
+
+/// Read every clip completely, in order. Each clip that can't be read is an
+/// error of its own, so callers never mistake it for a clip without GPS.
+pub(crate) fn extract_clips(requests: &[GpsRequest]) -> Vec<Result<Vec<GpsPoint>, AppError>> {
+    extract_clips_with(requests, decode_complete)
+}
+
+fn extract_clips_with(
+    requests: &[GpsRequest],
+    decode: impl Fn(&GpsRequest) -> Result<Decoded, AppError> + Sync,
+) -> Vec<Result<Vec<GpsPoint>, AppError>> {
+    let (mut clips, errors): (Vec<Decoded>, Vec<Option<AppError>>) = requests
+        .par_iter()
+        .map(|request| match decode(request) {
+            Ok(clip) => (clip, None),
+            Err(e) => {
+                let e = format!("GPS read failed for {}: {e}", request.path);
+                (Decoded::Other(vec![]), Some(AppError::Internal(e)))
+            }
+        })
+        .unzip();
+    validate_boundaries(requests, &mut clips);
+    clips
+        .into_iter()
+        .zip(errors)
+        .map(|(clip, error)| match error {
+            Some(e) => Err(e),
+            None => Ok(clip.into_points()),
+        })
+        .collect()
+}
+
+/// Validate adjacent VIOFO boundaries before discarding UTC evidence. Clips
+/// must be in recording order.
+fn validate_boundaries(requests: &[GpsRequest], clips: &mut [Decoded]) {
+    for index in 0..clips.len().saturating_sub(1) {
+        let (left, right) = clips.split_at_mut(index + 1);
+        if let (Decoded::Viofo(left), Decoded::Viofo(right)) = (&mut left[index], &mut right[0]) {
+            viofo::validate_boundary(
+                &requests[index].path,
+                left,
+                &requests[index + 1].path,
+                right,
+            );
+        }
+    }
+}
+
 /// Internal batch representation. VIOFO keeps its embedded UTC until the whole
 /// selected trip has been decoded so a terminal record can be checked against
 /// the first trustworthy records of the next segment. Other camera paths remain
@@ -91,20 +212,46 @@ enum BatchGps {
 }
 
 fn extract_batch_item(path: &str, camera_kind: CameraKind) -> BatchGps {
-    let path_obj = Path::new(path);
-    if matches!(camera_kind, CameraKind::Generic) && is_viofo_path(path_obj) {
-        let timed = extract_viofo_timed(path_obj).unwrap_or_default();
-        BatchGps::Viofo {
-            file_path: path.to_string(),
-            timed,
-        }
-    } else {
-        let points = extract_for_kind(path_obj, camera_kind).unwrap_or_default();
-        BatchGps::Plain(GpsBatchItem {
-            file_path: path.to_string(),
-            points,
-        })
+    let request = GpsRequest { path: path.into(), camera_kind };
+    decoded_batch(path, decode_live(&request).unwrap_or_else(|_| Decoded::Other(vec![])))
+}
+
+pub(crate) fn extract_complete_trip_gps(
+    segments: &[TripGpsSegmentSource],
+) -> Result<Vec<GpsPoint>, AppError> {
+    extract_trip_gps_segments(segments, |_, segment| select_complete_segment(segment), |_, _| {})
+}
+
+fn decoded_batch(path: &str, decoded: Decoded) -> BatchGps {
+    match decoded {
+        Decoded::Viofo(timed) => BatchGps::Viofo { file_path: path.into(), timed },
+        Decoded::Other(points) => BatchGps::Plain(GpsBatchItem { file_path: path.into(), points }),
     }
+}
+
+/// An empty successful GPS read is meaningful. An unreadable candidate can
+/// be replaced by a complete usable sibling, but never by an empty result.
+fn select_complete_segment(segment: &TripGpsSegmentSource) -> Result<BatchGps, AppError> {
+    if segment.paths.is_empty() {
+        return Err(AppError::Internal("No usable GPS source for segment".into()));
+    }
+    let reads = bounded_gps_map(&segment.paths, |path| {
+        let request = GpsRequest { path: path.clone(), camera_kind: segment.camera_kind };
+        decode_complete(&request).map(|points| decoded_batch(path, points))
+    });
+    let mut error = None;
+    let items = reads.into_iter().filter_map(|read| match read {
+        Ok(item) => Some(item),
+        Err(failure) => {
+            error = Some(failure);
+            None
+        }
+    });
+    let best = best_segment_gps(items, segment.duration_s);
+    if batch_quality(&best, segment.duration_s).0 > 0 {
+        return Ok(best);
+    }
+    error.map_or(Ok(best), Err)
 }
 
 fn batch_quality(item: &BatchGps, duration_s: f64) -> (usize, i64) {
@@ -155,6 +302,7 @@ pub enum TripGpsProgress {
 /// Extract and stitch one trip while allowing each segment to pick the camera
 /// file with the strongest usable GPS trace. Candidate order is the tie-breaker,
 /// so a healthy canonical Front remains preferred when all cameras are equal.
+#[cfg(test)]
 pub(crate) fn extract_best_trip_gps_with_progress(
     segments: &[TripGpsSegmentSource],
     mut progress: impl FnMut(usize, usize),
@@ -265,6 +413,7 @@ fn bounded_gps_map<T: Sync, R: Send>(items: &[T], read: impl Fn(&T) -> R + Sync 
     }
 }
 
+#[cfg(test)]
 fn select_segment_gps_parallel(
     segment: &TripGpsSegmentSource,
     extract: impl Fn(&str, CameraKind) -> BatchGps + Sync + Send,
@@ -367,7 +516,7 @@ pub async fn ensure_trip_gps(
                 &trip_id,
                 &segments,
                 work,
-                |segment| select_segment_gps_parallel(segment, extract_batch_item),
+                select_complete_segment,
                 |completed, mut updates| {
                     restore_archived_progress(work, &mut updates);
                     if let Some(channel) = &on_progress {
@@ -411,7 +560,7 @@ fn extract_trip_gps_checkpointed(
         trip_id,
         requests,
         work,
-        |segment| select_segment_gps(segment, &mut extract),
+        |segment| Ok(select_segment_gps(segment, &mut extract)),
         progress,
     )
 }
@@ -421,7 +570,7 @@ fn extract_trip_gps_checkpointed_using(
     trip_id: &str,
     requests: &[TripGpsSegmentRequest],
     work: &GpsWork,
-    mut select: impl FnMut(&TripGpsSegmentSource) -> BatchGps,
+    mut select: impl FnMut(&TripGpsSegmentSource) -> Result<BatchGps, AppError>,
     progress: impl FnMut(usize, Vec<TripGpsSegmentUpdate>),
 ) -> Result<Vec<GpsPoint>, AppError> {
     use crate::db::gps_segment_checkpoints as checkpoints;
@@ -458,7 +607,10 @@ fn extract_trip_gps_checkpointed_using(
                     Err(e) => eprintln!("GPS checkpoint invalid; re-extracting segment: {e}"),
                 }
             }
-            let item = select(segment);
+            if !work.available[index] {
+                return Ok(best_segment_gps([], segment.duration_s));
+            }
+            let item = select(segment)?;
             let mut stored = item.clone();
             let path = batch_path_mut(&mut stored);
             *path = crate::media_health::stored_path(Path::new(path), db.archive_root());
@@ -558,76 +710,61 @@ fn ensure_trip_gps_unlocked(
     mut extract: impl FnMut(&GpsWork) -> Result<Vec<GpsPoint>, AppError>,
 ) -> Result<Vec<GpsPoint>, AppError> {
     for attempt in 0..3 {
-        let preparation = {
+        let (preparation, stored_segments) = {
             let conn = db
                 .lock()
                 .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-            prepare_trip_gps(
-                &conn,
-                db.archive_root(),
-                trip_id,
-                segments,
-                force && attempt == 0,
-            )?
+            (
+                prepare_trip_gps(&conn, db.archive_root(), trip_id, segments, force && attempt == 0)?,
+                crate::timelapse::worker::trip_segment_info_from_conn(&conn, db.archive_root(), trip_id)?,
+            )
         };
         let work = match preparation {
             GpsPreparation::Cached(points) => return Ok(points),
             GpsPreparation::Extract(work) => work,
         };
         let points = extract(&work)?;
-        let conn = db
-            .lock()
-            .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-        // Health or fingerprints may change while parsing. Never publish a
-        // result under provenance that no longer describes its input files.
-        if trip_gps_sources(&conn, db.archive_root(), segments)?.0 != work.signature {
+        let mut conn = db.lock().map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if crate::timelapse::worker::trip_segment_info_from_conn(&tx, db.archive_root(), trip_id)?
+            != stored_segments
+        {
+            return Err(AppError::Internal("Trip changed during GPS extraction; select it again".into()));
+        }
+        if trip_gps_sources(&tx, db.archive_root(), segments)?.0 != work.signature {
             continue;
         }
-        return persist_trip_gps(&conn, trip_id, work, points);
+        let points = persist_trip_gps_rows(&tx, trip_id, work, points)?;
+        tx.commit()?;
+        return Ok(points);
     }
     Err(AppError::Internal(
         "GPS sources changed during preparation; select the trip again to retry".into(),
     ))
 }
 
-fn persist_trip_gps(
+fn persist_trip_gps_rows(
     conn: &rusqlite::Connection,
     trip_id: &str,
     work: GpsWork,
-    mut points: Vec<GpsPoint>,
+    points: Vec<GpsPoint>,
 ) -> Result<Vec<GpsPoint>, AppError> {
     use crate::db::trip_gps;
     let GpsWork {
         signature,
-        sources,
         available,
         cached,
+        ..
     } = work;
-    // Preserve archived spans in mixed trips too. Empty/no-GPS segments still
-    // contribute their duration, so later segments keep their trip time axis.
-    if let Some(cached) = cached {
-        let mut cursor = 0.0;
-        for (index, source) in sources.iter().enumerate() {
-            let end = cursor + source.duration_s;
-            if !available[index] {
-                points.retain(|p| p.t_offset_s < cursor || p.t_offset_s >= end);
-                points.extend(
-                    cached
-                        .iter()
-                        .filter(|p| p.t_offset_s >= cursor && p.t_offset_s < end)
-                        .cloned(),
-                );
-            }
-            cursor = end;
-        }
-        points.sort_by(|a, b| a.t_offset_s.total_cmp(&b.t_offset_s));
+    // A changed segment layout can move the time offsets of archived spans.
+    // Keep the entire saved route until every source can be read again.
+    if available.iter().any(|exists| !exists) {
+        return Ok(cached.unwrap_or(points));
     }
     // Atomically publish both payload and provenance; a failed statement must
     // not leave a new payload carrying an old signature.
-    let tx = conn.unchecked_transaction()?;
-    trip_gps::upsert(&tx, trip_id, &points, GPS_PARSER_VERSION)?;
-    trip_gps::set_source_signature(&tx, trip_id, &signature)?;
-    tx.commit()?;
+    trip_gps::upsert(conn, trip_id, &points, GPS_PARSER_VERSION)?;
+    trip_gps::set_source_signature(conn, trip_id, &signature)?;
     Ok(points)
 }
 
@@ -643,7 +780,7 @@ fn ensure_trip_gps_cached(
         GpsPreparation::Cached(points) => Ok(points),
         GpsPreparation::Extract(work) => {
             let points = extract_best_trip_gps_with_progress(&work.sources, |_, _| {});
-            persist_trip_gps(conn, trip_id, work, points)
+            persist_trip_gps_rows(conn, trip_id, work, points)
         }
     }
 }
@@ -751,44 +888,6 @@ fn is_viofo_path(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn extract_viofo_timed(path: &Path) -> Result<Vec<viofo::TimedGpsPoint>, AppError> {
-    if viofo::is_parking_path(path) {
-        return Ok(viofo::parking_location(viofo::extract_timed(path, None)?));
-    }
-    // The consistency validator needs the clip's measured duration only as an
-    // upper bound on how far apart two UTC records from this same MP4 can be.
-    // It does not use the filename clock or infer any timezone.
-    let started = Instant::now();
-    let duration_s = crate::metadata::mp4_probe::probe(path)?.duration_s;
-    gps_timing(path, "metadata", started.elapsed(), 0);
-    let mut timed = viofo::extract_timed(path, Some(duration_s))?;
-    let Some(first_gps_utc) = timed.first().map(|item| item.utc) else {
-        return Ok(timed);
-    };
-
-    // Synchronization with the local camera clock remains a separate concern
-    // from data validation. For now keep the existing best-effort civil-offset
-    // inference, but feed it the first observation that survived consistency
-    // validation so malformed raw records cannot become the timing anchor.
-    match viofo_timing::first_fix_delay_s(path, first_gps_utc, duration_s) {
-        Some(delay_s) if delay_s > 0.0 => {
-            for item in &mut timed {
-                item.point.t_offset_s += delay_s;
-            }
-        }
-        _ => {}
-    }
-
-    Ok(timed)
-}
-
-fn extract_viofo(path: &Path) -> Result<Vec<GpsPoint>, AppError> {
-    Ok(extract_viofo_timed(path)?
-        .into_iter()
-        .map(|item| item.point)
-        .collect())
-}
-
 /// Validate only directly adjacent VIOFO batch entries. TripList submits the
 /// selected trip's segment masters in segment order. Empty GPS segments are not
 /// skipped here: without observations on both sides there is no boundary proof.
@@ -829,70 +928,10 @@ fn validate_viofo_boundary(
     right_path: &str,
     right: &mut Vec<viofo::TimedGpsPoint>,
 ) {
-    if left.len() < 2 || right.len() < 2 || !boundary_has_local_utc_continuity(left, right) {
-        return;
-    }
-
-    let left_last = left.len() - 1;
-    let points = [&left[left_last - 1], &left[left_last], &right[0], &right[1]];
-    let observations: Vec<validation::GpsObservation> = points
-        .iter()
-        .enumerate()
-        .map(|(source_order, item)| boundary_observation(item, source_order))
-        .collect();
-    let validated = validation::validate(&observations, validation::ValidationContext::default());
-
-    let drop_left = !validated[1].usable_timed_position();
-    let drop_right = !validated[2].usable_timed_position();
-
-    if drop_left {
-        left.pop();
-        eprintln!(
-            "viofo gps: boundary validation excluded terminal route point in {left_path} using UTC evidence from {right_path}"
-        );
-    }
-    if drop_right {
-        right.remove(0);
-        eprintln!(
-            "viofo gps: boundary validation excluded initial route point in {right_path} using UTC evidence from {left_path}"
-        );
-    }
+    viofo::validate_boundary(left_path, left, right_path, right);
 }
 
-fn boundary_observation(
-    item: &viofo::TimedGpsPoint,
-    source_order: usize,
-) -> validation::GpsObservation {
-    // A zero speed is valid data, but after the first validation pass it can
-    // also be the neutral UI fallback for an unusable speed/heading field. Do
-    // not use such a value as an independent cross-file witness. This only
-    // weakens the boundary proof; it never rejects a route point by itself.
-    let moving = item.point.speed_mps > 0.0;
-    validation::GpsObservation {
-        source_order,
-        time_ms: Some(item.utc.and_utc().timestamp_millis()),
-        latitude: Some(item.point.lat),
-        longitude: Some(item.point.lon),
-        speed_mps: moving.then_some(item.point.speed_mps),
-        heading_deg: moving.then_some(item.point.heading_deg),
-    }
-}
-
-fn boundary_has_local_utc_continuity(
-    left: &[viofo::TimedGpsPoint],
-    right: &[viofo::TimedGpsPoint],
-) -> bool {
-    let left_times: Vec<i64> = left
-        .iter()
-        .map(|item| item.utc.and_utc().timestamp_millis())
-        .collect();
-    let right_times: Vec<i64> = right
-        .iter()
-        .map(|item| item.utc.and_utc().timestamp_millis())
-        .collect();
-    boundary_times_are_locally_continuous(&left_times, &right_times)
-}
-
+#[cfg(test)]
 fn boundary_times_are_locally_continuous(left: &[i64], right: &[i64]) -> bool {
     if left.len() < 2 || right.len() < 2 {
         return false;
@@ -917,29 +956,31 @@ fn boundary_times_are_locally_continuous(left: &[i64], right: &[i64]) -> bool {
     }
 }
 
+#[cfg(test)]
 fn positive_time_gap(a: i64, b: i64) -> Option<i64> {
     b.checked_sub(a).filter(|gap| *gap > 0)
 }
 
 pub fn extract_for_kind(path: &Path, kind: CameraKind) -> Result<Vec<GpsPoint>, AppError> {
+    let request = GpsRequest {
+        path: path.to_string_lossy().into_owned(),
+        camera_kind: kind,
+    };
+    decode_live(&request).map(Decoded::into_points)
+}
+
+fn extract_tolerant(path: &Path, kind: CameraKind) -> Result<Vec<GpsPoint>, AppError> {
     match kind {
         CameraKind::WolfBox => shenshu::extract(path),
         CameraKind::Miltona => miltona::extract(path),
-        // Thinkware: no GPS decoder (the sample we have contains no GPS
-        // data at all). If a GPS-equipped Thinkware model turns up, add a
-        // decoder and flip `CameraKind::gps_supported` for that variant.
-        CameraKind::Thinkware => Ok(vec![]),
+        CameraKind::Thinkware => thinkware::extract(path),
         CameraKind::Mai70 => mai70::extract(path),
-        // VIOFO is currently represented by the persisted Generic enum value
-        // to avoid a DB/frontend migration. Distinguish it by its specific
-        // A229-family filename before using the historical generic fallback.
-        CameraKind::Generic => {
-            if is_viofo_path(path) {
-                extract_viofo(path)
-            } else {
-                shenshu::extract(path)
-            }
-        }
+        CameraKind::Viofo => viofo::extract_video(path),
+        // Generic fallback: try Wolf Box's decoder as a best-guess since
+        // the ShenShu meta-track layout is the only one we know, but log
+        // that we're guessing. Often this will just return an empty vec.
+        CameraKind::Generic if is_viofo_path(path) => viofo::extract_video(path),
+        CameraKind::Generic => shenshu::extract(path),
     }
 }
 
@@ -983,7 +1024,7 @@ mod tests {
             GPS_PARSER_VERSION,
         )
         .unwrap();
-        crate::db::trip_gps::set_source_signature(&conn, "trip", &signature).unwrap();
+        crate::db::trip_gps::set_source_signature(conn, "trip", &signature).unwrap();
     }
 
     #[test]
@@ -1059,6 +1100,26 @@ mod tests {
         let after = trip_gps_sources(&conn, root.path(), &segments).unwrap();
         assert_eq!(before.0, after.0);
         assert_eq!(before.1[0].paths, after.1[0].paths);
+    }
+
+    #[test]
+    fn legacy_fork_cache_stays_readable_when_complete_refresh_fails() {
+        let root = tempfile::tempdir().unwrap();
+        let (db, segments) = cache_fixture(root.path());
+        let before = {
+            let conn = db.lock().unwrap();
+            seed_cached(&conn, root.path(), &segments);
+            conn.execute("UPDATE trip_gps SET parser_version = 8 WHERE trip_id = 'trip'", []).unwrap();
+            crate::db::trip_gps::load(&conn, "trip").unwrap().unwrap()
+        };
+        let result = ensure_trip_gps_unlocked(&db, "trip", &segments, false, |work| {
+            assert!(work.cached.is_some());
+            Err(AppError::Internal("incomplete read".into()))
+        });
+        assert!(result.is_err());
+        let conn = db.lock().unwrap();
+        assert_eq!(crate::db::trip_gps::load(&conn, "trip").unwrap().unwrap(), before);
+        assert!(!crate::db::trip_gps::has_current(&conn, "trip", GPS_PARSER_VERSION).unwrap());
     }
 
     #[test]
@@ -1295,7 +1356,7 @@ mod tests {
     }
 
     #[test]
-    fn checkpoints_resume_after_db_reopen_without_reparsing_completed_or_gpsless_segments() {
+    fn checkpoints_resume_after_db_reopen_without_publishing_a_missing_span() {
         let root = tempfile::tempdir().unwrap();
         let (db, requests) = checkpoint_fixture(root.path());
         let mut work = pending_work(&db, &requests);
@@ -1357,13 +1418,9 @@ mod tests {
             vec![1.0, 21.0]
         );
         assert_eq!(completed.get(), 3);
-        assert_eq!(
-            crate::db::trip_gps::load(&db.lock().unwrap(), "trip")
-                .unwrap()
-                .unwrap()
-                .len(),
-            2
-        );
+        assert!(crate::db::trip_gps::load(&db.lock().unwrap(), "trip")
+            .unwrap()
+            .is_none());
     }
 
     #[test]
@@ -1552,8 +1609,8 @@ mod tests {
             now
         };
         std::thread::scope(|scope| {
-            let a = scope.spawn(|| bounded_gps_map(&[0, 1, 2], &decode));
-            let b = scope.spawn(|| bounded_gps_map(&[0, 1, 2], &decode));
+            let a = scope.spawn(|| bounded_gps_map(&[0, 1, 2], decode));
+            let b = scope.spawn(|| bounded_gps_map(&[0, 1, 2], decode));
             assert_eq!(a.join().unwrap().len(), 3);
             assert_eq!(b.join().unwrap().len(), 3);
         });
@@ -1626,7 +1683,7 @@ mod tests {
             "trip",
             &requests,
             &work,
-            |source| select_segment_gps_parallel(source, |path, _| fake_batch(path, 1.0)),
+            |source| Ok(select_segment_gps_parallel(source, |path, _| fake_batch(path, 1.0))),
             |_, _| {},
         )
         .unwrap();
@@ -1834,4 +1891,63 @@ mod tests {
         assert_eq!(left.len(), 3);
         assert_eq!(right.len(), 2);
     }
+}
+
+#[cfg(test)]
+mod complete_read_tests {
+    use super::*;
+
+    fn request(path: &str, camera_kind: CameraKind) -> GpsRequest {
+        GpsRequest { path: path.into(), camera_kind }
+    }
+
+    fn point(lat: f64) -> GpsPoint {
+        GpsPoint {
+            t_offset_s: 1.25,
+            lat,
+            lon: 3.0,
+            speed_mps: 4.0,
+            heading_deg: 5.0,
+            altitude_m: 6.0,
+            fix_ok: true,
+        }
+    }
+
+    #[test]
+    fn clips_keep_their_order_and_a_failed_one_is_an_error_of_its_own() {
+        let requests = [
+            request("1", CameraKind::Mai70),
+            request("bad", CameraKind::WolfBox),
+            request("empty", CameraKind::Thinkware),
+            request("2", CameraKind::Generic),
+        ];
+        let clips = extract_clips_with(&requests, |r| match r.path.as_str() {
+            "bad" => Err(AppError::Internal("read failed".into())),
+            "empty" => Ok(Decoded::Other(vec![])),
+            lat => Ok(Decoded::Other(vec![point(lat.parse().unwrap())])),
+        });
+        assert_eq!(clips[0].as_ref().unwrap(), &[point(1.0)]);
+        assert!(clips[1].as_ref().unwrap_err().to_string().contains("bad"));
+        assert!(clips[2].as_ref().unwrap().is_empty());
+        assert_eq!(clips[3].as_ref().unwrap(), &[point(2.0)]);
+    }
+
+    #[test]
+    fn a_missing_file_is_an_error_for_every_camera() {
+        for kind in [CameraKind::Viofo, CameraKind::WolfBox, CameraKind::Mai70] {
+            assert!(extract_clips(&[request("missing.mp4", kind)])[0].is_err());
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn write_gps_free_fixture(path: &Path) {
+    let config = mp4::Mp4Config {
+        major_brand: "isom".parse().unwrap(),
+        minor_version: 0,
+        compatible_brands: vec!["isom".parse().unwrap()],
+        timescale: 1000,
+    };
+    let mut writer = mp4::Mp4Writer::write_start(std::fs::File::create(path).unwrap(), &config).unwrap();
+    writer.write_end().unwrap();
 }

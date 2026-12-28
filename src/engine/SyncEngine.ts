@@ -97,6 +97,8 @@ export class SyncEngine {
    *  speed transition can never restart playback after the user pressed Pause
    *  or selected another speed. */
   private transportGeneration = 0;
+  private startPending = false;
+  private pendingSeeks = new Set<() => void>();
   private cleanups: Array<() => void> = [];
   private watchdogState: WeakMap<HTMLVideoElement, WatchdogEntry> =
     new WeakMap();
@@ -166,6 +168,10 @@ export class SyncEngine {
 
     const tick: VideoFrameRequestCallback = (_now, meta) => {
       if (this.disposed) return;
+      if (this.pauseIntentional || this.master.seeking) {
+        this.master.requestVideoFrameCallback(tick);
+        return;
+      }
 
       const masterT = meta.mediaTime;
       const store = useStore.getState();
@@ -214,9 +220,16 @@ export class SyncEngine {
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
+    ++this.transportGeneration;
+    this.startPending = false;
+    this.pauseIntentional = true;
+    for (const finish of this.pendingSeeks) finish();
     for (const fn of this.cleanups) fn();
     this.cleanups = [];
+    this.master.pause();
+    this.slaves.forEach((s) => s.pause());
     // Drop any gap overlays this engine set so a stale black panel
     // doesn't linger after teardown / before the next engine paints.
     const store = useStore.getState();
@@ -236,7 +249,7 @@ export class SyncEngine {
     if (!this.slaveCurves.some((c) => c && c.length > 0)) return;
 
     const tick = () => {
-      if (this.disposed) return;
+      if (this.disposed || this.pauseIntentional || this.master.seeking) return;
       if (this.master.readyState < 1) return;
       const concatT = fileToConcat(this.master.currentTime, masterCurve);
       const store = useStore.getState();
@@ -381,13 +394,7 @@ export class SyncEngine {
     const onPause = () => {
       if (this.disposed || this.pauseIntentional) return;
       if (this.playIntent && m.paused && !m.ended) {
-        m.play().then(() => {
-          this.slaves.forEach((s, i) => {
-            // Leave gap-held slaves paused — see play().
-            if (this.slaveInGap[i]) return;
-            if (s.paused && !s.ended) s.play().catch(() => {});
-          });
-        }).catch(() => {});
+        if (!this.startPending) void this.play();
       }
     };
     m.addEventListener("pause", onPause);
@@ -444,7 +451,7 @@ export class SyncEngine {
   private attachStallWatchdog(): void {
     if (!ENABLE_STALL_WATCHDOG) return;
     const handle = setInterval(() => {
-      if (this.disposed) return;
+      if (this.disposed || this.pauseIntentional || this.startPending) return;
       if (!useStore.getState().isPlaying) return;
       this.checkOne(this.master, "master");
       for (let i = 0; i < this.slaves.length; i++) {
@@ -457,7 +464,7 @@ export class SyncEngine {
   private checkOne(v: HTMLVideoElement, label: string): void {
     // A paused / ended / not-yet-buffered video is not "stalled" —
     // forget any prior reading so the next live state starts fresh.
-    if (v.paused || v.ended || v.readyState < 2) {
+    if (v.paused || v.ended || v.seeking || v.readyState < 2) {
       this.watchdogState.delete(v);
       return;
     }
@@ -532,35 +539,14 @@ export class SyncEngine {
         }
       })
       .finally(() => {
-        if (isMaster) this.pauseIntentional = false;
+        if (
+          isMaster &&
+          generation === this.transportGeneration &&
+          !this.disposed
+        ) {
+          this.pauseIntentional = false;
+        }
       });
-  }
-
-  private waitForPendingSeek(video: HTMLVideoElement): Promise<void> {
-    if (!video.seeking) return Promise.resolve();
-    return new Promise((resolve) => {
-      let settled = false;
-      const finish = (reason?: string) => {
-        if (settled) return;
-        settled = true;
-        globalThis.clearTimeout(timeout);
-        video.removeEventListener("seeked", onSeeked);
-        video.removeEventListener("error", onError);
-        video.removeEventListener("emptied", onEmptied);
-        if (reason) console.warn(`[sync] seek wait ended via ${reason}`);
-        resolve();
-      };
-      const onSeeked = () => finish();
-      const onError = () => finish("media error");
-      const onEmptied = () => finish("media emptied");
-      const timeout = globalThis.setTimeout(
-        () => finish(`${SEEK_WAIT_TIMEOUT_MS}ms timeout`),
-        SEEK_WAIT_TIMEOUT_MS,
-      );
-      video.addEventListener("seeked", onSeeked);
-      video.addEventListener("error", onError);
-      video.addEventListener("emptied", onEmptied);
-    });
   }
 
   private waitForPendingSeeks(videos: HTMLVideoElement[]): Promise<void[]> {
@@ -646,7 +632,7 @@ export class SyncEngine {
     // await the canonical master; a slow slave must not leave the UI stuck on
     // "Play" while playback is visibly continuing.
     const slaveStarts = this.slaves.map((s, i) => {
-      if (this.slaveInGap[i]) return Promise.resolve();
+      if (this.slaveInGap[i] || s.seeking) return Promise.resolve();
       return s.play().catch((e) => {
         if (!(e instanceof DOMException && e.name === "AbortError")) {
           console.warn("[sync] slave play() rejected:", e);
@@ -674,7 +660,31 @@ export class SyncEngine {
     }
   }
 
+  private waitForPendingSeek(video: HTMLVideoElement): Promise<void> {
+    if (!video.seeking) return Promise.resolve();
+    return new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timeout);
+        video.removeEventListener("seeked", finish);
+        video.removeEventListener("error", finish);
+        video.removeEventListener("emptied", finish);
+        this.pendingSeeks.delete(finish);
+        resolve();
+      };
+      // A broken channel must not hold transport indefinitely. If it is still
+      // seeking afterwards, leave it to the existing slave reconciler.
+      const timeout = setTimeout(finish, SEEK_WAIT_TIMEOUT_MS);
+      video.addEventListener("seeked", finish);
+      video.addEventListener("error", finish);
+      video.addEventListener("emptied", finish);
+      this.pendingSeeks.add(finish);
+    });
+  }
+
   async play(): Promise<void> {
+    if (this.disposed) return;
+    for (const finish of this.pendingSeeks) finish();
+    this.startPending = true;
     const generation = ++this.transportGeneration;
     this.playIntent = true;
     this.pauseIntentional = false;
@@ -689,7 +699,10 @@ export class SyncEngine {
       // Pause→Play is a synchronization barrier for slaves only. The master is
       // the audible/canonical clock and remains the anchor.
       this.resyncToMaster(speed, false);
-      await this.waitForPendingSeeks(this.slaves);
+      await this.waitForPendingSeeks([this.master, ...this.slaves]);
+      if (this.master.seeking && generation === this.transportGeneration && !this.disposed) {
+        throw new Error("Video seek did not complete");
+      }
       if (generation !== this.transportGeneration || this.disposed) return;
 
       await this.startAll();
@@ -705,11 +718,15 @@ export class SyncEngine {
       useStore.getState().setError(
         e instanceof Error ? e.message : "playback failed",
       );
+    } finally {
+      if (generation === this.transportGeneration) this.startPending = false;
     }
   }
 
   pause(): void {
     ++this.transportGeneration;
+    this.startPending = false;
+    for (const finish of this.pendingSeeks) finish();
     this.playIntent = false;
     this.pauseIntentional = true;
     // Flip UI state first so every control immediately agrees with the user's

@@ -7,6 +7,7 @@ import {
 import { FfmpegConfig } from "../timelapse/FfmpegConfig";
 import { GeneralSettings } from "./GeneralSettings";
 import { PlayerSettings } from "./PlayerSettings";
+import { SettingsView } from "./SettingsView";
 
 interface Props {
   open: boolean;
@@ -85,7 +86,10 @@ export function SettingsDialog({
           id={`settings-panel-${section}`}
           aria-labelledby={`settings-tab-${section}`}
         >
-          {section === "player" && <PlayerSettings />}
+          {section === "player" && (<>
+            <PlayerSettings />
+            {/Linux/i.test(globalThis.navigator?.userAgent ?? "") && <SettingsView embedded />}
+          </>)}
           {section === "general" && <GeneralSettings />}
           {section === "timelapse" && <>
             <FfmpegConfig embedded onClose={onClose} />

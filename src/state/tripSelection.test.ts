@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useStore } from "./store";
 
-const originalsAction = useStore.getState().deleteOriginalsForTrip;
-const completeAction = useStore.getState().deleteTripCompletely;
-beforeEach(() => useStore.setState({ selectedTripIds: new Set(), tripSelectionAnchorId: null }));
-afterEach(() => useStore.setState({ deleteOriginalsForTrip: originalsAction, deleteTripCompletely: completeAction }));
+const initial = useStore.getState();
+beforeEach(() => useStore.setState({
+  trips: [],
+  selectedTripIds: new Set(),
+  tripSelectionAnchorId: null,
+  undeleted: {},
+}));
+afterEach(() => useStore.setState({
+  deleteClips: initial.deleteClips,
+  trips: initial.trips,
+  undeleted: initial.undeleted,
+}));
 it("adds a shift range in visible order while preserving an existing selection", () => {
   useStore.getState().toggleTripSelection("outside");
   useStore.getState().toggleTripSelection("c");
@@ -22,22 +30,33 @@ it("toggles only the clicked row when the range anchor is filtered out", () => {
   useStore.getState().toggleTripSelection("b");
   expect([...useStore.getState().selectedTripIds]).toEqual(["hidden"]);
 });
-for (const mode of ["originals", "complete"] as const) {
-  it(`${mode} bulk deletion stays sequential and reports partial/exception failures`, async () => {
-    let finish!: () => void;
-    const remove = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ failures: [] }); }))
-      .mockResolvedValueOnce({ failures: [{ message: "permission denied" }] })
-      .mockRejectedValueOnce(new Error("offline"));
-    if (mode === "originals") useStore.setState({ deleteOriginalsForTrip: remove });
-    else useStore.setState({ deleteTripCompletely: remove });
-    useStore.setState({ selectedTripIds: new Set(["a", "b", "c"]), tripSelectionAnchorId: "a" });
-    const action = mode === "originals" ? useStore.getState().deleteOriginalsForTrips : useStore.getState().deleteTripsCompletely;
-    const result = action(["a", "b", "c"]);
-    expect(remove.mock.calls).toEqual([["a"]]);
-    finish();
-    expect(await result).toEqual({ failures: [{ tripId: "b", message: "permission denied" }, { tripId: "c", message: "offline" }] });
-    expect(remove.mock.calls).toEqual([["a"], ["b"], ["c"]]);
-    expect(useStore.getState().selectedTripIds.size).toBe(0);
-    expect(useStore.getState().tripSelectionAnchorId).toBeNull();
+it("deletes originals sequentially and keeps failed trips selected", async () => {
+  let finish!: () => void;
+  const remove = vi.fn()
+    .mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ failures: [] });
+    }))
+    .mockResolvedValueOnce({ failures: [{ path: "b.mp4", message: "permission denied" }] })
+    .mockRejectedValueOnce(new Error("offline"));
+  const trips = ["a", "b", "c"].map(id => ({
+    id, segments: [{ id }], startTime: "", endTime: "",
+    cameraKind: "generic" as const, gpsSupported: false, archiveOnly: false,
+  }));
+  useStore.setState({
+    trips: trips as typeof initial.trips,
+    deleteClips: remove,
+    selectedTripIds: new Set(["a", "b", "c"]),
+    tripSelectionAnchorId: "a",
   });
-}
+  const result = useStore.getState().deleteOriginalsForTrips(["a", "b", "c"], true);
+  expect(remove.mock.calls).toEqual([[["a"], true]]);
+  finish();
+  expect(await result).toEqual({
+    failures: [
+      { path: "b.mp4", message: "permission denied" },
+      { path: "", message: "offline" },
+    ],
+  });
+  expect(remove.mock.calls).toEqual([[["a"], true], [["b"], true], [["c"], true]]);
+  expect([...useStore.getState().selectedTripIds]).toEqual(["b", "c"]);
+});

@@ -280,6 +280,7 @@ fn measure(
 /// Calibrate before production work starts, under the batch's shared deadline.
 /// Measurements include startup/transfer/drain costs. Short samples are a
 /// practical estimate, not a guarantee of the global optimum on every input.
+#[allow(clippy::too_many_arguments)] // stateless calibration inputs and callbacks
 pub fn select(
     path: &str,
     source: &Path,

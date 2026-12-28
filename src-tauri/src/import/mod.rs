@@ -32,6 +32,10 @@ pub struct ImportState {
 }
 
 impl ImportState {
+    pub fn is_running(&self) -> bool {
+        self.running.load(Ordering::SeqCst)
+    }
+
     pub fn new() -> Self {
         Self {
             cancel_flag: Arc::new(AtomicBool::new(false)),
@@ -260,7 +264,8 @@ pub async fn resolve_unknowns(
 ///
 /// `wipe_eligible` controls whether the wipe phase may run on a source
 /// after staging completes. SD-card import passes `true` (the wipe is
-/// the whole point — free the card after verified copy). Folder import
+/// the whole point — free the card after verified copy, by deleting only the
+/// files that were copied). Folder import
 /// passes `false` (the user keeps the original folder; we never touch
 /// it). The wipe is *additionally* gated on `all_verified`, the cancel
 /// flag, and `source.read_only`, regardless of `wipe_eligible`.
@@ -378,6 +383,7 @@ fn process_source(
         files_staged: 0,
         bytes_staged: 0,
         source_wiped: false,
+        files_left: 0,
         read_only: source.read_only,
         videos_moved: 0,
         photos_moved: 0,
@@ -391,13 +397,38 @@ fn process_source(
     };
 
     // Phase 1: Stage
-    let manifest = match stage::stage_source(source, root_path, cancel_flag, app, logger) {
+    // An SD card's settings and other files stay on the card, so only
+    // footage is copied. A folder import offers every file.
+    let footage_only = wipe_eligible;
+    let (manifest, files_left) = match stage::stage_source(
+        source,
+        root_path,
+        footage_only,
+        cancel_flag,
+        app,
+        logger,
+    ) {
         Ok(m) => m,
         Err(e) => {
             result.error = Some(e.to_string());
             return result;
         }
     };
+
+    if wipe_eligible {
+        result.files_left = files_left;
+    }
+
+    // Before anything is deleted, and even without new clips: the camera
+    // overwrites its log, and it may hold routes of clips imported earlier.
+    let gps_saved = save_gps_logs(Path::new(&source.path), root_path, app, logger);
+    if let Err(e) = &gps_saved {
+        let kept = if wipe_eligible { " Nothing was removed from the card." } else { "" };
+        logger.warn(&format!("Saving the GPS log failed: {e}"));
+        result
+            .warnings
+            .push(format!("The camera's GPS log couldn't be saved: {e}.{kept}"));
+    }
 
     if manifest.is_empty() {
         result.no_files = true;
@@ -411,14 +442,20 @@ fn process_source(
     let all_verified = manifest.iter().all(|e| e.verified);
     if wipe_eligible
         && all_verified
+        && gps_saved.is_ok()
         && !cancel_flag.load(Ordering::Relaxed)
         && !source.read_only
     {
-        match wipe::wipe_source(source, cancel_flag, app, logger) {
-            Ok(()) => result.source_wiped = true,
+        match wipe::wipe_source(source, &manifest, cancel_flag, app, logger) {
+            Ok(0) => result.source_wiped = true,
+            Ok(n) => result.warnings.push(format!(
+                "{n} imported files couldn't be removed from the card. They were copied and checked first, so nothing is lost."
+            )),
             Err(e) => {
-                logger.warn(&format!("Wipe failed: {e}"));
-                result.warnings.push(format!("Wipe failed: {e}"));
+                logger.warn(&format!("Removing imported files failed: {e}"));
+                result
+                    .warnings
+                    .push(format!("Removing imported files from the card failed: {e}"));
             }
         }
     } else if wipe_eligible && source.read_only {
@@ -463,6 +500,29 @@ fn process_source(
     }
 
     result
+}
+
+/// Add the camera's GPS log, if it keeps one, to the archive.
+fn save_gps_logs(
+    source: &Path,
+    root_path: &Path,
+    app: &tauri::AppHandle,
+    logger: &mut ImportLogger,
+) -> Result<(), AppError> {
+    use tauri::Manager;
+    let Some(rows) = crate::gps::mai70_log::save_logs(source, root_path)? else {
+        return Ok(());
+    };
+    logger.info(&format!("Saved the camera's GPS log: {rows} new rows"));
+    if rows > 0 {
+        if let Ok(db) = crate::archive::require_db(&app.state::<crate::archive::ArchiveSlot>()) {
+            let conn = db
+                .lock()
+                .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+            crate::db::trip_gps::mark_empty_mai70_stale(&conn)?;
+        }
+    }
+    Ok(())
 }
 
 /// Emit unknowns to frontend and block until decisions arrive via channel.
@@ -571,6 +631,7 @@ fn error_result(msg: String, log_path: Option<String>) -> ImportResult {
             files_staged: 0,
             bytes_staged: 0,
             source_wiped: false,
+            files_left: 0,
             read_only: false,
             videos_moved: 0,
             photos_moved: 0,
@@ -593,6 +654,7 @@ fn cancelled_result(source: &ImportSource) -> SourceResult {
         files_staged: 0,
         bytes_staged: 0,
         source_wiped: false,
+        files_left: 0,
         read_only: source.read_only,
         videos_moved: 0,
         photos_moved: 0,

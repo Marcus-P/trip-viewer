@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { GpsPoint } from "../../types/model";
-import { routeRuns, routeSeekTime } from "./routeSeek";
+import { routeRuns } from "./routeContinuity";
+import { routeSeekTime } from "./routeSeek";
 import { seekTripTime } from "../../utils/tripTime";
 import type { Trip } from "../../types/model";
 const p = (time: number, x: number, y = 0): GpsPoint => ({ tOffsetS: time, lat: y, lon: x, speedMps: 1, headingDeg: 0, altitudeM: 0, fixOk: true });

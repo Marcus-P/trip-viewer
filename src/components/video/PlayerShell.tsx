@@ -23,7 +23,7 @@ import { KeyboardShortcuts } from "../controls/KeyboardShortcuts";
 import { TransportControls } from "../controls/TransportControls";
 import { DriftHud } from "../hud/DriftHud";
 import { MapPanel } from "../map/MapPanel";
-import { SegmentTagBar } from "../review/SegmentTagBar";
+import { SegmentTagBar } from "../manage/SegmentTagBar";
 import { Timeline } from "../timeline/Timeline";
 import { getLayoutPreferences, saveLayoutPreferences, subscribeLayoutPreferences } from "../../settings/layout";
 import { WelcomePanel } from "../welcome/WelcomePanel";
@@ -55,6 +55,7 @@ export function PlayerShell() {
   // VideoGrid. Stable across renders so useSyncEngine's deps array doesn't
   // churn. Keyed by channel label so it works for any channel count.
   const channelRefs = useRef<Map<string, HTMLVideoElement | null>>(new Map());
+  const toggleAllFullscreenRef = useRef<(() => void) | null>(null);
   const shouldAutoPlay = useRef(false);
   const pendingSeekRef = useRef<number | null>(null);
   // Media failures are scoped to the current source/segment. A failed camera
@@ -713,6 +714,11 @@ export function PlayerShell() {
     }
   }, [trip, sourceMode, timelapseJobs, activeSegmentId, onSourceChange]);
 
+  const toggleAllFullscreen = useCallback(
+    () => toggleAllFullscreenRef.current?.(),
+    [],
+  );
+
   // No trip loaded — render the orientation panel instead of an empty
   // VideoGrid + MapPanel (which used to leave a "No GPS data" dead
   // column on the right and shift the layout once a trip arrived).
@@ -755,6 +761,7 @@ export function PlayerShell() {
           channelRefs={channelRefs}
           activeSegment={activeSegmentForVideo}
           syncMasterLabel={syncMasterLabel}
+          toggleAllFullscreenRef={toggleAllFullscreenRef}
           onChannelMediaError={handleChannelMediaError}
           onChannelMediaRecovered={handleChannelMediaRecovered}
         />
@@ -763,7 +770,7 @@ export function PlayerShell() {
       </div>
       {!gpsSupported && activeSegmentForUi && (
         <div className="border-t border-neutral-800 bg-neutral-950 px-4 py-1 text-xs text-neutral-500">
-          This camera model doesn&rsquo;t record GPS data.
+          This clip has no GPS data.
         </div>
       )}
       {fullscreenKind === "dashboard" && (
@@ -781,8 +788,8 @@ export function PlayerShell() {
           <Timeline onSeekTripTime={seekToTripTime} />
         </div>
       </div>
-      <div hidden={fullscreenKind === "video"}><TransportControls engine={engine} onSourceChange={onSourceChange} /></div>
-      <KeyboardShortcuts engine={engine} />
+      <div hidden={fullscreenKind === "video"}><TransportControls engine={engine} onSourceChange={onSourceChange} onAllFullscreen={toggleAllFullscreen} /></div>
+      <KeyboardShortcuts engine={engine} onAllFullscreen={toggleAllFullscreen} />
     </div>
   );
 }

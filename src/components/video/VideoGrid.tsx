@@ -12,6 +12,7 @@ import { ChannelPanel } from "./ChannelPanel";
 import { OverlayHandles } from "./OverlayHandles";
 import type { CameraLayoutController } from "./useCameraLayout";
 import { overlayBackground, overlayPanelFor } from "../../settings/overlayLayout";
+import { useWindowFullscreen } from "./useWindowFullscreen";
 import { useStore } from "../../state/store";
 import { videoSrcFor } from "../../utils/videoSrc";
 import {
@@ -65,6 +66,7 @@ interface Props {
   /** Current SyncEngine clock/master label. May differ from the canonical
    *  front channel after a per-camera decode failure. */
   syncMasterLabel: string | null;
+  toggleAllFullscreenRef: MutableRefObject<(() => void) | null>;
   onChannelMediaError?: (
     label: string,
     message: string,
@@ -84,6 +86,7 @@ export function VideoGrid({
   channelRefs,
   activeSegment,
   syncMasterLabel,
+  toggleAllFullscreenRef,
   onChannelMediaError,
   onChannelMediaRecovered,
 }: Props) {
@@ -94,6 +97,8 @@ export function VideoGrid({
   const gridRef = useRef<HTMLDivElement | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const initialLayout = useRef(getLayoutPreferences()).current;
+  const nativeFullscreen = useWindowFullscreen();
+  const useNativeFullscreen = /Linux/i.test(navigator.userAgent);
   const [fullscreenStack, setFullscreenStack] = useState<FullscreenStack>([]);
   const fullscreenStackRef = useRef<FullscreenStack>([]);
   const fullscreenView = currentFullscreenView(fullscreenStack);
@@ -205,6 +210,20 @@ export function VideoGrid({
       );
     }
   }, [timelineHeightPx]);
+
+  useEffect(() => {
+    toggleAllFullscreenRef.current = () => { void toggleDashboardFullscreen(); };
+    return () => { toggleAllFullscreenRef.current = null; };
+  });
+
+  useEffect(() => {
+    if (useNativeFullscreen && !nativeFullscreen.active && fullscreenStackRef.current.length > 0) {
+      fullscreenStackRef.current = [];
+      setFullscreenStack([]);
+      setContextMenu(null);
+      resyncPlayback();
+    }
+  }, [nativeFullscreen.active, useNativeFullscreen]);
 
   // Browser Escape (or any external fullscreen exit) clears the whole logical
   // stack. Normal in-app transitions never nest Fullscreen API elements; they
@@ -421,6 +440,12 @@ export function VideoGrid({
     if (!viewingArea) return;
 
     // Self-heal if browser fullscreen was lost before its event reached us.
+    if (useNativeFullscreen) {
+      commitFullscreenStack(openFullscreenView(fullscreenStackRef.current, target));
+      if (!nativeFullscreen.active) nativeFullscreen.toggle();
+      resyncPlayback();
+      return;
+    }
     const browserHasViewer = document.fullscreenElement === viewingArea;
     const currentStack = browserHasViewer ? fullscreenStackRef.current : [];
     const next = openFullscreenView(currentStack, target);
@@ -449,6 +474,13 @@ export function VideoGrid({
 
     if (next.length > 0) {
       commitFullscreenStack(next);
+      resyncPlayback();
+      return;
+    }
+
+    if (useNativeFullscreen) {
+      if (nativeFullscreen.active) nativeFullscreen.toggle();
+      commitFullscreenStack([]);
       resyncPlayback();
       return;
     }

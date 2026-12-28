@@ -36,10 +36,10 @@ retains its own scope, date and contributor attribution.
 | S01–S02 | Fork settings, manual same-fork stable updater and feedback. Upstream native settings and signed updater. | Retain fork update and feedback destinations, installer selection and existing preferences. Compare new settings individually. |
 | I01–I03 | Stable fork identifiers and installers; upstream Flatpak/signing/macOS release choices differ. | Fork infrastructure remains the release baseline. Flatpak and changed Mac distribution are product decisions. Verify exact version/config and upgrade metadata before promotion. |
 
-A merge-tree preview confirms direct conflicts in workflow/package files,
-GPS/camera scan, the player, and timelapse. Automatically merged paths still
-require subsystem review. Both ancestries must be checked on the actual merge
-commit. The integration branch is not an acceptance build at this checkpoint.
+The pinned merge covers the 54 direct conflicts found by the initial
+merge-tree preview. The release workflow, package identity and npm version
+metadata retain their fork values. Actual runtime behavior remains subject
+to the acceptance gates below.
 
 Upstream PR29 is merged. The [December 28 A229 Pro USB-HDD acceptance](
 https://github.com/chrisl8/trip-viewer/issues/25#issuecomment-8147878102) is complete
@@ -53,6 +53,70 @@ segment seeking, route click seeking, archive load feedback, progressive route
 gaps, RO grouping/media health, then narrowly scoped timelapse pieces. Prefer
 existing upstream reader/cache work and check for maintained alternatives before
 preparing any candidate. No contribution is assigned or published here.
+
+## First merged integration candidate
+
+- P01–P06 retain the fork's transport, canonical clock, health-aware camera
+  recovery and layouts. Upstream lifecycle tests now run alongside the fork
+  suite. The Linux native fullscreen route and paused controls still need
+  hardware acceptance.
+- G01–G05 use one strict per-clip decoder/cache for archival writes and retain
+  tolerant playback reads. The fork's sibling choice and checkpoint resume
+  remain. The generation-9 refresh rejects failed extracts and preserves
+  saved tracks for missing originals. Membership is rechecked in the
+  transaction that writes a track and its provenance.
+- G06–G08 retain fork route seeking, timeline controls and bookmarks.
+  Upstream route continuity participates in rendering; seek extrapolation
+  is still limited to valid short edges.
+- A01–A06 retain metadata caching and archive-scoped checks, bring in
+  upstream Manage and deletion safeguards, and require the current path-ID
+  rebuild before persisting a scan. Legacy conversion and archive-only
+  scenarios are exercised by the native suite. Cross-version upgrade
+  behavior on a copied real archive remains an acceptance gate.
+- T01–T06 keep the fork's FFmpeg profiles and prepared sources. The upstream
+  NVIDIA headroom gate wraps encoder launches and preserves the existing
+  fallback, cleanup and progress handling. No GPU hardware retest was run.
+- S01–I03 preserve the fork settings and app/update/install identity. The
+  fork player settings expose upstream Linux renderer controls. No Flatpak,
+  installer, macOS distribution change or release is activated.
+- A07, expanded 0.14.2 timelapse recovery and RC9 archive functionality
+  remain separately pinned. An installed stable application should keep
+  using its original data and updater until a promotion is approved.
+
+### Ubuntu acceptance on a disposable copy
+
+Use Ubuntu 24.04 with the repository's [Linux development prerequisites](
+../LINUX_DEV_SETUP.md). Run the candidate from source with fresh XDG config,
+data, cache and state directories. Select a temporary archive copy with a
+short VIOFO trip and existing fork data. Copy the completed renders too if
+testing resume. Keep a second untouched copy for comparison.
+
+From an Ubuntu checkout of the exact candidate commit, start with a
+fresh profile. To verify restarting, rerun the last command in the same shell
+after closing the application.
+
+```bash
+tripProfile="$(mktemp -d)"
+export XDG_CONFIG_HOME="$tripProfile/config"
+export XDG_DATA_HOME="$tripProfile/data"
+export XDG_CACHE_HOME="$tripProfile/cache"
+export XDG_STATE_HOME="$tripProfile/state"
+npm ci
+npm exec -- tauri dev
+```
+
+1. Open the copy and confirm the trips, bookmarks and existing timelapses
+   appear again after restarting with the same temporary XDG locations.
+2. On two- and three-camera clips, test Play/Pause, a cross-segment seek,
+   pause while a seek is pending, and Linux fullscreen entry/exit. Use one
+   clip with audible audio to check that there is no echo or silence.
+3. Use a copy with one missing original to confirm previously archived GPS
+   still appears. Stop if a route or bookmark disappears or a finished
+   render is recomputed under an unfinished-only run.
+4. For a small unfinished timelapse, check the selected decode/encode
+   profile, cancel once, and verify any already completed output remains
+   playable. Linux/NVIDIA and other real hardware results should be listed
+   separately from automated fixtures.
 
 ## Historical adoption plan
 
@@ -154,8 +218,8 @@ would create a broken intermediate state.
 | --- | --- | --- |
 | R1 Linux startup | Host libva / WebKit DMABuf handling | [PR23](https://github.com/chrisl8/trip-viewer/pull/23), 3 files/+122; original @gubiq authorship retained. AppImage/runtime evidence already recorded. |
 | R2 Usable NVENC | Real encode/decode probe, deadlines, CPU fallback | [PR24](https://github.com/chrisl8/trip-viewer/pull/24), 3 files/+216/-24; independent of R1. Focused CI and freshness passed; no physical NVIDIA certification. |
-| R3 Protected indication | Existing RO/event flag visible in trip count and timeline | Main-based draft, 2 files/+10; no file protection mutation or new persistence. [Handoff](handoff/PROTECTED_INDICATORS_PR.md). |
-| R4 Playback reliability | Single audible channel, shared clock, seeks, stable fullscreen, channel-local recovery | Stable-fork source: `src/engine/SyncEngine.ts`, `VideoGrid`, `ChannelPanel`, `PlayerShell`. [Extraction proposal](handoff/PLAYBACK_REUSE_PROPOSAL.md); not yet a ready patch or a proven fix for the latest echo. Diagnose first; keep persistence and optional audio-rate policy out. |
+| R3 Protected indication | Existing RO/event flag visible in trip count and timeline | Main-based draft, 2 files/+10; no file protection mutation or new persistence. [Handoff](https://github.com/Marcus-P/trip-viewer/blob/706e67a9d4c47034241cd4f1b59c7e70c673d909/docs/handoff/PROTECTED_INDICATORS_PR.md). |
+| R4 Playback reliability | Single audible channel, shared clock, seeks, stable fullscreen, channel-local recovery | Stable-fork source: `src/engine/SyncEngine.ts`, `VideoGrid`, `ChannelPanel`, `PlayerShell`. [Extraction proposal](https://github.com/Marcus-P/trip-viewer/blob/706e67a9d4c47034241cd4f1b59c7e70c673d909/docs/handoff/PLAYBACK_REUSE_PROPOSAL.md); not yet a ready patch or a proven fix for the latest echo. Diagnose first; keep persistence and optional audio-rate policy out. |
 | T1 Prepared-source reuse | Read/prepare a camera source once for 8×/16×/60× and encoder retries | Stable 0.14.1: `timelapse/prepared_source.rs`, worker orchestration. First performance package, after agreeing its scope. Preserve job/output/curve formats. |
 | T2 Local working cache | Move temporary preparation away from the archive drive; release owned temporary files | Stable 0.14.1: prepared-source/storage modules and cache setting. Depends on T1; separate minimal configuration from the full settings redesign. RAM is used through the OS file cache, not a full-video RAM allocation. |
 | T3 Bounded prefetch | Prepare the next camera while encoding the current one | Stable 0.14.1: `timelapse/prefetch.rs`, storage/concurrency. Depends on T1/T2; cap workers and account for disk space before overlapping work. |
@@ -163,7 +227,7 @@ would create a broken intermediate state.
 | T5 Additional GPU paths | AMF, QSV, VA-API and separately experimental VideoToolbox; independently verified decode/scale profiles | Stable-fork `timelapse/ffmpeg.rs`, types and probes. Offer one backend/profile at a time on the R2 capability contract. Availability and successful encoding are distinct from playback acceleration. |
 | T6 Bounded calibration | Select useful concurrency/profile using measured local capabilities | Stable 0.13 onward, retained in 0.14.1: `timelapse/calibration.rs`, `concurrency.rs`. Depends on verified profiles, not on 0.15. Opt-in/default and benchmark cost need an explicit decision. |
 | T7 Progress and elapsed time | Clear phase/completion information and retained run duration | Stable-fork progress/events/UI; candidate low-space messages where applicable. Independent UI/event scope; do not claim a file-count percentage predicts remaining time. |
-| G1 Progressive GPS | Selected-trip priority, bounded work, cancellation and stale-response guards | Stable-fork `gps/session.rs`, frontend state and IPC. [Discuss the requested issue first](handoff/GPS_CACHE_ISSUE.md). Separate runtime scheduling from G2 persistence. |
+| G1 Progressive GPS | Selected-trip priority, bounded work, cancellation and stale-response guards | Stable-fork `gps/session.rs`, frontend state and IPC. [Discuss the requested issue first](https://github.com/Marcus-P/trip-viewer/blob/706e67a9d4c47034241cd4f1b59c7e70c673d909/docs/handoff/GPS_CACHE_ISSUE.md). Separate runtime scheduling from G2 persistence. |
 | G2 Persistent GPS reuse | Rejoin valid work and reuse versioned raw segment checkpoints/provenance | Stable-fork GPS/DB modules. Requires an agreed persistence design (D1 or Chris' alternative), parser/source validation and camera fixtures; raw candidates are not automatically valid displayed points. |
 | G3 Metadata reuse | Avoid probing unchanged files repeatedly | Stable-fork `metadata/cache.rs`; depends on agreed persistent storage if retained across runs. Size/mtime/version signatures can miss after copies/changes; cache is not proof of unchanged content. |
 | D1 Extra-feature storage | Keep shared schema 13 while adding archive-local data | Stable 0.14 foundation: `db/extensions.rs`. A design decision, not a mandatory prerequisite for T1–T7 or R1–R4. Introduce only tables required by the selected feature. See compatibility gates below. |
@@ -180,7 +244,7 @@ would create a broken intermediate state.
 | A6 Background GPS | Default-on preparation for remaining trips, current selection first | 0.15 scheduler/scoped work; builds on G1 and must cancel/isolate archive switches. Independent of an obligation to adopt A4/A5. |
 
 VIOFO filename skew and parking-position wording remain separate optional topics
-in the [bounded review menu](UPSTREAM_REVIEW_MENU.md). Chris already accepted
+in the [bounded review menu](https://github.com/Marcus-P/trip-viewer/blob/706e67a9d4c47034241cd4f1b59c7e70c673d909/docs/UPSTREAM_REVIEW_MENU.md). Chris already accepted
 representative parking locations as non-blocking; a parking marker alone does
 not prove standstill or forbid realistic towing movement.
 

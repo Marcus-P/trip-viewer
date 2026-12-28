@@ -621,7 +621,7 @@ pub fn count_orphan_timelapse_files(db: &DbHandle) -> Result<u64, AppError> {
 /// trip_id rewrite that didn't rename the files in lockstep — the DB
 /// no longer references them and they would never be read by the app.
 ///
-/// Files go to the OS trash via the existing `trash::delete` path so
+/// Files go to the OS trash via `flatpak::move_to_trash` so
 /// the user can recover them if a misclassification is discovered
 /// later. Not run automatically — invoked by the user via the
 /// `prune_orphan_timelapse_files` Tauri command.
@@ -735,7 +735,7 @@ fn sweep_orphan_files(
             continue;
         }
         let size = std::fs::metadata(&path).ok().map(|m| m.len()).unwrap_or(0);
-        match trash::delete(&path) {
+        match crate::flatpak::move_to_trash(&path) {
             Ok(()) => {
                 summary.trashed += 1;
                 summary.bytes_reclaimed += size;
@@ -912,7 +912,8 @@ pub fn backfill_trip_gps(db: &DbHandle, max_trips: usize) -> Result<usize, AppEr
 /// criteria as `backfill_trip_gps`: completed timelapse, at least one
 /// non-tombstone segment on disk, no `trip_gps` row at the current
 /// `parser_version`. Bounded by `max_trips` so a heavy library doesn't
-/// pin startup on one launch.
+/// pin startup on one launch. Failed attempts rotate behind untouched trips
+/// using existing row metadata; they must not starve older candidates.
 pub fn backfill_candidates(
     db: &DbHandle,
     max_trips: usize,
@@ -934,7 +935,12 @@ pub fn backfill_candidates(
              SELECT 1 FROM trip_gps g
              WHERE g.trip_id = t.id AND g.parser_version >= ?2
          )
-         ORDER BY t.start_time_ms DESC
+         AND NOT EXISTS (
+             SELECT 1 FROM segments s
+             WHERE s.trip_id = t.id AND s.is_tombstone = 1
+         )
+         ORDER BY COALESCE((SELECT g.created_at_ms FROM trip_gps g WHERE g.trip_id = t.id), 0),
+                  t.start_time_ms DESC, t.id
          LIMIT ?3",
     )?;
     let rows = stmt.query_map(
@@ -962,8 +968,16 @@ pub fn backfill_one_trip(db: &DbHandle, trip_id: &str) -> Result<bool, AppError>
 }
 
 pub fn backfill_one_trip_with_progress(
-    db: &DbHandle, trip_id: &str, progress: impl FnMut(usize, usize),
+    db: &DbHandle, trip_id: &str, mut progress: impl FnMut(usize, usize),
 ) -> Result<bool, AppError> {
+    {
+        let conn = db.lock()
+            .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+        if db::trip_gps::has_current(&conn, trip_id, GPS_PARSER_VERSION)? {
+            return Ok(false);
+        }
+        db::trip_gps::note_backfill_attempt(&conn, trip_id, GPS_PARSER_VERSION)?;
+    }
     let segments = match worker::trip_segment_info(db, trip_id) {
         Ok(s) => s,
         Err(e) => {
@@ -974,15 +988,36 @@ pub fn backfill_one_trip_with_progress(
     if segments.is_empty() {
         return Ok(false);
     }
-    let stitched = worker::stitch_trip_gps_with_progress(&segments, progress);
+    if segments
+        .iter()
+        .any(|s| !std::path::Path::new(&s.master_path).is_file())
+    {
+        return Ok(false);
+    }
+    {
+        let conn = db
+            .lock()
+            .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+        let tombstones: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM segments WHERE trip_id = ?1 AND is_tombstone = 1)",
+            params![trip_id],
+            |r| r.get(0),
+        )?;
+        if tombstones || db::trip_gps::has_current(&conn, trip_id, GPS_PARSER_VERSION)? {
+            return Ok(false);
+        }
+    }
+    progress(0, segments.len());
+    if let Err(e) = worker::load_or_extract_trip_gps(db, trip_id) {
+        eprintln!("[timelapse] gps backfill: extraction({trip_id}) failed: {e}");
+        return Ok(false);
+    }
     let conn = db
         .lock()
         .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
-    if let Err(e) = db::trip_gps::upsert(&conn, trip_id, &stitched, GPS_PARSER_VERSION) {
-        eprintln!("[timelapse] gps backfill: upsert({trip_id}) failed: {e}");
-        return Ok(false);
-    }
-    Ok(true)
+    let current = db::trip_gps::has_current(&conn, trip_id, GPS_PARSER_VERSION)?;
+    if current { progress(segments.len(), segments.len()); }
+    Ok(current)
 }
 
 #[cfg(test)]
@@ -1495,7 +1530,7 @@ mod tests {
     /// Verifies the orphan-prune logic: files whose trip_id matches a
     /// row in timelapse_jobs are kept, files whose trip_id matches
     /// nothing in the DB get moved to trash, non-UUID-shaped filenames
-    /// are ignored. Uses `trash::delete` so the test is somewhat
+    /// are ignored. Uses the real trash, so the test is somewhat
     /// environment-dependent (XDG trash on Linux, recycle bin on
     /// Windows); we just assert the file is gone from its original
     /// location, not where it ended up.
@@ -1623,4 +1658,61 @@ mod tests {
 
         let _ = fs::remove_dir_all(&archive_root);
     }
+    #[test]
+    fn failed_backfill_batch_does_not_starve_older_trips() {
+        let root = tempfile::tempdir().unwrap();
+        let db = crate::db::open_in_memory_with_root(root.path()).unwrap();
+        {
+            let conn = db.lock().unwrap();
+            for index in 0..=50 {
+                let id = format!("trip-{index:02}");
+                let path = format!("clip-{index}.mp4");
+                if index == 0 {
+                    crate::gps::write_gps_free_fixture(&root.path().join(&path));
+                } else {
+                    fs::write(root.path().join(&path), b"invalid-header").unwrap();
+                }
+                conn.execute(
+                    "INSERT INTO trips (id, start_time_ms, end_time_ms, last_seen_ms)
+                    VALUES (?1, ?2, ?2 + 1000, 0)",
+                    params![id, index],
+                )
+                .unwrap();
+                conn.execute(
+                    "INSERT INTO segments (id, trip_id, start_time_ms, duration_s,
+                    master_path, camera_kind, last_seen_ms) VALUES (?1, ?1, ?2, 1, ?3, ?4, 0)",
+                    params![
+                        id,
+                        index,
+                        path,
+                        if index == 0 { "generic" } else { "wolfBox" }
+                    ],
+                )
+                .unwrap();
+                conn.execute(
+                    "INSERT INTO timelapse_jobs (trip_id, tier, channel, status, created_at_ms)
+                    VALUES (?1, '8x', 'F', ?2, 0)",
+                    params![id, db::timelapse_jobs::STATUS_DONE],
+                )
+                .unwrap();
+            }
+        }
+        assert_eq!(backfill_candidates(&db, 50).unwrap().len(), 50);
+        assert_eq!(backfill_trip_gps(&db, 50).unwrap(), 0);
+        assert_eq!(backfill_candidates(&db, 1).unwrap(), ["trip-00"]);
+        assert_eq!(backfill_trip_gps(&db, 1).unwrap(), 1);
+        let conn = db.lock().unwrap();
+        assert!(db::trip_gps::has_current(&conn, "trip-00", GPS_PARSER_VERSION).unwrap());
+        assert!(!db::trip_gps::has_current(&conn, "trip-01", GPS_PARSER_VERSION).unwrap());
+        conn.execute(
+            "UPDATE segments SET is_tombstone = 1 WHERE trip_id = 'trip-01'",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        assert!(!backfill_candidates(&db, 100)
+            .unwrap()
+            .contains(&"trip-01".to_string()));
+    }
+
 }
