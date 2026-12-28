@@ -83,6 +83,28 @@ preparing any candidate. No contribution is assigned or published here.
   remain separately pinned. An installed stable application should keep
   using its original data and updater until a promotion is approved.
 
+### Local verification of the merge
+
+The tested application tree is merge `ca58e1eda6bfe2d990008926de1dd041cdf4ffc8`.
+Its parents are the fork preparation at `0bcc817` and upstream `3ca204e`;
+fork `develop` at `1d4f57a` is an ancestor. The freshness check reported
+zero upstream commits missing.
+
+- Linux x86_64 on Debian 13: locked strict Clippy, 643 Rust tests passed,
+  three tests initially ignored. The separately run synthetic VIOFO FFmpeg
+  test passed for all three channels and all three timelapse tiers (nine
+  outputs). That is media-path evidence with generated input on this host.
+- All 231 frontend tests passed, TypeScript/Vite built, and the IPC
+  contract check found 69 matching calls and all 13 migrations.
+- The native executable built with bundled frontend assets and opened a
+  window under Xvfb with fresh XDG paths. The Cloud environment used its
+  existing WebKit child-process path shim, since WebKit was unpacked into
+  a local sysroot. No original archive was opened in the smoke check.
+- No installer was generated and no GitHub job ran on the integration push.
+  The fork updater, package configuration and main workflow compare equal
+  to the pinned fork baseline. Ubuntu playback and existing-installation
+  promotion remain separate checks.
+
 ### Ubuntu acceptance on a disposable copy
 
 Use Ubuntu 24.04 with the repository's [Linux development prerequisites](
