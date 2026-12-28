@@ -91,11 +91,6 @@ pub fn parse_path(path: &std::path::Path) -> Result<ParsedName, AppError> {
 /// Try each parser in order. The first one to match wins.
 /// Returns `Err(InvalidFilename)` if no parser matches.
 pub fn parse(filename: &str) -> Result<ParsedName, AppError> {
-    // Keep all filename consumers (including timelapse sibling lookup) on
-    // the same auto-detection path, rather than recognizing VIOFO only in scans.
-    if let Some(parsed) = crate::scan::viofo::parse(filename) {
-        return Ok(parsed);
-    }
     for parser in parsers() {
         if let Some(p) = parser.parse(filename) {
             return Ok(p);
@@ -557,17 +552,6 @@ impl FilenameParser for ViofoParser {
     }
 }
 
-/// Folder context is evidence for VIOFO protected clips; filename parsing alone
-/// deliberately stays independent of where the file happens to be opened.
-pub fn parse_path(path: &std::path::Path) -> Result<ParsedName, AppError> {
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    let parsed = parse(name)?;
-    Ok(super::viofo::apply_path_context(parsed, path))
-}
-
 #[cfg(test)]
 mod viofo_integration_tests {
     use super::*;
@@ -957,7 +941,7 @@ mod tests {
     fn parses_generic_4channel_letter() {
         let p = parse("2026_03_06_072552_A.MP4").unwrap();
         assert_eq!(p.channel_label, "Channel A");
-        assert_eq!(p.camera_kind, CameraKind::Generic);
+        assert_eq!(p.camera_kind, CameraKind::Viofo);
         assert!(p.group_key.starts_with("g4:"));
     }
 

@@ -22,10 +22,8 @@ use chrono::NaiveDateTime;
 
 /// Parse a VIOFO A229-family filename.
 ///
-/// Until `CameraKind` grows a dedicated VIOFO variant, VIOFO files use the
-/// existing `Generic` kind. GPS dispatch distinguishes VIOFO by filename and
-/// routes it to the Novatek decoder, so this is functionally brand-aware while
-/// keeping the change isolated from persisted enum values.
+/// A dedicated VIOFO kind selects its Novatek decoder without guessing from
+/// generic-camera filenames.
 pub fn parse(filename: &str) -> Option<ParsedName> {
     let stem = strip_mp4_ext(filename)?;
     let parts: Vec<&str> = stem.split('_').collect();
@@ -90,7 +88,7 @@ pub fn parse(filename: &str) -> Option<ParsedName> {
         },
         channel_label,
         group_key,
-        camera_kind: CameraKind::Generic,
+        camera_kind: CameraKind::Viofo,
     })
 }
 
@@ -111,8 +109,16 @@ pub(crate) fn is_read_only_path(path: &std::path::Path) -> bool {
     })
 }
 
+/// True for parking clips (`P` before the channel letter), protected or not.
+pub(crate) fn is_parking_path(path: &std::path::Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(parse)
+        .is_some_and(|parsed| parsed.event_mode == EventMode::Parking)
+}
+
 pub(crate) fn apply_path_context(mut parsed: ParsedName, path: &std::path::Path) -> ParsedName {
-    if parsed.group_key.starts_with("vf:") && is_read_only_path(path) {
+    if parsed.camera_kind == CameraKind::Viofo && is_read_only_path(path) {
         match parsed.event_mode {
             EventMode::Normal => {
                 parsed.event_mode = EventMode::Event;
@@ -137,6 +143,20 @@ fn strip_mp4_ext(filename: &str) -> Option<&str> {
 mod tests {
     use super::*;
     use chrono::NaiveDate;
+    use std::path::Path;
+
+    #[test]
+    fn accepts_all_parking_channels_and_counter_generations() {
+        for name in [
+            "2020_0101_000000_PF.MP4",
+            "2020_0101_000000_01PI.MP4",
+            "2020_0101_000000_02PR.MP4",
+        ] {
+            assert!(is_parking_path(Path::new(name)));
+        }
+        assert!(!is_parking_path(Path::new("2020_0101_000000_01F.MP4")));
+        assert!(!is_parking_path(Path::new("unrelated_PF.MP4")));
+    }
 
     #[test]
     fn parses_a229_pro_normal_triplet() {
@@ -149,7 +169,7 @@ mod tests {
         assert_eq!(r.channel_label, LABEL_REAR);
         assert_eq!(f.group_key, i.group_key);
         assert_eq!(i.group_key, r.group_key);
-        assert_eq!(f.camera_kind, CameraKind::Generic);
+        assert_eq!(f.camera_kind, CameraKind::Viofo);
         assert_eq!(
             f.start_time,
             NaiveDate::from_ymd_opt(2026, 8, 31)

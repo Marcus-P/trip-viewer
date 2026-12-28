@@ -90,13 +90,22 @@ pub async fn scan_folder(
     progress: Option<tauri::ipc::JavaScriptChannelId>,
     webview: tauri::Webview,
     slot: tauri::State<'_, crate::archive::ArchiveSlot>,
+    settings: tauri::State<'_, crate::app_settings::AppSettingsHandle>,
 ) -> Result<ScanResult, AppError> {
     let progress = progress.map(|id| id.channel_on::<_, ArchiveScanProgress>(webview));
     let db = crate::archive::require_db(&slot)?;
+    let archive_root = db.archive_root().to_path_buf();
+    let scan_root = scan_root_in_archive(Path::new(&path), &archive_root)?;
+    // A scan must not persist a new inventory against outdated path IDs.
+    if !crate::migration_v2::is_rebuilt(&settings, &archive_root) {
+        crate::migration_v2::rebuild_for_cross_os(&db, &settings).map_err(|error| {
+            AppError::Internal(format!(
+                "This library couldn't be updated before scanning. Nothing was scanned. ({error})"
+            ))
+        })?;
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let started = Instant::now();
-        let archive_root = db.archive_root().to_path_buf();
-        let scan_root = scan_root_in_archive(Path::new(&path), &archive_root)?;
         let cache = db
             .lock()
             .ok()
@@ -251,7 +260,7 @@ fn scan_folder_with_probe(
     let mut parsed_inputs: Vec<GroupingInput> = Vec::with_capacity(files.len());
     let mut errors: Vec<ScanError> = Vec::new();
     for file in files {
-        let name = match file.file_name().and_then(|n| n.to_str()) {
+        let _name = match file.file_name().and_then(|n| n.to_str()) {
             Some(n) => n,
             None => continue,
         };
@@ -289,6 +298,18 @@ fn scan_folder_with_probe(
         .par_iter()
         .map(|paths| probe_segment_with(paths, &|path| probe(path, total)))
         .collect();
+
+    // Only some Thinkware models record GPS, so look inside each clip.
+    trips
+        .par_iter_mut()
+        .flat_map(|t| t.segments.par_iter_mut())
+        .filter(|seg| seg.camera_kind == naming::CameraKind::Thinkware)
+        .for_each(|seg| {
+            seg.gps_supported = seg
+                .channels
+                .first()
+                .is_some_and(|c| crate::gps::thinkware::has_gps_track(Path::new(&c.file_path)));
+        });
 
     // Apply probe outcomes to segments.
     {
@@ -411,15 +432,12 @@ fn remerge_trips(segments: Vec<Segment>, trip_gap_s: i64) -> Vec<Trip> {
                 current_end = Some(seg_end);
             }
             Some(prev_end) => {
-                let gap = (seg_start - prev_end).num_seconds();
-                if gap <= trip_gap_s {
-                    current.push(seg);
-                    current_end = Some(seg_end);
-                } else {
+                let prev = current.last().expect("current_end implies a segment");
+                if grouping::starts_new_trip(prev, prev_end, &seg, trip_gap_s) {
                     trips.push(close_trip(std::mem::take(&mut current)));
-                    current.push(seg);
-                    current_end = Some(seg_end);
                 }
+                current.push(seg);
+                current_end = Some(seg_end);
             }
         }
     }
@@ -443,7 +461,7 @@ fn close_trip(segments: Vec<Segment>) -> Trip {
     let end_time = last.start_time + Duration::seconds(last_duration as i64);
     let id = crate::model::derive_trip_id(segments[0].id);
     let camera_kind = segments[0].camera_kind;
-    let gps_supported = segments[0].gps_supported;
+    let gps_supported = segments.iter().any(|s| s.gps_supported);
     Trip {
         id,
         start_time,

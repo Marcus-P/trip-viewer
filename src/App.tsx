@@ -16,12 +16,15 @@ import { UnknownFilesDialog } from "./components/import/UnknownFilesDialog";
 import { ImportSummary } from "./components/import/ImportSummary";
 import { IssuesView } from "./components/issues/IssuesView";
 import { ScanView } from "./components/scan/ScanView";
-import { ReviewView } from "./components/review/ReviewView";
+import { ManageView } from "./components/manage/ManageView";
 import { PlacesView } from "./components/places/PlacesView";
 import { TimelapseView } from "./components/timelapse/TimelapseView";
+import { SettingsView } from "./components/settings/SettingsView";
+import { VideoDisplayTrial } from "./components/settings/VideoDisplayTrial";
 import { useStore } from "./state/store";
 import { restoreArchive } from "./state/archiveNavigation";
 import { formatBytes } from "./utils/format";
+import { loadGps } from "./utils/loadGps";
 import { KIND_META, kindCounts } from "./utils/issueKinds";
 import {
   onScanStart,
@@ -35,6 +38,7 @@ import {
   onTimelapseEncodingProgress,
   onTimelapseDone,
   onTimelapseScanning,
+  onTimelapseGpuWait,
 } from "./ipc/timelapse";
 import {
   getStartupStatus,
@@ -42,6 +46,7 @@ import {
   onStartupProgress,
   type StartupSnapshot,
 } from "./ipc/startup";
+import { getSpeedUnit } from "./ipc/speedUnit";
 import { StartupSplash } from "./components/StartupSplash";
 import {
   getLayoutPreferences,
@@ -73,6 +78,15 @@ function App() {
   // Must run regardless of sidebar state: the splash below waits for it.
   useArchiveAutoScan();
 
+  // However the open trip changed: picked, merged, rescanned, or next in line
+  // after a delete.
+  const loadedTrip = useStore((s) =>
+    s.trips.find((t) => t.id === s.loadedTripId),
+  );
+  useEffect(() => {
+    if (loadedTrip) void loadGps(loadedTrip);
+  }, [loadedTrip]);
+
   useEffect(() => {
     getVersion().then(setVersion);
     invoke<number>("get_video_port")
@@ -86,6 +100,11 @@ function App() {
     // otherwise spin forever.
     void restoreArchive();
     void useStore.getState().loadUserApplicableTags();
+    getSpeedUnit()
+      .then(({ saved, auto }) =>
+        useStore.setState({ speedUnit: saved === "auto" ? auto : saved }),
+      )
+      .catch((e) => console.error("speed unit not loaded", e));
     void useStore.getState().refreshPlaces();
     // Load ffmpeg path + capabilities eagerly so that by the time the
     // user navigates into TimelapseView the store already reflects the
@@ -203,6 +222,11 @@ function App() {
       }),
     );
     unlisteners.push(
+      onTimelapseGpuWait((waiting) => {
+        useStore.setState({ timelapseGpuWaiting: waiting });
+      }),
+    );
+    unlisteners.push(
       onTimelapseStart((e) => {
         useStore.setState({
           timelapseRunning: true,
@@ -293,6 +317,10 @@ function App() {
   }
 
   return (
+    <>
+    {/* Outside the gate and above the splash: whether the window can be
+        seen at all has to be settled before anything else. */}
+    <VideoDisplayTrial />
     <HevcSupportGate>
     <>
     {showSplash && (
@@ -432,10 +460,12 @@ function App() {
             <IssuesView />
           ) : mainView === "scan" ? (
             <ScanView />
-          ) : mainView === "review" ? (
-            <ReviewView />
+          ) : mainView === "manage" ? (
+            <ManageView />
           ) : mainView === "places" ? (
             <PlacesView />
+          ) : mainView === "settings" ? (
+            <SettingsView />
           ) : mainView === "timelapse" ? (
             <TimelapseView />
           ) : null}
@@ -450,6 +480,7 @@ function App() {
     <ImportSummary />
     </>
     </HevcSupportGate>
+    </>
   );
 }
 

@@ -10,11 +10,12 @@
 //! timestamps are never used to reorder the source records: a malformed clock
 //! field must not be allowed to move a damaged point to another part of a trip.
 
-mod parking;
-pub(crate) use parking::{is_parking as is_parking_path, location as parking_location};
-
 use crate::error::AppError;
-use crate::gps::validation::{self, FieldConsistency, GpsObservation, ValidationContext};
+mod parking;
+pub(crate) use crate::scan::viofo::is_parking_path;
+pub(crate) use parking::location as parking_location;
+mod validation;
+use self::validation::{FieldConsistency, GpsObservation, ValidationContext};
 use crate::model::GpsPoint;
 use chrono::{NaiveDate, NaiveDateTime};
 use std::fs::File;
@@ -54,9 +55,9 @@ pub(crate) struct TimedGpsPoint {
 /// Extract VIOFO points while retaining each surviving record's UTC timestamp.
 ///
 /// `duration_s` is the measured duration of this exact MP4. When supplied, it
-/// becomes a camera-neutral temporal constraint: two UTC observations from the
-/// same clip cannot be farther apart than the clip itself. The bound is rounded
-/// up to whole seconds because the Novatek GPS clock is second-resolution.
+/// constrains recordings whose GPS clock and playback clock advance together.
+/// Parking capture may compress wall time, so its caller must pass `None`.
+/// The bound is rounded up for the second-resolution Novatek clock.
 pub(crate) fn extract_timed(
     path: &Path,
     duration_s: Option<f64>,
@@ -104,12 +105,7 @@ pub(crate) fn extract_timed(
         .map(|duration| (duration.ceil() * 1000.0) as i64);
     let validation_started = std::time::Instant::now();
     let validated = validation::validate(&observations, ValidationContext { max_time_span_ms });
-    super::gps_timing(
-        path,
-        "validate",
-        validation_started.elapsed(),
-        decoded.len(),
-    );
+    super::gps_timing(path, "validate", validation_started.elapsed(), decoded.len());
 
     let temporal_contradictions = validated
         .iter()
@@ -136,7 +132,7 @@ pub(crate) fn extract_timed(
     }
 
     let mut trusted = Vec::new();
-    for (record, validation) in decoded.into_iter().zip(validated.into_iter()) {
+    for (record, validation) in decoded.into_iter().zip(validated) {
         if !validation.usable_timed_position() {
             continue;
         }
@@ -338,8 +334,7 @@ fn decode_packet(data: &[u8]) -> Option<RawGpsRecord> {
     let bearing = read_f32_le(data, offset + 40)? as f64;
 
     let utc = i32::try_from(year).ok().and_then(|year| {
-        year.checked_add(2000)
-            .and_then(|year| NaiveDate::from_ymd_opt(year, month, day))
+        NaiveDate::from_ymd_opt(year.checked_add(2000)?, month, day)
             .and_then(|date| date.and_hms_opt(hour, minute, second))
     });
 
@@ -527,9 +522,153 @@ mod tests {
     }
 
     #[test]
+    fn parking_wall_clock_survives_without_fabricating_playback_timing() {
+        for (count, duration) in [(119u32, 119.933), (19, 19.8)] {
+            let gps_size = 16 + count * 8;
+            let first_free = 16 + gps_size;
+            let free_size = 60u32;
+            let mut bytes = Vec::new();
+            bytes.extend_from_slice(&8u32.to_be_bytes());
+            bytes.extend_from_slice(b"ftyp");
+            bytes.extend_from_slice(&(8 + gps_size).to_be_bytes());
+            bytes.extend_from_slice(b"moov");
+            bytes.extend_from_slice(&gps_size.to_be_bytes());
+            bytes.extend_from_slice(b"gps ");
+            bytes.extend_from_slice(&[0; 8]);
+            for i in 0..count {
+                bytes.extend_from_slice(&(first_free + i * free_size).to_be_bytes());
+                bytes.extend_from_slice(&free_size.to_be_bytes());
+            }
+            for i in 0..count {
+                let mut packet = sample_packet();
+                let elapsed = i * 15;
+                packet[0..4].copy_from_slice(&(elapsed / 3600).to_le_bytes());
+                packet[4..8].copy_from_slice(&((elapsed / 60) % 60).to_le_bytes());
+                packet[8..12].copy_from_slice(&(elapsed % 60).to_le_bytes());
+                packet[28..32].copy_from_slice(&100.0f32.to_le_bytes());
+                packet[32..36].copy_from_slice(&100.0f32.to_le_bytes());
+                packet[36..40].copy_from_slice(&0.0f32.to_le_bytes());
+                bytes.extend_from_slice(&free_size.to_be_bytes());
+                bytes.extend_from_slice(b"freeGPS ");
+                bytes.extend_from_slice(&packet);
+            }
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("2020_0101_000000_001PF.MP4");
+            std::fs::write(&path, bytes).unwrap();
+            // Reproduce the old real-time assumption, then check the actual
+            // parking dispatch keeps valid observations before aggregation.
+            assert!(extract_timed(&path, Some(duration)).unwrap().len() < count as usize);
+            assert_eq!(extract_timed(&path, None).unwrap().len(), count as usize);
+            let parking = extract_video_timed(&path).unwrap();
+            assert_eq!(parking.len(), 1);
+            assert_eq!(parking[0].point.lat, 1.0);
+            assert_eq!(parking[0].point.t_offset_s, 0.0);
+        }
+    }
+
+    #[test]
     fn converts_south_and_west() {
         assert!((nmea_coord_to_degrees(5332.5, b'S').unwrap() + 53.5416667).abs() < 0.00001);
         assert!((nmea_coord_to_degrees(1001.5, b'W').unwrap() + 10.025).abs() < 0.00001);
+    }
+
+    #[test]
+    fn corrupt_years_do_not_overflow_or_invent_a_timestamp() {
+        for year in [i32::MAX as u32 - 1, i32::MAX as u32, u32::MAX] {
+            let mut packet = sample_packet();
+            packet[12..16].copy_from_slice(&year.to_le_bytes());
+            let record = decode_packet(&packet).unwrap();
+            assert!(record.utc.is_none());
+            assert!(
+                record.latitude.is_some(),
+                "other fields remain available for validation"
+            );
+        }
+    }
+
+    // Layout adapted from @alinnastac's published A129 record test in PR #12,
+    // commit 919abfd, gps/novatek.rs::decodes_record_3_end_to_end. All telemetry
+    // values below are synthetic; the source's recording time/location are not
+    // copied into this fixture. A129's exact 44-byte size is the regression.
+    #[test]
+    fn a129_record_layout_decodes_without_trailing_padding() {
+        let mut packet = [0u8; 44];
+        for (offset, value) in [(0, 0u32), (4, 0), (8, 0), (12, 20), (16, 1), (20, 1)] {
+            packet[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        packet[24..27].copy_from_slice(b"ANE");
+        for (offset, value) in [(28, 100.0f32), (32, 100.0), (36, 10.0), (40, 90.0)] {
+            packet[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        let record = decode_packet(&packet).unwrap();
+        assert_eq!(
+            record.utc.unwrap(),
+            NaiveDate::from_ymd_opt(2020, 1, 1)
+                .unwrap()
+                .and_hms_opt(0, 0, 0)
+                .unwrap()
+        );
+        assert_eq!(record.latitude, Some(1.0));
+        assert_eq!(record.longitude, Some(1.0));
+        assert_eq!(record.heading_deg, Some(90.0));
+        assert!((record.speed_mps.unwrap() - 10.0 * KNOT_TO_MPS).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn padded_gps_boxes_preserve_records_across_read_windows() {
+        // Former 4-KB rejection dropped all of these valid records. Cover the
+        // reverse window seam, including every byte of a record straddling it.
+        for record_start in (0..48)
+            .chain(4140..4226)
+            .chain(8190..8279)
+            .chain(12240..12335)
+            .chain([8150, 16300])
+        {
+            let mut payload = vec![0u8; 16384];
+            let record = sample_packet();
+            payload[record_start..record_start + record.len()].copy_from_slice(&record);
+            let size = (payload.len() + 12) as u32;
+            let mut file = tempfile::tempfile().unwrap();
+            file.write_all(&size.to_be_bytes()).unwrap();
+            file.write_all(b"freeGPS ").unwrap();
+            file.write_all(&payload).unwrap();
+            let streamed = read_gps_free_box(&mut file, u64::from(size), 0, u64::from(size))
+                .unwrap()
+                .unwrap();
+            let original = decode_packet(&payload).unwrap();
+            assert_eq!(streamed.utc, original.utc, "record start {record_start}");
+            assert_eq!(streamed.latitude, original.latitude);
+            assert_eq!(streamed.longitude, original.longitude);
+        }
+    }
+
+    #[test]
+    fn padded_box_preserves_the_original_last_marker_selection() {
+        let mut payload = vec![0u8; 16384];
+        let first = sample_packet();
+        let mut last = first.clone();
+        last[8..12].copy_from_slice(&30u32.to_le_bytes());
+        payload[1..1 + first.len()].copy_from_slice(&first);
+        payload[8000..8000 + last.len()].copy_from_slice(&last);
+        let size = (payload.len() + 12) as u32;
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(&size.to_be_bytes()).unwrap();
+        file.write_all(b"freeGPS ").unwrap();
+        file.write_all(&payload).unwrap();
+        let streamed = read_gps_free_box(&mut file, u64::from(size), 0, u64::from(size))
+            .unwrap()
+            .unwrap();
+        assert_eq!(streamed.utc, decode_packet(&payload).unwrap().utc);
+    }
+
+    #[test]
+    fn invalid_box_bounds_are_rejected_before_reading() {
+        let mut file = tempfile::tempfile().unwrap();
+        for (file_len, offset, size) in [(8192, 0, 8193), (8192, u64::MAX - 2, 12), (8192, 0, 11)] {
+            assert!(read_gps_free_box(&mut file, file_len, offset, size)
+                .unwrap()
+                .is_none());
+        }
     }
 
     #[test]
@@ -584,5 +723,216 @@ mod tests {
         assert_eq!(points.len(), 1);
         assert_eq!(points[0].t_offset_s, 0.0);
         assert!(points[0].fix_ok);
+    }
+}
+
+/// Decode a real clip with the accepted duration-bound validator and timing.
+pub(crate) fn extract_video_timed(path: &Path) -> Result<Vec<TimedGpsPoint>, AppError> {
+    if crate::scan::viofo::is_parking_path(path) {
+        return Ok(parking::location(extract_timed(path, None)?));
+    }
+    let duration_s = crate::metadata::mp4_probe::probe(path)?.duration_s;
+    let mut timed = extract_timed(path, Some(duration_s))?;
+    if let Some(first) = timed.first() {
+        if let Some(delay) = super::viofo_timing::first_fix_delay_s(path, first.utc, duration_s) {
+            for item in &mut timed {
+                item.point.t_offset_s += delay;
+            }
+        }
+    }
+    Ok(timed)
+}
+
+pub(crate) fn extract_video(path: &Path) -> Result<Vec<GpsPoint>, AppError> {
+    Ok(extract_video_timed(path)?
+        .into_iter()
+        .map(|p| p.point)
+        .collect())
+}
+
+pub(crate) fn validate_boundary(
+    left_path: &str,
+    left: &mut Vec<TimedGpsPoint>,
+    right_path: &str,
+    right: &mut Vec<TimedGpsPoint>,
+) {
+    if left.len() < 2 || right.len() < 2 || !boundary_has_local_utc_continuity(left, right) {
+        return;
+    }
+
+    let left_last = left.len() - 1;
+    let points = [&left[left_last - 1], &left[left_last], &right[0], &right[1]];
+    let observations: Vec<validation::GpsObservation> = points
+        .iter()
+        .enumerate()
+        .map(|(source_order, item)| boundary_observation(item, source_order))
+        .collect();
+    let validated = validation::validate(&observations, validation::ValidationContext::default());
+
+    let drop_left = !validated[1].usable_timed_position();
+    let drop_right = !validated[2].usable_timed_position();
+
+    if drop_left {
+        left.pop();
+        eprintln!(
+            "viofo gps: boundary validation excluded terminal route point in {left_path} using UTC evidence from {right_path}"
+        );
+    }
+    if drop_right {
+        right.remove(0);
+        eprintln!(
+            "viofo gps: boundary validation excluded initial route point in {right_path} using UTC evidence from {left_path}"
+        );
+    }
+}
+
+fn boundary_observation(item: &TimedGpsPoint, source_order: usize) -> validation::GpsObservation {
+    // A zero speed is valid data, but after the first validation pass it can
+    // also be the neutral UI fallback for an unusable speed/heading field. Do
+    // not use such a value as an independent cross-file witness. This only
+    // weakens the boundary proof; it never rejects a route point by itself.
+    let moving = item.point.speed_mps > 0.0;
+    validation::GpsObservation {
+        source_order,
+        time_ms: Some(item.utc.and_utc().timestamp_millis()),
+        latitude: Some(item.point.lat),
+        longitude: Some(item.point.lon),
+        speed_mps: moving.then_some(item.point.speed_mps),
+        heading_deg: moving.then_some(item.point.heading_deg),
+    }
+}
+
+fn boundary_has_local_utc_continuity(left: &[TimedGpsPoint], right: &[TimedGpsPoint]) -> bool {
+    let left_times: Vec<i64> = left
+        .iter()
+        .map(|item| item.utc.and_utc().timestamp_millis())
+        .collect();
+    let right_times: Vec<i64> = right
+        .iter()
+        .map(|item| item.utc.and_utc().timestamp_millis())
+        .collect();
+    boundary_times_are_locally_continuous(&left_times, &right_times)
+}
+
+fn boundary_times_are_locally_continuous(left: &[i64], right: &[i64]) -> bool {
+    if left.len() < 2 || right.len() < 2 {
+        return false;
+    }
+
+    let cross_gap = right[0] - left[left.len() - 1];
+    if cross_gap < 0 {
+        return false;
+    }
+
+    let left_gap = left
+        .windows(2)
+        .rev()
+        .find_map(|pair| positive_time_gap(pair[0], pair[1]));
+    let right_gap = right
+        .windows(2)
+        .find_map(|pair| positive_time_gap(pair[0], pair[1]));
+
+    match (left_gap, right_gap) {
+        (Some(left_gap), Some(right_gap)) => cross_gap <= left_gap.max(right_gap),
+        _ => false,
+    }
+}
+
+fn positive_time_gap(a: i64, b: i64) -> Option<i64> {
+    b.checked_sub(a).filter(|gap| *gap > 0)
+}
+
+#[cfg(test)]
+mod boundary_tests {
+    use super::*;
+    fn timed(ms: i64, lon: f64, speed_mps: f64, heading_deg: f64) -> TimedGpsPoint {
+        let utc = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms)
+            .expect("valid test timestamp")
+            .naive_utc();
+        TimedGpsPoint {
+            utc,
+            point: GpsPoint {
+                t_offset_s: ms as f64 / 1000.0,
+                lat: 0.0,
+                lon,
+                speed_mps,
+                heading_deg,
+                altitude_m: 0.0,
+                fix_ok: true,
+            },
+        }
+    }
+
+    #[test]
+    fn boundary_cadence_is_derived_from_observed_utc() {
+        assert!(boundary_times_are_locally_continuous(
+            &[0, 2_000, 4_000],
+            &[6_000, 8_000, 10_000]
+        ));
+        assert!(boundary_times_are_locally_continuous(
+            &[0, 1_000, 1_000],
+            &[2_000, 2_000, 3_000]
+        ));
+        assert!(!boundary_times_are_locally_continuous(
+            &[0, 1_000, 2_000],
+            &[60_000, 61_000]
+        ));
+    }
+
+    #[test]
+    fn boundary_context_rejects_corrupt_terminal_position() {
+        let mut left = vec![
+            timed(0, 0.0, 11.12, 90.0),
+            timed(1_000, 0.0001, 11.12, 90.0),
+            timed(2_000, 20.0, 0.0, 0.0),
+        ];
+        let mut right = vec![
+            timed(3_000, 0.0003, 11.12, 90.0),
+            timed(4_000, 0.0004, 11.12, 90.0),
+        ];
+
+        validate_boundary("left", &mut left, "right", &mut right);
+
+        assert_eq!(left.len(), 2);
+        assert_eq!(right.len(), 2);
+        assert_eq!(left.last().unwrap().point.lon, 0.0001);
+    }
+
+    #[test]
+    fn boundary_context_does_not_bridge_a_real_utc_pause() {
+        let mut left = vec![
+            timed(0, 0.0, 11.12, 90.0),
+            timed(1_000, 0.0001, 11.12, 90.0),
+            timed(2_000, 20.0, 0.0, 0.0),
+        ];
+        let mut right = vec![
+            timed(60_000, 0.0003, 11.12, 90.0),
+            timed(61_000, 0.0004, 11.12, 90.0),
+        ];
+
+        validate_boundary("left", &mut left, "right", &mut right);
+
+        assert_eq!(left.len(), 3);
+        assert_eq!(right.len(), 2);
+    }
+    #[test]
+    fn boundary_context_rejects_corrupt_initial_position() {
+        let mut left = vec![timed(0, 0.0, 11.12, 90.0), timed(1000, 0.0001, 11.12, 90.0)];
+        let mut right = vec![
+            timed(2000, 20.0, 0.0, 0.0),
+            timed(3000, 0.0003, 11.12, 90.0),
+            timed(4000, 0.0004, 11.12, 90.0),
+        ];
+        validate_boundary("left", &mut left, "right", &mut right);
+        assert_eq!(left.len(), 2);
+        assert_eq!(right.len(), 2);
+        assert_eq!(right[0].point.lon, 0.0003);
+    }
+
+    #[test]
+    fn boundary_without_neighbor_evidence_does_not_guess() {
+        let mut left = vec![timed(0, 0.0, 11.12, 90.0), timed(1000, 20.0, 0.0, 0.0)];
+        validate_boundary("left", &mut left, "empty", &mut vec![]);
+        assert_eq!(left.len(), 2);
     }
 }

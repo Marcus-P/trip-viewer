@@ -79,12 +79,26 @@ Paused zoom uses the upstream implementation including its focused tests.
 The branch also records the merged IPC declarations and resource gating module
 registration, which still rely on unresolved integrated application paths.
 
-Verification at this checkpoint was limited to 22 tests in four Vitest suites
-(route continuity, route seek, paused zoom and speed units), locked offline
-Cargo metadata on Linux x86_64, and byte comparisons of the workflows and
-distribution files. A clean full typecheck and Rust build require completing
-the remaining conflict work. No installer, Actions dispatch or hardware
-retest was performed.
+Later resolutions also retain the upstream VIOFO camera kind, parking and
+per-folder sibling discovery. The reader keeps fork decode/validation timing
+and the bounded-reader regression test. The scan retains its progress,
+metadata cache, manual camera selection and archive-root guard, and requires
+the upstream cross-platform ID rebuild before persisting a scan. Cache pruning
+needs separate scope review when scanning a subtree or an incomplete inventory.
+
+The app shell retains fork feedback and preferences alongside upstream Manage.
+The unified segment tag bar preserves the fork's saved-track source for place
+creation while using upstream's delete confirmation. The channel panel frees
+decoders on unmount and retains the fork's audio policy and recovery guards.
+Native fullscreen integration and the shared seek/clock lifecycle remain open.
+
+Verification was performed on the pending merge tree on Linux x86_64.
+Targeted Vitest runs passed 22 map, zoom and speed-unit tests, 15 zoom,
+audio-policy and video-lifecycle tests (zoom overlaps the prior run), and eight
+delete-plan and segment-GPS tests. Locked offline Cargo metadata and parser-only
+syntax checks for the selected Rust scan/VIOFO files passed. These checks do
+not represent a full compile or validate archive writes or playback hardware.
+No installer or Actions dispatch was performed.
 
 ### Index entries to restore
 
@@ -104,25 +118,34 @@ retest was performed.
 - `src-tauri/Cargo.lock`
 - `src-tauri/Cargo.toml`
 - `src-tauri/capabilities/default.json`
+- `src-tauri/src/gps/viofo.rs`
+- `src-tauri/src/gps/viofo/parking.rs`
 - `src-tauri/src/gps/viofo_timing.rs`
 - `src-tauri/src/lib.rs`
 - `src-tauri/src/linux_media_env.rs`
+- `src-tauri/src/scan/grouping.rs`
+- `src-tauri/src/scan/mod.rs`
 - `src-tauri/src/scan/naming.rs`
+- `src-tauri/src/scan/viofo.rs`
 - `src-tauri/src/timelapse/mod.rs`
 - `src-tauri/tauri.conf.json`
+- `src/App.tsx`
 - `src/components/MainNavTabs.tsx`
 - `src/components/UpdateChecker.tsx`
 - `src/components/hud/SpeedReadout.tsx`
 - `src/components/issues/IssuesView.tsx`
 - `src/components/loader/TripList.tsx`
+- `src/components/manage/SegmentTagBar.tsx`
 - `src/components/map/MapPanel.tsx`
 - `src/components/map/TrackPolyline.tsx`
 - `src/components/map/routeContinuity.test.ts`
 - `src/components/map/routeContinuity.ts`
 - `src/components/map/routeSeek.test.ts`
 - `src/components/map/routeSeek.ts`
+- `src/components/review/SegmentTagBar.tsx`
 - `src/components/timelapse/FfmpegConfig.tsx`
 - `src/components/timeline/Timeline.tsx`
+- `src/components/video/ChannelPanel.tsx`
 - `src/components/video/pausedZoom.test.ts`
 - `src/components/video/pausedZoom.ts`
 - `src/components/video/usePausedZoom.ts`
@@ -133,20 +156,12 @@ retest was performed.
 ### Conflicts still open
 
 - `src-tauri/src/gps/mod.rs`
-- `src-tauri/src/gps/viofo.rs`
-- `src-tauri/src/gps/viofo/parking.rs`
-- `src-tauri/src/scan/grouping.rs`
-- `src-tauri/src/scan/mod.rs`
-- `src-tauri/src/scan/viofo.rs`
 - `src-tauri/src/timelapse/cleanup.rs`
 - `src-tauri/src/timelapse/commands.rs`
 - `src-tauri/src/timelapse/concurrency.rs`
 - `src-tauri/src/timelapse/ffmpeg.rs`
 - `src-tauri/src/timelapse/types.rs`
 - `src-tauri/src/timelapse/worker.rs`
-- `src/App.tsx`
-- `src/components/review/SegmentTagBar.tsx`
-- `src/components/video/ChannelPanel.tsx`
 - `src/components/video/PlayerShell.tsx`
 - `src/components/video/VideoGrid.tsx`
 - `src/engine/SyncEngine.test.ts`

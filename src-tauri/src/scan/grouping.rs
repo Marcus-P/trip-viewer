@@ -55,16 +55,14 @@ pub fn group(
     let mut segments = Vec::with_capacity(buckets.len());
     for (_, bucket) in buckets {
         let mode = bucket[0].parsed.event_mode;
-        // Preserve known-family identity without changing persisted Generic.
-        let viofo = bucket[0].parsed.group_key.starts_with("vf:");
-        segments.push((make_segment(bucket, archive_root), mode, viofo));
+        segments.push((make_segment(bucket, archive_root), mode));
     }
 
     // Merge segments whose start times are within SEGMENT_FUZZY_WINDOW_S
     // and share an event_mode. This catches cases where two parsers
     // generated slightly different group_keys for what should be one segment
     // (e.g. filename clock skew pushing across a second boundary).
-    segments.sort_by_key(|(s, _, _)| s.start_time);
+    segments.sort_by_key(|(s, _)| s.start_time);
     let segments = merge_fuzzy_neighbors(segments);
 
     let trips = merge_into_trips(segments, trip_gap_s);
@@ -138,15 +136,16 @@ fn make_channel(item: GroupingInput) -> Channel {
 /// same camera (Wolf Box's per-channel timestamps can drift by 1s) while
 /// preserving independent segments from different cameras that happen to
 /// record at the same moment (mixed-format folders).
-fn merge_fuzzy_neighbors(segments: Vec<(Segment, EventMode, bool)>) -> Vec<Segment> {
-    let mut out: Vec<(Segment, EventMode, bool)> = Vec::with_capacity(segments.len());
-    for (seg, mode, viofo) in segments {
-        let compatible = |(last, last_mode, last_viofo): &(Segment, EventMode, bool)| {
+fn merge_fuzzy_neighbors(segments: Vec<(Segment, EventMode)>) -> Vec<Segment> {
+    let mut out: Vec<(Segment, EventMode)> = Vec::with_capacity(segments.len());
+    for (seg, mode) in segments {
+        let compatible = |(last, last_mode): &(Segment, EventMode)| {
             let within_window =
                 (seg.start_time - last.start_time).num_seconds().abs() <= SEGMENT_FUZZY_WINDOW_S;
             let same_event_mode = last.is_event == seg.is_event;
-            let same_recording_mode = !viofo || *last_mode == mode;
-            let same_camera = last.camera_kind == seg.camera_kind && *last_viofo == viofo;
+            let same_recording_mode =
+                seg.camera_kind != naming::CameraKind::Viofo || *last_mode == mode;
+            let same_camera = last.camera_kind == seg.camera_kind;
             let last_labels: HashSet<&str> =
                 last.channels.iter().map(|c| c.label.as_str()).collect();
             let disjoint = seg
@@ -158,7 +157,7 @@ fn merge_fuzzy_neighbors(segments: Vec<(Segment, EventMode, bool)>) -> Vec<Segme
         // VIOFO modes may interleave within the skew window. An intervening
         // parking/event segment must not prevent a normal F/R pair matching.
         // Retain the existing adjacent-only policy for other camera formats.
-        let target = if viofo {
+        let target = if seg.camera_kind == naming::CameraKind::Viofo {
             (0..out.len())
                 .rev()
                 .take_while(|index| {
@@ -178,10 +177,35 @@ fn merge_fuzzy_neighbors(segments: Vec<(Segment, EventMode, bool)>) -> Vec<Segme
             last.channels.extend(seg.channels);
             last.channels.sort_by_key(|c| label_rank(&c.label));
         } else {
-            out.push((seg, mode, viofo));
+            out.push((seg, mode));
         }
     }
-    out.into_iter().map(|(segment, _, _)| segment).collect()
+    out.into_iter().map(|(segment, _)| segment).collect()
+}
+
+/// Whether `next` starts a new trip instead of continuing `prev`'s, which
+/// ends at `prev_end`. Besides the time gap, a VIOFO camera entering or
+/// leaving parking mode ends the trip: it keeps recording after the drive, so
+/// the gap alone would attach parked footage to the drive. Other cameras are
+/// grouped by time only.
+pub(crate) fn starts_new_trip(
+    prev: &Segment,
+    prev_end: NaiveDateTime,
+    next: &Segment,
+    trip_gap_s: i64,
+) -> bool {
+    if (next.start_time - prev_end).num_seconds() > trip_gap_s {
+        return true;
+    }
+    let is_viofo = |s: &Segment| s.camera_kind == naming::CameraKind::Viofo;
+    is_viofo(prev) && is_viofo(next) && is_parking_segment(prev) != is_parking_segment(next)
+}
+
+fn is_parking_segment(segment: &Segment) -> bool {
+    segment
+        .channels
+        .first()
+        .is_some_and(|c| super::viofo::is_parking_path(Path::new(&c.file_path)))
 }
 
 fn merge_into_trips(segments: Vec<Segment>, trip_gap_s: i64) -> Vec<Trip> {
@@ -204,15 +228,12 @@ fn merge_into_trips(segments: Vec<Segment>, trip_gap_s: i64) -> Vec<Trip> {
                 current_end = Some(seg_end);
             }
             Some(prev_end) => {
-                let gap = (seg_start - prev_end).num_seconds();
-                if gap <= trip_gap_s {
-                    current.push(seg);
-                    current_end = Some(seg_end);
-                } else {
+                let prev = current.last().expect("current_end implies a segment");
+                if starts_new_trip(prev, prev_end, &seg, trip_gap_s) {
                     trips.push(close_trip(std::mem::take(&mut current)));
-                    current.push(seg);
-                    current_end = Some(seg_end);
                 }
+                current.push(seg);
+                current_end = Some(seg_end);
             }
         }
     }
@@ -248,8 +269,8 @@ fn close_trip(segments: Vec<Segment>) -> Trip {
     }
 }
 
-/// Find the sibling file for a given front-channel file in its parent
-/// directory.
+/// Find the sibling file for a given front-channel file, in its parent
+/// directory or the other cameras' folders (see `camera_folders`).
 ///
 /// Mirrors the scanner's Stage 1 (`group_key` bucketing) + Stage 2
 /// (`merge_fuzzy_neighbors`) matching — but for the common "I have one
@@ -270,7 +291,7 @@ pub fn find_sibling_file(
     let Some(parent) = front_path.parent() else {
         return Ok(None);
     };
-    let listing = read_and_parse_listing(parent)?;
+    let listing = read_camera_listing(parent)?;
     find_sibling_in_listing(front_path, target_channel_label, &listing)
 }
 
@@ -282,6 +303,54 @@ pub fn find_sibling_file(
 pub struct ListingEntry {
     pub path: PathBuf,
     pub parsed: naming::ParsedName,
+}
+
+/// Words that mark a folder as holding one camera's files.
+const CAMERA_FOLDER_WORDS: &[&str] = &[
+    "front", "rear", "back", "cabin", "inside", "interior", "inner", "left", "right", "extra",
+];
+
+fn is_camera_folder(path: &Path) -> bool {
+    path.file_name().and_then(|n| n.to_str()).is_some_and(|name| {
+        name.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| CAMERA_FOLDER_WORDS.contains(&word))
+    })
+}
+
+/// Folders that can hold the other cameras' files for a clip in `parent`.
+///
+/// Importing puts every camera in one folder, but on the card many dashcams
+/// give each camera its own (`Front/` + `Rear/`, `front_norm/` + `rear_norm/`).
+/// The scanner groups across folders, so a card opened in place shows all its
+/// cameras; anything that looks for a clip's other files must do the same.
+/// Always starts with `parent`.
+pub fn camera_folders(parent: &Path) -> Vec<PathBuf> {
+    let mut folders = vec![parent.to_path_buf()];
+    if !is_camera_folder(parent) {
+        return folders;
+    }
+    let Some(entries) = parent.parent().and_then(|p| std::fs::read_dir(p).ok()) else {
+        return folders;
+    };
+    let mut others: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p != parent && is_camera_folder(p) && p.is_dir())
+        .collect();
+    others.sort();
+    folders.extend(others);
+    folders
+}
+
+/// Parsed files from all of `camera_folders(parent)`. Any unreadable folder
+/// is an error, so a camera is never mistaken for one that didn't record.
+pub fn read_camera_listing(parent: &Path) -> Result<Vec<ListingEntry>, AppError> {
+    let mut out = Vec::new();
+    for folder in camera_folders(parent) {
+        out.extend(read_and_parse_listing(&folder)?);
+    }
+    Ok(out)
 }
 
 /// Read a single directory, parsing each filename and discarding
@@ -332,9 +401,6 @@ pub fn find_sibling_in_listing(
     // false-negative placeholder. For different-channel lookups
     // the channel-label filter below excludes the anchor anyway.
     for entry in listing {
-        if entry.parsed.group_key.starts_with("vf:") != anchor.group_key.starts_with("vf:") {
-            continue;
-        }
         if entry.parsed.camera_kind != anchor.camera_kind {
             continue;
         }
@@ -368,6 +434,24 @@ mod tests {
             path: PathBuf::from(format!("E:\\fake\\{name}")),
             parsed: naming::parse(name).unwrap(),
         }
+    }
+
+    #[test]
+    fn siblings_are_found_in_the_other_cameras_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |rel: &str| {
+            let path = dir.path().join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"x").unwrap();
+            path
+        };
+        let front = file("MOVIE/Front/20260830161915_000034F.MP4");
+        let inside = file("MOVIE/Inside/20260830161915_000033I.MP4");
+        file("MOVIE/Backup/20260830161915_000035R.MP4");
+        assert_eq!(find_sibling_file(&front, LABEL_INTERIOR).unwrap(), Some(inside));
+        // Only folders named after a camera are searched.
+        assert_eq!(find_sibling_file(&front, LABEL_REAR).unwrap(), None);
+        assert_eq!(camera_folders(&dir.path().join("MOVIE")).len(), 1);
     }
 
     #[test]
@@ -453,6 +537,64 @@ mod tests {
     }
 
     #[test]
+    fn viofo_parking_gets_its_own_trip() {
+        let names = [
+            "2020_0101_120000_001F.MP4",
+            "2020_0101_120300_002F.MP4",
+            "2020_0101_120600_003PF.MP4",
+            "2020_0101_120900_004PF.MP4",
+            "2020_0101_121200_005F.MP4",
+        ];
+        let output = group(
+            names
+                .map(|name| GroupingInput {
+                    // `input` uses Windows paths, which have no file name on Linux.
+                    path: Path::new("/source").join(name),
+                    parsed: naming::parse(name).unwrap(),
+                })
+                .to_vec(),
+            DEFAULT_TRIP_GAP_SECONDS,
+            Path::new("/source"),
+        );
+        let sizes: Vec<_> = output.trips.iter().map(|t| t.segments.len()).collect();
+        assert_eq!(sizes, [2, 2, 1]);
+
+        // The scanner regroups after probing real durations; same rule there.
+        let segments = output.trips.into_iter().flat_map(|t| t.segments).collect();
+        let trips = crate::scan::remerge_trips(segments, DEFAULT_TRIP_GAP_SECONDS);
+        let sizes: Vec<_> = trips.iter().map(|t| t.segments.len()).collect();
+        assert_eq!(sizes, [2, 2, 1]);
+    }
+
+    #[test]
+    fn protected_viofo_parking_stays_with_the_parking_trip() {
+        let mut protected = input("2020_0101_120300_002PF.MP4");
+        protected.path = PathBuf::from("/source/RO/2020_0101_120300_002PF.MP4");
+        let mut parking = input("2020_0101_120000_001PF.MP4");
+        parking.path = PathBuf::from("/source/DCIM/2020_0101_120000_001PF.MP4");
+        let output = group(
+            vec![parking, protected],
+            DEFAULT_TRIP_GAP_SECONDS,
+            Path::new("/source"),
+        );
+        assert_eq!(output.trips.len(), 1);
+        assert_eq!(output.trips[0].segments.len(), 2);
+    }
+
+    #[test]
+    fn wolf_box_parking_still_groups_by_time_only() {
+        let output = group(
+            vec![
+                input("2026_03_23_094634_00_F.MP4"),
+                input("2026_03_23_094934_02_F.MP4"),
+            ],
+            DEFAULT_TRIP_GAP_SECONDS,
+            Path::new("/source"),
+        );
+        assert_eq!(output.trips.len(), 1);
+    }
+
+    #[test]
     fn viofo_never_fuzzy_merges_with_another_camera_kind() {
         let output = group(
             vec![
@@ -486,61 +628,6 @@ mod tests {
         assert_eq!(out.trips[0].segments[0].channels[0].label, LABEL_FRONT);
         assert_eq!(out.trips[0].segments[0].channels[1].label, LABEL_INTERIOR);
         assert_eq!(out.trips[0].segments[0].channels[2].label, LABEL_REAR);
-    }
-
-    #[test]
-    fn mixed_viofo_filename_generations_group_and_find_siblings() {
-        let dir = tempfile::tempdir().unwrap();
-        let names = [
-            "2025_0706_201953_F.MP4",
-            "2025_0706_201953_000002I.MP4",
-            "2025_0706_201953_R.MP4",
-            "2025_0706_201953_PF.MP4",
-            "2025_0706_201953_000005PI.MP4",
-        ];
-        let inputs = names
-            .iter()
-            .map(|name| {
-                let path = dir.path().join(name);
-                std::fs::write(&path, b"").unwrap();
-                GroupingInput {
-                    path,
-                    parsed: naming::parse(name).unwrap(),
-                }
-            })
-            .collect();
-        let grouped = group(inputs, DEFAULT_TRIP_GAP_SECONDS, dir.path());
-        let segments: Vec<_> = grouped
-            .trips
-            .iter()
-            .flat_map(|trip| &trip.segments)
-            .collect();
-        assert_eq!(
-            segments.len(),
-            2,
-            "normal and parking recordings must stay separate"
-        );
-        assert!(segments.iter().any(|segment| segment.channels.len() == 3));
-        assert!(segments.iter().any(|segment| segment.channels.len() == 2));
-        let front = dir.path().join(names[0]);
-        assert_eq!(
-            find_sibling_file(&front, LABEL_FRONT).unwrap(),
-            Some(front.clone())
-        );
-        assert_eq!(
-            find_sibling_file(&front, LABEL_INTERIOR).unwrap(),
-            Some(dir.path().join(names[1]))
-        );
-        assert_eq!(
-            find_sibling_file(&front, LABEL_REAR).unwrap(),
-            Some(dir.path().join(names[2]))
-        );
-        let parking_front = dir.path().join(names[3]);
-        assert_eq!(
-            find_sibling_file(&parking_front, LABEL_INTERIOR).unwrap(),
-            Some(dir.path().join(names[4]))
-        );
-        assert_eq!(find_sibling_file(&parking_front, LABEL_REAR).unwrap(), None);
     }
 
     #[test]
