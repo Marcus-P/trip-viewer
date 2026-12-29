@@ -105,6 +105,10 @@ progressive/resumable GPS preparation, imports, scans/tags, review, places and
 optional ffmpeg timelapses. Some features originate upstream; this is not a
 claim that every workflow has been manually retested by the fork maintainer.
 
+The import summary reports recordings saved under a new name after a filename
+collision. In Manage, the top checkbox selects all visible rows and the app
+asks for confirmation before applying tags or deleting footage.
+
 Playback tools include route-click seeking, collapsible fullscreen timeline,
 paused zoom/pan, persistent bookmarks, saved camera-visibility checkboxes and
 bounded GPS reads. See [release notes](RELEASE_NOTES.md) and the

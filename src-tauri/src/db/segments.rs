@@ -1462,6 +1462,49 @@ mod tests {
     }
 
     #[test]
+    fn reordering_same_time_recordings_keeps_the_old_trip_outputs() {
+        let root = tempfile::tempdir().unwrap();
+        let original = root.path().join("clip_F.mp4");
+        let copy = root.path().join("clip_F_1.mp4");
+        std::fs::write(&original, b"original").unwrap();
+        std::fs::write(&copy, b"copy").unwrap();
+        let original = sample_segment(original.to_str().unwrap(), 0);
+        let copy = sample_segment(copy.to_str().unwrap(), 0);
+        let before = sample_trip(vec![copy.clone(), original.clone()]);
+        let after = sample_trip(vec![original, copy]);
+        assert_ne!(before.id, after.id);
+
+        let db = crate::db::open_in_memory_with_root(root.path()).unwrap();
+        let mut conn = db.lock().unwrap();
+        let output = "Timelapses/saved.mp4";
+        std::fs::create_dir(root.path().join("Timelapses")).unwrap();
+        std::fs::write(root.path().join(output), b"saved output").unwrap();
+        persist_and_gc(&mut conn, std::slice::from_ref(&before), 1000, root.path()).unwrap();
+        conn.execute(
+            "INSERT INTO timelapse_jobs
+            (trip_id, tier, channel, status, output_path, created_at_ms)
+            VALUES (?1, '8x', 'F', 'done', ?2, 0)",
+            params![before.id.to_string(), output],
+        ).unwrap();
+        crate::db::trip_gps::upsert(
+            &conn, &before.id.to_string(), &[], crate::gps::GPS_PARSER_VERSION,
+        ).unwrap();
+
+        // The deterministic import order can change which segment anchors the
+        // trip. Keep the prior result on its original ID, as archive-only.
+        persist_and_gc(&mut conn, &[after], 2000, root.path()).unwrap();
+        let archived = list_archive_only_trips(&conn).unwrap();
+        assert_eq!(archived.len(), 1);
+        assert_eq!(archived[0].id, before.id);
+        let jobs = crate::db::timelapse_jobs::list_all(&conn).unwrap();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].status, "done");
+        assert_eq!(jobs[0].output_path.as_deref(), Some(output));
+        assert!(crate::db::trip_gps::load(&conn, &before.id.to_string()).unwrap().is_some());
+        assert_eq!(std::fs::read(root.path().join(output)).unwrap(), b"saved output");
+    }
+
+    #[test]
     fn externally_deleted_originals_leave_timelapses_visible_as_archive_only() {
         let root = tempfile::tempdir().unwrap();
         let original = root.path().join("front.mp4");
