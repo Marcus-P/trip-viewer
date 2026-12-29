@@ -40,13 +40,14 @@ tripRoot="$HOME/Downloads/TripViewer-${tripTrack}-${tripCommit:0:7}"
 tripState="$(dirname -- "$tripArchive")/.tripviewer-${tripTrack}-${tripCommit:0:7}"
 tripView="$tripRoot/archive"
 tripProfile="$tripRoot/profile"
-mkdir -p -- "$tripRoot" "$tripState" "$tripView" "$tripProfile"
+tripResolvedRoot=$(realpath -m -- "$tripRoot")
+tripResolvedState=$(realpath -m -- "$tripState")
 if [[ -L "$tripState" || -L "$tripView" || -L "$tripState/.tripviewer" || -L "$tripState/Timelapses" ||
-      "$tripArchive" = "$tripRoot" || "$tripArchive" = "$tripState" ||
-      "$tripRoot/" = "$tripArchive/"* || "$tripState/" = "$tripArchive/"* ]]; then
+      "$tripResolvedRoot/" = "$tripArchive/"* || "$tripResolvedState/" = "$tripArchive/"* ]]; then
     echo 'Choose an archive outside the benchmark workspace.' >&2
     exit 1
 fi
+mkdir -p -- "$tripRoot" "$tripState" "$tripView" "$tripProfile"
 exec 9>"$tripState/.launch-lock"
 flock -n 9 || { echo "This measurement workspace is already in use." >&2; exit 1; }
 if [[ ! -e "$tripState/.source" ]]; then
