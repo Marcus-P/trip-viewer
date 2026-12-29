@@ -333,6 +333,15 @@ current upstream main as `e4af3d2`. F08, the missing archive-only position
 marker, also reproduces without the patch. See the [acceptance and final
 verification results](PROJECT_STATE.md#upstream-v080-comparison-and-route-click-acceptance).
 
+## After PR #33 and upstream v0.8.1
+
+Route-click was accepted and merged into upstream. Consolidation
+`2363d3b` reuses that implementation and the subsequent upstream
+archive-only GPS display fix. The next contribution is the independent
+disposable MP4 scan cache at `ecbceb5`; its host measurement stays on
+a separate working branch. See the [current handoff and evidence](
+PROJECT_STATE.md#pr-33-merged-and-independent-metadata-cache-handoff).
+
 ## Historical adoption plan
 
 **Working draft, reviewed 2026-12-15.** This is a planning document in the

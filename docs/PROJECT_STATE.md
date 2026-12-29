@@ -44,6 +44,56 @@ preservation decisions. The [contribution order](
 UPSTREAM_ADOPTION_PLAN.md#contribution-order-agreed-in-issue-30) follows Issue #30.
 None of those separate contributions was started in this update.
 
+### PR #33 merged and independent metadata-cache handoff
+
+The maintainer independently accepted route seeking on Linux with Wolf Box
+footage, including Original, all timelapse tiers, paused/playing and
+archive-only modes. [PR #33](https://github.com/chrisl8/trip-viewer/pull/33)
+merged at `607556896ce97bc1aeb95a92ff1bac1f0a488a50`. All three Actions jobs
+passed after the Ubuntu npm network failure. The owner's benchmark and
+acceptance report remains at its original revisions and was posted in
+[Issue #30](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8198009707).
+
+Consolidation merge `2363d3b7f7bc8e2ec06f09238ba0b69df1044ca1` incorporates
+the eight commits through upstream `7c94685d1957fa9611bbdb16a06324908b42f1f3`,
+including release v0.8.1. Use the merged route-hit and seek logic. The fork
+keeps its existing isolated GPS points, route stroke, map-following margin,
+speed preferences, camera selection, cache/progress, archive safeguards,
+versions and release identity. Upstream `8a05d01` supplies F08's fix for
+position, speed and heading on archive-only trips. The A410 preview filter
+and upstream contributor credits carry over. No migrations or release
+workflows changed.
+
+235 frontend tests, TypeScript/Vite, strict Clippy, 283 selected Rust tests,
+the three archived-GPS component render checks, IPC and docs checks passed.
+The real-FFmpeg timelapse fixture remained ignored. Older Ubuntu acceptance
+and benchmarks keep their originally tested commit IDs.
+
+The maintainer explicitly invited a separate disposable metadata cache in
+[PR #33](https://github.com/chrisl8/trip-viewer/pull/33#issuecomment-8201364437).
+Independent candidate `ecbceb58a62ef04487a5ba8782fa8c6c47702a3c` is based
+directly on `7c94685`. It adapts the fork's `0e06344` cache to
+`.tripviewer/metadata_cache.db` without changes to the archive DB, its
+schema, attached databases, journal settings, dependencies or UI. It caches
+successful MP4 scan probes, checks archive-relative paths and source file
+stamps, and transactionally stores derived metadata. A missing, locked,
+corrupt or incompatible cache falls back to normal reads. The file can
+be deleted when the app is closed and is recreated on scan. Fingerprints
+lead from size and filesystem timestamps, with inode/device/change time
+on Unix. Rewrites indistinguishable to the filesystem are a limitation.
+
+Strict Clippy and 150 focused Rust tests passed for the contribution. Its
+[manual upstream freshness check](https://github.com/Marcus-P/trip-viewer/actions/runs/52639385940)
+passed for the actual fork contribution branch. Measurement tooling
+`0e3bdec7c31c0af88f90f2b262f156a65c54cfa6` lives on its own fork branch
+and builds small scanner test runners for stock and candidate in a shared
+Cargo target. The two instrumented revisions agreed on synthetic MP4
+metadata. Repeated reads and restart reused the cache; a replacement was
+detected, corruption fell back, and deletion forced a new probe. The
+read-only mount plan was checked with mocked mount commands. The physical
+NVMe and USB measurements remain pending. No performance claim, upstream
+submission, protected merge or release follows from this checkpoint.
+
 ### Follow-up upstream synchronization
 
 Merge `46317f1c18e6a5be2196ae4e65da82de055366a6` incorporates
@@ -110,8 +160,7 @@ The earlier Ubuntu test for `ca58e1e` was superseded by this acceptance.
 Unavailable-original, GPU variants and installed-package upgrade behavior
 retain their previous evidence limits. Collaboration is the current priority.
 The independent comparison uses stock upstream v0.8.0 with isolated writable
-state and the same original files. The first contribution is a local route-click
-commit atop verified upstream main. Fork and release work remains deferred.
+state and the same original files. The first contribution was prepared independently and subsequently merged as PR #33. Fork and release work remains deferred.
 
 ### Upstream v0.8.0 comparison and route-click acceptance
 
@@ -163,7 +212,7 @@ test profiles and DB snapshots, checked all nine associations and made the
 archive available at application startup. The candidate itself stayed
 unchanged for the hardware acceptance, which remains pinned to `415491f`.
 
-**F08 is an existing upstream defect.** Archive-only playback has no real
+**F08 was an existing upstream defect at the original acceptance base.** Archive-only playback has no real
 active segment. The map receives stitched trip GPS, but `VehicleMarker`
 requires an active segment before computing an interpolated position. A
 temporary component-render test showed the route and no marker at 8×, 16×
@@ -176,7 +225,7 @@ verified upstream main `0f1ca1f7dd70b5c4ab360ed0aad41195d860add7`.
 The two upstream commits since the original base did not touch any of the
 six contribution files. The unchanged patch reapplied cleanly, all six
 files match the accepted revision byte for byte, and 112 frontend tests
-and the TypeScript/Vite build passed. Ready for owner-approved PR submission.
+and the TypeScript/Vite build passed. This candidate subsequently merged as PR #33.
 The refreshed commit was checked automatically. Real footage evidence
 continues to refer to `415491f`.
 
