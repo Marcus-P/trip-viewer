@@ -102,6 +102,29 @@ and storage even within available quotas. Obtain explicit owner approval
 before deleting artifacts, caches or releases or introducing paid
 infrastructure or recurring costs.
 
+## Local acceptance diagnostics
+
+For performance or functional acceptance involving timing, resources, playback,
+GPS, archives or timelapses, supply a lightweight local measurement sidecar.
+Reuse existing collectors and start and finalize them from the supplied test
+command where practical. Measure only relevant metrics, document sampling
+overhead, and record the exact application revision, OS, hardware, tool
+versions, storage, workload and conditions. Label cache state only when known
+and keep conditions comparable. Separate measurements, derived values,
+estimates, and unverified assumptions.
+
+Keep versioned collectors and instructions separate from normal production
+behavior. Save structured reports and a short summary locally. Exclude
+credentials, personal identifiers, private paths and precise GPS locations.
+Do not commit raw personal measurements or send diagnostics or feedback
+without explicit owner approval. Do not add standing telemetry, unnecessary
+dependencies, infrastructure or CI storage.
+
+When reports are supplied, analyze them, compare applicable evidence, explain
+regressions, improvements and uncertainty, and request additional measurements
+only when justified. Prepare concise English upstream feedback when relevant.
+These requirements are from @Marcus-P; Codex assisted with the wording.
+
 ## Retained fork behavior from the previous CLAUDE.md
 
 The previous fork-specific CLAUDE.md is retained byte-for-byte at
