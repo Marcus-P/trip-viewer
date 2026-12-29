@@ -44,12 +44,45 @@ preservation decisions. The [contribution order](
 UPSTREAM_ADOPTION_PLAN.md#contribution-order-agreed-in-issue-30) follows Issue #30.
 None of those separate contributions was started in this update.
 
-WP2 through WP7 still require archive-copy and real Ubuntu acceptance before
-promotion. The earlier Ubuntu test for `ca58e1e` was not performed. The updated
-candidate is the next acceptance target, with an opt-in local diagnostic
-sidecar. Existing A229 Pro upstream acceptance, PR29 and extraction measurements
-remain scoped evidence. Fork 0.14.2 and 0.15 candidates stay separate. This does
-not change installed packages or the fork's update destination.
+### Ubuntu acceptance completed
+
+Marcus-P accepted the tested playback and archive behavior at
+`f8f123267bc2fc5e356f61de43a2f54a1205f60b` on Ubuntu 24.04 with VIOFO
+recordings. Original playback, exact cross-segment seeks, audio, fullscreen
+and camera synchronization worked. Nine 8×/16×/60× renders played with aligned
+GPS and survived restart. Three bookmarks were reusable in every mode.
+The sidecar inventoried all nine renders as unchanged on restart. The two
+owner reports remain private.
+
+The first complete four-clip GPS read took 52.9 s. After restart the cache
+supplied all four clips in 156 ms. The 26-clip trace completed with 8 cache
+hits and 18 media reads after earlier interrupted requests. Subsequent
+complete requests used all 26 cached results in 49–100 ms. That evidence
+covers backend events, not when each route part was painted. These are
+Debug measurements with an uncontrolled OS cache. The operator observed
+Intel VA-API for decode, scale and encode. This test did not exercise the
+NVIDIA-only shared path.
+
+Deferred fork-specific findings:
+
+- The per-trip Rebuild action forces rebuilding under New & unfinished.
+  The two completed 60× Front jobs confirm the duplicate encode. A scoped
+  resume action and a visible cancelling state remain open.
+- In the first 8×/16× playback attempt, one or more channels needed a
+  second play or seek operation. Playback was synchronized once started.
+- Upstream Settings and the fork settings dialog are both exposed.
+- Progressive route display drew connecting lines while data was still
+  being loaded. No complete 26-clip cache read was followed by a reported
+  media reread.
+- The npm audit flagged build tooling (including Vite). A current
+  runtime-only audit found zero npm findings. Dependency changes are deferred.
+
+The earlier Ubuntu test for `ca58e1e` was superseded by this acceptance.
+Unavailable-original, GPU variants and installed-package upgrade behavior
+retain their previous evidence limits. Collaboration is the current priority.
+The independent comparison uses stock upstream v0.8.0 with isolated writable
+state and the same original files. The first contribution is a local route-click
+commit atop verified upstream main. Fork and release work remains deferred.
 
 ## Current upstream/GPS25 work (2026-12-27)
 

@@ -173,6 +173,10 @@ release on those pushes.
 
 ### Ubuntu acceptance on a disposable copy
 
+**Completed for `f8f1232`.** See the [acceptance results and deferred findings](
+PROJECT_STATE.md#ubuntu-acceptance-completed). The launcher and scenarios below
+record the baseline used for that run.
+
 Use Ubuntu 24.04 with the [Linux development prerequisites](../LINUX_DEV_SETUP.md),
 system FFmpeg and Python 3. Run the exact integration commit supplied with the
 handoff using fresh XDG paths. The same paths are reused for restart. Select the
