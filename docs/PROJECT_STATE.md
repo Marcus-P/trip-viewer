@@ -36,11 +36,20 @@ mixed trip can preview newly read sections while its persisted route stays
 intact until every source is available. The archive data format is still
 schema 13 plus the existing fork extensions.
 
+The dedicated integration branch now also integrates upstream v0.8.0 at
+`409bb3770900eacc0fcab1c556d430cc3b610ef6`. See the [incremental register](
+UPSTREAM_ADOPTION_PLAN.md#incremental-v080-integration) for the shared
+timelapse decode, guarded keyframe-only path, mixed-framerate merge, A410 and
+preservation decisions. The [contribution order](
+UPSTREAM_ADOPTION_PLAN.md#contribution-order-agreed-in-issue-30) follows Issue #30.
+None of those separate contributions was started in this update.
+
 WP2 through WP7 still require archive-copy and real Ubuntu acceptance before
-promotion. Existing upstream A229 Pro acceptance, PR29 and extraction
-measurements remain scoped evidence. Fork 0.14.2 and 0.15 candidates stay
-separate. No release, installer upgrade or hardware acceptance is implied by
-this merge.
+promotion. The earlier Ubuntu test for `ca58e1e` was not performed. The updated
+candidate is the next acceptance target, with an opt-in local diagnostic
+sidecar. Existing A229 Pro upstream acceptance, PR29 and extraction measurements
+remain scoped evidence. Fork 0.14.2 and 0.15 candidates stay separate. This does
+not change installed packages or the fork's update destination.
 
 ## Current upstream/GPS25 work (2026-12-27)
 

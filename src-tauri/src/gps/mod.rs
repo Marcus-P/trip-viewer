@@ -111,7 +111,11 @@ fn decode_complete(request: &GpsRequest) -> Result<Decoded, AppError> {
         request.camera_kind
     };
     let key = cache::key(path, kind);
-    let decoded = match key.as_ref().and_then(cache::get) {
+    let cached = key.as_ref().and_then(cache::get);
+    if progressive::measuring() {
+        progressive::MEASURE_CACHE_HIT.with(|hit| hit.set(cached.is_some()));
+    }
+    let decoded = match cached {
         Some(decoded) => decoded,
         None => {
             let decoded = match kind {

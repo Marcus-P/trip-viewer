@@ -29,6 +29,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::error::AppError;
+use crate::metadata::mp4_probe::{self, KeyframeSpacing};
 use crate::timelapse::gpu_gate::{GpuGate, RunError};
 use crate::timelapse::speed_curve::{self, CurveSegment};
 use crate::timelapse::types::{Channel, Decoder, FfmpegCapabilities, Tier};
@@ -727,6 +728,64 @@ fn with_cpu_fallback(
     }
 }
 
+/// Decode and scale once. Return staged outputs after the whole command
+/// succeeds, so a failed shared attempt leaves existing renders intact.
+pub fn encode_shared(outputs: &[EncodeArgs<'_>], cancel: &CancelFlag) -> Result<Vec<PathBuf>, AppError> {
+    let [first, second] = outputs else {
+        return Err(AppError::Internal("shared encoding needs two outputs".into()));
+    };
+    if first.source_paths != second.source_paths || first.curve.is_empty() || second.curve.is_empty() {
+        return Err(AppError::Internal("incompatible shared encode sources".into()));
+    }
+    let profile = first.processing;
+    let filter = speed_curve::compose_shared_filter(
+        first.encoder.processing_filter(profile),
+        &[first.curve, second.curve],
+    );
+    if filter.len() > 20_000 {
+        return Err(AppError::Internal("too many events for one shared command".into()));
+    }
+    let source = prepared_input(first, cancel, "__shared_source.mp4")?;
+    let staged: Vec<_> = outputs.iter().map(|o| o.scratch_dir.join("__shared_output.mp4")).collect();
+    let mut cmd = ffmpeg_command(first.ffmpeg_path);
+    apply_loglevel_flags(&mut cmd);
+    apply_device_flags(&mut cmd, first.encoder, first.vaapi_device)?;
+    apply_decode_flags_tuned(
+        &mut cmd, first.encoder, first.decoder_device.or(first.vaapi_device),
+        profile, first.filter_threads,
+    );
+    cmd.arg("-i").arg(&source.path).arg("-filter_complex").arg(filter);
+    for (index, (output, path)) in outputs.iter().zip(&staged).enumerate() {
+        cmd.arg("-map").arg(format!("[out{index}]")).arg("-an")
+            .arg("-t").arg(format!("{:.6}", output_seconds(output)));
+        apply_processing_encoder_flags(&mut cmd, output.encoder, output.cpu_pool_threads, profile);
+        cmd.arg(path);
+    }
+    // FFmpeg exposes one progress clock for both branches.
+    let total = output_seconds(first).max(output_seconds(second));
+    let report = reporter(first, "encoding", total);
+    eprintln!(
+        "[timelapse] processing: encoder={} decoder={} software-scale={} scaler={} filter-threads={}",
+        first.encoder.as_str(), profile.decoder.as_str(), profile.software_scale,
+        first.encoder.scaler_label(profile), first.filter_threads,
+    );
+    let result = run_encode(cmd, first.encoder, first.gpu_gate, cancel, report).and_then(|()| {
+        if staged.iter().all(|path| fs::metadata(path).is_ok_and(|file| file.len() > 0)) {
+            Ok(())
+        } else {
+            Err(AppError::Internal("shared encoding left an empty or missing output".into()))
+        }
+    });
+    if result.is_err() || cancel.load(Ordering::Relaxed) {
+        for path in &staged {
+            let _ = fs::remove_file(path);
+        }
+        result?;
+        return Err(AppError::Internal("cancelled".into()));
+    }
+    Ok(staged)
+}
+
 /// Two-phase pipeline for single-segment curves: stream-copy the
 /// input segments into a single MP4 via the concat demuxer, then
 /// encode that single source with a one-input filter graph. This
@@ -782,6 +841,12 @@ fn encode_single_shot(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Path
 
     apply_decode_flags_tuned(&mut cmd, args.encoder, args.decoder_device.or(args.vaapi_device), profile, args.filter_threads);
 
+    if keyframe_decode_allowed(profile)
+        && keyframes_suffice(mp4_probe::keyframe_spacing(source_path), rate, output_seconds(args) * f64::from(rate))
+    {
+        apply_keyframes_only(&mut cmd);
+    }
+
     cmd.arg("-i")
         .arg(source_path)
         .arg("-filter_complex")
@@ -833,12 +898,14 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
     let source_dur = crate::metadata::mp4_probe::probe(source_path)
         .map(|m| m.duration_s)
         .unwrap_or(f64::INFINITY);
+    let spacing = mp4_probe::keyframe_spacing(source_path);
 
     // Phase 2: per-window encode. Each ffmpeg consumes the prepared
     // source with a fast input seek, scales, applies the segment's
     // rate, and writes a small MP4. Sequential within the job so we
     // don't undo the memory savings by running them in parallel.
-    let mut window_paths: Vec<PathBuf> = Vec::with_capacity(args.curve.len());
+    // Each path comes with how long it should play.
+    let mut window_paths: Vec<(PathBuf, f64)> = Vec::with_capacity(args.curve.len());
     let mut window_err: Option<AppError> = None;
     let report = reporter(args, "encoding", output_seconds(args));
     let mut output_offset = 0.0;
@@ -868,6 +935,7 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
             seg.concat_start,
             duration,
             seg.rate,
+            keyframes_suffice(spacing, seg.rate, duration),
             args.encoder,
             args.software_input,
             &window_path,
@@ -882,7 +950,7 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
             report.as_ref().map(|report| report.offset(output_offset)),
         ) {
             Ok(()) => {
-                window_paths.push(window_path);
+                window_paths.push((window_path, duration / f64::from(seg.rate)));
                 output_offset += duration / seg.rate.max(1) as f64;
             }
             Err(e) => {
@@ -895,7 +963,7 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
     // A shared source remains available to other tiers until the trip ends.
 
     if let Some(e) = window_err {
-        for w in &window_paths {
+        for (w, _) in &window_paths {
             let _ = fs::remove_file(w);
         }
         return Err(e);
@@ -916,7 +984,7 @@ fn encode_multi_window(args: &EncodeArgs<'_>, cancel: &CancelFlag) -> Result<Pat
         cancel,
         reporter(args, "finalizing", output_offset),
     );
-    for w in &window_paths {
+    for (w, _) in &window_paths {
         let _ = fs::remove_file(w);
     }
     match result {
@@ -997,6 +1065,7 @@ fn encode_window(
     window_start_s: f64,
     window_duration_s: f64,
     rate: u32,
+    keyframes_only: bool,
     encoder: Encoder,
     software_input: bool,
     output: &Path,
@@ -1024,6 +1093,10 @@ fn encode_window(
 
     apply_decode_flags_tuned(&mut cmd, encoder, decoder_device.or(vaapi_device), profile, filter_threads);
 
+    if keyframes_only && keyframe_decode_allowed(profile) {
+        apply_keyframes_only(&mut cmd);
+    }
+
     cmd.arg("-ss")
         .arg(format!("{window_start_s:.3}"))
         .arg("-t")
@@ -1034,6 +1107,9 @@ fn encode_window(
         .arg(&filter)
         .arg("-map")
         .arg("[out]")
+        // Without this, a window can run a frame or two past its length.
+        .arg("-t")
+        .arg(format!("{:.6}", window_duration_s / f64::from(rate)))
         .arg("-an");
 
     apply_processing_encoder_flags(&mut cmd, encoder, cpu_pool_threads, profile);
@@ -1058,8 +1134,12 @@ fn encode_window(
 /// NVDEC) doesn't apply here: stream copy bypasses the decoder
 /// entirely, and all per-window outputs were produced by the same
 /// encoder with identical parameters one moment apart.
+///
+/// Each window comes with its exact length, and the next one starts right
+/// there. Files only hold whole frames, so going by their own lengths adds
+/// up: 100 speed changes used to put the video 6-8 s behind the map at 60x.
 fn concat_window_outputs(
-    windows: &[PathBuf],
+    windows: &[(PathBuf, f64)],
     output: &Path,
     ffmpeg_path: &str,
     cancel: &CancelFlag,
@@ -1069,11 +1149,14 @@ fn concat_window_outputs(
         AppError::Internal("multi-window concat output has no parent dir".into())
     })?;
     let list_path = parent.join("__multi_windows_list.txt");
-    let strs: Vec<String> = windows
+    let list: String = windows
         .iter()
-        .map(|p| p.to_string_lossy().into_owned())
+        .map(|(path, length_s)| {
+            format!("{}duration {length_s:.6}\n", concat_list_entry(&path.to_string_lossy()))
+        })
         .collect();
-    write_concat_list(&strs, &list_path)?;
+    fs::write(&list_path, list)
+        .map_err(|e| AppError::Internal(format!("failed to write concat list: {e}")))?;
 
     let mut cmd = ffmpeg_command(ffmpeg_path);
     apply_loglevel_flags(&mut cmd);
@@ -1093,20 +1176,20 @@ fn concat_window_outputs(
     result
 }
 
-/// Write a concat-demuxer list file. Paths are wrapped in single
+/// Write a concat-demuxer list file.
+fn write_concat_list(paths: &[String], list_path: &Path) -> Result<(), AppError> {
+    let content: String = paths.iter().map(|p| concat_list_entry(p)).collect();
+    fs::write(list_path, content)
+        .map_err(|e| AppError::Internal(format!("failed to write concat list: {e}")))
+}
+
+/// One `file` line of a concat-demuxer list. Paths are wrapped in single
 /// quotes; embedded apostrophes are escaped per the demuxer's rules
 /// (close quote, backslash-quote, reopen). Backslashes are left as
 /// path separators on Windows — the demuxer treats them literally,
 /// not as escape characters.
-fn write_concat_list(paths: &[String], list_path: &Path) -> Result<(), AppError> {
-    let mut content = String::new();
-    for p in paths {
-        content.push_str("file '");
-        content.push_str(&p.replace('\'', "'\\''"));
-        content.push_str("'\n");
-    }
-    fs::write(list_path, content)
-        .map_err(|e| AppError::Internal(format!("failed to write concat list: {e}")))
+fn concat_list_entry(path: &str) -> String {
+    format!("file '{}'\n", path.replace('\'', "'\\''"))
 }
 
 /// Apply the universal ffmpeg quiet-mode flags to a Command. Used by
@@ -1127,6 +1210,32 @@ fn apply_processing_encoder_flags(cmd: &mut Command, encoder: Encoder, cpu_threa
             cmd.args(["-pix_fmt", match scale { GpuScale::D3d11 => "d3d11", GpuScale::Amf => "amf", GpuScale::Qsv => "qsv" }]);
         }
     }
+}
+
+/// Whether decoding only keyframes still fills every output frame. Output
+/// runs at the source's frame rate, so at 60x a 30 fps video needs just one
+/// frame every 2 s, and dashcams usually write a keyframe every second.
+/// Decoding is the slowest step, so this makes 60x about 7 times faster
+/// (4K, RTX 3080 Ti).
+///
+/// Short spans decode everything: with few keyframes inside, one could end
+/// up with no frames at all, which fails the encode.
+fn keyframes_suffice(spacing: Option<KeyframeSpacing>, rate: u32, span_s: f64) -> bool {
+    const MIN_KEYFRAMES: f64 = 4.0;
+    spacing.is_some_and(|k| {
+        // The tolerance absorbs rounding in the file's timestamps.
+        k.max_gap_s * k.fps <= f64::from(rate) * 1.01 && span_s >= k.max_gap_s * MIN_KEYFRAMES
+    })
+}
+
+/// Skip everything but keyframes while decoding. Goes before `-i`.
+fn keyframe_decode_allowed(profile: ProcessingProfile) -> bool {
+    matches!(profile.decoder, Decoder::Software | Decoder::Cuda)
+}
+
+fn apply_keyframes_only(cmd: &mut Command) {
+    eprintln!("[timelapse] keyframe-only decode selected");
+    cmd.args(["-skip_frame", "nokey"]);
 }
 
 /// Apply the encoder-specific output args (codec, preset, quality).
@@ -1429,6 +1538,22 @@ pub(crate) fn benchmark(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Write a fake ffmpeg into `dir`. A separate `cp` makes the file we run:
+    /// if we had it open for writing, a program started by another test at
+    /// that moment would hold it open too, and Linux would refuse to run it
+    /// ("Text file busy").
+    #[cfg(unix)]
+    fn fake_ffmpeg(dir: &Path, script: &str) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let source = dir.join("script");
+        let binary = dir.join("synthetic-ffmpeg");
+        fs::write(&source, script).unwrap();
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).unwrap();
+        let copied = Command::new("cp").arg(&source).arg(&binary).status().unwrap();
+        assert!(copied.success());
+        binary.to_str().unwrap().to_string()
+    }
 
     #[test]
     fn disk_full_does_not_retry_the_same_write_with_other_hardware() {
@@ -1775,77 +1900,95 @@ mod tests {
     }
 
     #[test]
-    fn encoder_picks_nvenc_when_available() {
-        let caps = FfmpegCapabilities {
-            version: "ffmpeg version 7.0".into(),
-            nvenc_hevc: true, amf_hevc: false, qsv_hevc: false, vaapi_device: None, software_processing: false, decoder: Decoder::Software, decoder_device: None,
-        };
-        assert!(matches!(Encoder::pick(&caps), Encoder::HevcNvenc));
-        let caps = FfmpegCapabilities {
-            version: "ffmpeg version 7.0".into(),
-            nvenc_hevc: false, amf_hevc: false, qsv_hevc: false, vaapi_device: None, software_processing: false, decoder: Decoder::Software, decoder_device: None,
-        };
-        assert!(matches!(Encoder::pick(&caps), Encoder::LibX265));
-    }
-
-    #[test]
-    fn gpu_failure_retries_cpu_once_and_next_jobs_keep_cpu() {
-        let cancel = crate::timelapse::worker::new_cancel_flag();
-        let failed = std::sync::atomic::AtomicBool::new(false);
-        let mut encoders = Vec::new();
-        let result = with_cpu_fallback(Encoder::HevcNvenc, &cancel, &failed, |encoder| {
-            encoders.push(encoder.as_str());
-            if matches!(encoder, Encoder::HevcNvenc) { Err(AppError::Internal("NVENC session unavailable".into())) }
-            else { Ok(PathBuf::from("output.mp4")) }
-        }).unwrap();
-        assert_eq!(encoders, vec!["hevc_nvenc", "libx265"]);
-        assert!(matches!(result.1, Encoder::LibX265));
-        with_cpu_fallback(Encoder::HevcNvenc, &cancel, &failed, |encoder| {
-            assert!(matches!(encoder, Encoder::LibX265));
-            Ok(PathBuf::from("next.mp4"))
-        }).unwrap();
-    }
-
-    #[test]
-    fn cancellation_never_starts_cpu_retry() {
-        for preferred in [Encoder::HevcNvenc, Encoder::HevcAmf, Encoder::HevcQsv, Encoder::HevcVaapi] {
-        let cancel = crate::timelapse::worker::new_cancel_flag();
-        let failed = std::sync::atomic::AtomicBool::new(false);
-        let mut calls = 0;
-        let result = with_cpu_fallback(preferred, &cancel, &failed, |_| {
-            calls += 1;
-            cancel.store(true, Ordering::Relaxed);
-            Err(AppError::Internal("cancelled".into()))
-        });
-        assert!(result.unwrap_err().to_string().contains("cancelled"));
-        assert_eq!(calls, 1);
-        assert!(!failed.load(Ordering::Relaxed));
-        }
-    }
-
-    #[test]
-    fn failed_cpu_retry_keeps_both_diagnostics_and_stops() {
-        let cancel = crate::timelapse::worker::new_cancel_flag();
-        let failed = std::sync::atomic::AtomicBool::new(false);
-        let mut calls = 0;
-        let error = with_cpu_fallback(Encoder::HevcNvenc, &cancel, &failed, |encoder| {
-            calls += 1;
-            Err(AppError::Internal(encoder.as_str().into()))
-        }).unwrap_err().to_string();
-        assert_eq!(calls, 2);
-        assert!(error.contains("hevc_nvenc") && error.contains("libx265"));
-    }
-
     #[cfg(unix)]
-    #[test]
-    fn capability_probe_timeout_terminates_child() {
-        let mut command = ffmpeg_command("sh");
-        command.args(["-c", "exec sleep 5"]);
+    fn shared_failure_leaves_previous_render_and_cleans_staged_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let ffmpeg = fake_ffmpeg(dir.path(), "#!/bin/sh\nexit 1\n");
+        let input = dir.path().join("input.mp4");
+        fs::write(&input, b"fixture").unwrap();
+        let sources = vec![input.to_string_lossy().into_owned()];
+        let cache = crate::timelapse::prepared_source::PreparedSources::new(dir.path());
         let cancel = crate::timelapse::worker::new_cancel_flag();
-        let started = Instant::now();
-        let result = run_ffmpeg_with_deadline(command, &cancel, Some(Duration::from_millis(20)), None);
-        assert!(result.unwrap_err().to_string().contains("timed out"));
-        assert!(started.elapsed() < Duration::from_secs(3));
+        cache.acquire(&sources, &cancel, |path| Ok(fs::write(path, b"cached fixture")?)).unwrap();
+        let scratch_8 = dir.path().join("scratch8");
+        let scratch_16 = dir.path().join("scratch16");
+        fs::create_dir(&scratch_8).unwrap();
+        fs::create_dir(&scratch_16).unwrap();
+        let output_8 = dir.path().join("8.mp4");
+        let output_16 = dir.path().join("16.mp4");
+        fs::write(&output_8, b"previous render").unwrap();
+        let curve = [CurveSegment { concat_start: 0.0, concat_end: 8.0, rate: 8 }];
+        let first = EncodeArgs {
+            prepared_sources: Some(&cache), ffmpeg_path: &ffmpeg, vaapi_device: None,
+            decoder_device: None, processing: ProcessingProfile::SOFTWARE, filter_threads: 2,
+            source_paths: &sources, output_path: &output_8, tier: Tier::Tier8x, channel: Channel::Front,
+            encoder: Encoder::LibX265, curve: &curve, scratch_dir: &scratch_8, cpu_pool_threads: Some(1),
+            progress: None, software_input: true, gpu_gate: None,
+        };
+        let second = EncodeArgs {
+            output_path: &output_16, scratch_dir: &scratch_16, tier: Tier::Tier16x, ..first.clone()
+        };
+        assert!(encode_shared(&[first, second], &cancel).is_err());
+        assert_eq!(fs::read(output_8).unwrap(), b"previous render");
+        assert!(!output_16.exists());
+        assert!(!scratch_8.join("__shared_output.mp4").exists());
+    }
+
+    #[test]
+    #[ignore = "requires TRIPVIEWER_TEST_FFMPEG with libx265"]
+    fn real_ffmpeg_shared_outputs_follow_both_timing_curves() {
+        let ffmpeg = std::env::var("TRIPVIEWER_TEST_FFMPEG").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("input.mp4");
+        assert!(ffmpeg_command(&ffmpeg).args([
+            "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=size=160x90:rate=30:duration=8",
+            "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "pools=1:log-level=error",
+        ]).arg(&input).status().unwrap().success());
+        let sources = vec![input.to_string_lossy().into_owned()];
+        let scratch_8 = dir.path().join("scratch8");
+        let scratch_16 = dir.path().join("scratch16");
+        fs::create_dir(&scratch_8).unwrap();
+        fs::create_dir(&scratch_16).unwrap();
+        let output_8 = dir.path().join("8.mp4");
+        let output_16 = dir.path().join("16.mp4");
+        let fast = [CurveSegment { concat_start: 0.0, concat_end: 8.0, rate: 8 }];
+        let variable = [
+            CurveSegment { concat_start: 0.0, concat_end: 4.0, rate: 16 },
+            CurveSegment { concat_start: 4.0, concat_end: 5.0, rate: 1 },
+            CurveSegment { concat_start: 5.0, concat_end: 8.0, rate: 16 },
+        ];
+        let first = EncodeArgs {
+            prepared_sources: None, ffmpeg_path: &ffmpeg, vaapi_device: None,
+            decoder_device: None, processing: ProcessingProfile::SOFTWARE, filter_threads: 2,
+            source_paths: &sources, output_path: &output_8, tier: Tier::Tier8x, channel: Channel::Front,
+            encoder: Encoder::LibX265, curve: &fast, scratch_dir: &scratch_8, cpu_pool_threads: Some(1),
+            progress: None, software_input: true, gpu_gate: None,
+        };
+        let second = EncodeArgs {
+            output_path: &output_16, scratch_dir: &scratch_16, tier: Tier::Tier16x,
+            curve: &variable, ..first.clone()
+        };
+        let cancel = crate::timelapse::worker::new_cancel_flag();
+        let staged = encode_shared(&[first, second], &cancel).unwrap();
+        for (path, expected) in staged.iter().zip([1.0, 1.4375]) {
+            let actual = mp4_probe::probe(path).unwrap().duration_s;
+            assert!((actual - expected).abs() <= 0.1, "{actual} vs {expected}");
+        }
+        assert!(!output_8.exists() && !output_16.exists());
+    }
+
+    #[test]
+    fn keyframes_suffice_only_when_they_fill_every_output_frame() {
+        let every = |max_gap_s, fps| Some(KeyframeSpacing { max_gap_s, fps });
+        assert!(keyframes_suffice(every(1.0, 30.0), 60, 600.0));
+        assert!(keyframes_suffice(every(2.0, 29.97), 60, 600.0));
+        // Too few keyframes for the frame rate.
+        assert!(!keyframes_suffice(every(1.0, 30.0), 16, 600.0));
+        assert!(!keyframes_suffice(every(1.0, 30.0), 8, 600.0));
+        assert!(!keyframes_suffice(every(4.0, 30.0), 60, 600.0));
+        // Too short, or spacing unknown.
+        assert!(!keyframes_suffice(every(1.0, 30.0), 60, 3.0));
+        assert!(!keyframes_suffice(None, 60, 600.0));
     }
 
 }

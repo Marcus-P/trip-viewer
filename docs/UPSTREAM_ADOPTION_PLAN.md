@@ -8,9 +8,10 @@ retains its own scope, date and contributor attribution.
 
 - Fork stable `da60b75237a0fa9796becbc0af7a6bf44a296d9e` (`v0.14.1`).
 - Fork integration base `1d4f57a7321d47f1850e0282ebaa3550c20a1034`.
-- Upstream `3ca204ef4ee0518aa3e27189874d779d3b6bbe09`; application tree
-  equals `v0.7.0` (`2c3f4c9489c9c1b2b3aab7d96020243740f73ca9`).
-  The extra commit concerns upstream macOS packaging.
+- Upstream `409bb3770900eacc0fcab1c556d430cc3b610ef6` is the verified
+  default-branch head and the peeled `v0.8.0` tag. The incremental merge
+  incorporates 14 commits after `3ca204ef4ee0518aa3e27189874d779d3b6bbe09`,
+  the first integration's baseline.
 - Merge base `01e20d6a7ba13b7b185083ca06c16f38d6f7542f`.
 - Separate 0.14.2 RC5 source `7e3365f8e7ba97797bde95ce97ce29b12915e44f`,
   branch head `640345083b617a9e2401b0c0dfe378baf8990fdb`; compare after
@@ -23,16 +24,16 @@ retains its own scope, date and contributor attribution.
 
 | Audit IDs | Fork behavior and upstream baseline | Decision and verification gate |
 | --- | --- | --- |
-| P01–P04 | Fork direct seek, stable sync clock, channel-local recovery and audio policy. Upstream PR26 lifecycle and decoder retirement. | Unresolved. Combine lifecycle and element/clock guarantees; exercise seek across clips, gaps, rapid toggles, fullscreen and audio. |
+| P01–P04 | Fork direct seek, stable sync clock, channel-local recovery and audio policy. Upstream PR26 lifecycle and decoder retirement. | Combined in the first merge. Reuse its automation and test seek across clips, gaps, rapid toggles, fullscreen and audio on the updated Ubuntu candidate. |
 | P05–P06 | PR28 zoom adopted upstream. Fork camera visibility, visual primary and crop/mask overlays. | Retain overlays and evaluate zoom together with transforms and source resets; verify existing layout preferences. |
 | G01–G02 | Fork VIOFO lineage, upstream selected adoption (PR21) and independently extended camera readers. | Prefer current upstream readers where parity is demonstrated; inspect parking, protected clips, A129 and new camera dispatch. |
-| G03–G05 | Fork parser generation 8, provenance and checkpoints; upstream PR29, generation 2 and scaled per-clip cache. | Unresolved. Keep last good tracks and distinguish provenance. Test unavailable originals, stale writers, archive switching, resumed reads and progressive gaps. |
+| G03–G05 | Fork parser generation 8, provenance and checkpoints; upstream PR29, generation 2 and scaled per-clip cache. | Retain the last good track and fork provenance. The v0.8.0 A410 correction invalidates affected parser results without deleting those tracks. Verify unavailable originals and progressive gaps. |
 | G06–G08 | Fork route seek, timeline/chart and bookmarks; upstream speed units and adopted protected marker. | Retain fork interactions and settings; verify timebase and bookmark merges. |
 | A01–A03 | Fork load/progress, metadata cache and media health; upstream new camera groups and I/O fixes. | Retain user feedback and health semantics. Review incomplete scan, renamed files and cache identity. |
 | A04–A06 | Identical SQL migrations 1–13. Fork archive extras and known schema 14–17 conversion; upstream grouped Manage, verified SD import and post-PR29 merge behavior. | Mandatory data gate. Use synthetic/copy fixtures for legacy rollback, archive-only tracks, path storage, import/delete ordering and persisted extras. |
 | A07 | 0.15 ancestry reuse, opened-folder chooser and saved views. | Deferred experimental functionality. Preserve history and separate read reuse from ownership, writes and relocation. |
-| T01–T03 | Fork AMD/Intel/NVIDIA calibration, decoding and scaling; upstream GPU reserve and retry. | Unresolved. Preserve platform and fallback coverage; review shared host/GPU budgets and avoid redundant probes. |
-| T04–T06 | Stable prepared sources, SSD budget, storage stop and ETA; 0.14.2 scope and recovery remain separate. | Retain completed outputs. Test cancellation, constrained storage, per-channel resume and clear status before considering candidate ready. |
+| T01–T03 | Fork AMD/Intel/NVIDIA calibration, decoding and scaling; upstream GPU reserve and retry. | Share prepared input and decode for eligible NVIDIA pairs. Keep independently calibrated AMD, Intel, NVIDIA software-processing and CPU paths. Gate keyframe-only decode on measured source cadence. |
+| T04–T06 | Stable prepared sources, SSD budget, storage stop and ETA; 0.14.2 scope and recovery remain separate. | Stage outputs separately and keep the previous completed result during rebuild. Retain cache, prefetch, and storage checks. Verify cancellation, finished-output preservation and retry scope. |
 | S01–S02 | Fork settings, manual same-fork stable updater and feedback. Upstream native settings and signed updater. | Retain fork update and feedback destinations, installer selection and existing preferences. Compare new settings individually. |
 | I01–I03 | Stable fork identifiers and installers; upstream Flatpak/signing/macOS release choices differ. | Fork infrastructure remains the release baseline. Flatpak and changed Mac distribution are product decisions. Verify exact version/config and upgrade metadata before promotion. |
 
@@ -48,11 +49,29 @@ reuse. Reuse the evidence until implementation changes require targeted retests.
 Keep the temporary line between available sections as a separate presentation
 case. The earlier 76-file benchmark remains distinct from this application test.
 
-Candidate contribution order after comparison with current upstream: direct
-segment seeking, route click seeking, archive load feedback, progressive route
-gaps, RO grouping/media health, then narrowly scoped timelapse pieces. Prefer
-existing upstream reader/cache work and check for maintained alternatives before
-preparing any candidate. No contribution is assigned or published here.
+### Contribution order agreed in Issue #30
+
+1. Route click to seek through `seekTripTime`, including when the original
+   files have been removed.
+2. Metadata cache in a disposable file under `.tripviewer`. Keep upstream's
+   primary database, attachment model and journaling unchanged.
+3. AMD/Intel encoders, capability probing and fallback, including upstream's
+   shared processing path. PR #31 is merged and Chris lifted his hold. Keep
+   calibration, prefetch, working storage and prepared-source reuse out of
+   this contribution.
+4. Simple PiP with one inset and a selectable corner. The fork's layouts,
+   menus and fullscreen controls stay out of this scope.
+5. Discuss bookmarks in a design issue before implementation, including
+   names/notes, persistence and deletion semantics.
+
+Treat playback recovery as individual bug reports with a reproduction.
+Propose other topics in short issues first. Fork-only processing optimizations
+can be discussed separately when measurements justify the review. This
+consolidation has no separate contribution branches or publications.
+
+- [Chris's review priorities](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8155722266)
+- [Chris's follow-up after the timelapse merge](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8157894324)
+- [Marcus's confirmation](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8170027289)
 
 ## First merged integration candidate
 
@@ -105,40 +124,73 @@ zero upstream commits missing.
   to the pinned fork baseline. Ubuntu playback and existing-installation
   promotion remain separate checks.
 
+## Incremental v0.8.0 integration
+
+Only the 14 new upstream commits were reviewed for this update. The previous
+consolidation and both histories remain ancestors. The fork release workflow,
+updater and application identity, package lockfiles and migrations 1–13 retain
+their fork contents. The earlier real Ubuntu acceptance for `ca58e1e` was
+never run. It is superseded by acceptance of this candidate.
+
+| Audit IDs | New upstream change and consolidation decision |
+| --- | --- |
+| G01–G05, A01–A03 | Adopt A410 SD-card detection and log-to-video alignment. Use the existing GPS invalidation path and keep archived GPS through incomplete reads. |
+| A04–A06, T04 | Adopt the mixed-framerate merge remux to a common MP4 track timescale. Publish the result after success. This makes timestamp units compatible while retaining variable frame cadence. |
+| T01–T03 | Reuse the fork's prepared source for an eligible same-channel 8×/16× pair. One decode feeds bounded, per-output timing/filter branches. Limit the combined path to NVENC with CUDA decode and GPU scaling and account for two encoder sessions. An ordinary shared failure returns to the existing per-tier processing and encoder fallbacks. AMD/Intel and CPU-safe processing keep their existing independent paths. |
+| T04–T06 | Use keyframe-only decoding when probed cadence and span support it on the compatible decoder. Cap output timing and preserve per-window durations during concatenation. Keep calibration, memory and disk guards, cache, prefetch, cancellation, and staged output writes. Keep the existing completed render visible during rebuild. Exclude unsupported jobs from retry. |
+| S01–I03 | Keep the original installer, updater and release flows. The canonical upstream CLAUDE file is retained byte for byte. The opt-in sidecar is independent of normal launches. |
+
+Chris's throughput figures describe his setup. The synthetic timing and
+mixed-framerate tests verify output properties using FFmpeg on Linux. They
+do not establish a speedup or validate the hardware paths. Different audio
+and video durations in a damaged source remain a separate playback case.
+
+- [Upstream v0.8.0](https://github.com/chrisl8/trip-viewer/releases/tag/v0.8.0)
+- [Upstream timelapse change](https://github.com/chrisl8/trip-viewer/pull/31)
+- [Upstream mixed-framerate merge](https://github.com/chrisl8/trip-viewer/pull/32)
+
 ### Ubuntu acceptance on a disposable copy
 
-Use Ubuntu 24.04 with the repository's [Linux development prerequisites](
-../LINUX_DEV_SETUP.md). Run the candidate from source with fresh XDG config,
-data, cache and state directories. Select a temporary archive copy with a
-short VIOFO trip and existing fork data. Copy the completed renders too if
-testing resume. Keep a second untouched copy for comparison.
+Use Ubuntu 24.04 with the [Linux development prerequisites](../LINUX_DEV_SETUP.md),
+system FFmpeg and Python 3. Run the exact integration commit supplied with the
+handoff using fresh XDG paths. The same paths are reused for restart. Select the
+disposable archive copy in the app. Include one short VIOFO trip, existing
+timelapses and saved GPS/bookmarks if available. Keep an untouched copy.
 
-From an Ubuntu checkout of the exact candidate commit, start with a
-fresh profile. To verify restarting, rerun the last command in the same shell
-after closing the application.
+1. Open the copy, play with multiple cameras, seek across a segment, pause
+   and resume, and test fullscreen and audio. Confirm valid GPS reappears
+   after restart and that a missing original in a copy retains the saved route.
+2. From New & unfinished, select both 8× and 16× for one camera on a short trip
+   with missing outputs. Play both results and verify end-of-trip positioning
+   and GPS. If testing hardware acceleration, use automatic processing in
+   FFmpeg settings and check which profiles actually ran.
+3. Run an unfinished 60× output and check playback through any GPS slowdown
+   and the end. Cancel a separate unfinished job and resume it. Check that
+   completed files remain available and an unfinished-only retry leaves them
+   unchanged. An optional explicit rebuild test belongs on the disposable copy.
+4. If matching footage is available, import a copied A410 card or merge two
+   clips with different frame rates. Check route alignment or playback across
+   the merge boundary, respectively.
+5. Close the app normally to save the JSON report and text summary. Run the
+   same launcher again to check restart and collect a separate report.
 
-```bash
-tripProfile="$(mktemp -d)"
-export XDG_CONFIG_HOME="$tripProfile/config"
-export XDG_DATA_HOME="$tripProfile/data"
-export XDG_CACHE_HOME="$tripProfile/cache"
-export XDG_STATE_HOME="$tripProfile/state"
-npm ci
-npm exec -- tauri dev
-```
+The [acceptance sidecar](../scripts/measure-acceptance.py) extends the previous
+opt-in GPS event protocol. It records numeric backend milestones, GPS cache/read
+events, encoder and fallback events, archive phases, sampled process-group
+CPU/RSS/disk I/O and GPU counters where the driver exposes them. The first
+validated GPS clip time is a backend milestone. Playback visual smoothness and
+synchronization remain hands-on observations. Each run also inventories the
+archive copy's immediate `Timelapses` outputs by size and modification time
+and probes the headers of up to 18 changed videos after closing. A matching
+inventory stamp is a filesystem check, and the header probe is a format check.
+The measurements do not hash or decode every output.
 
-1. Open the copy and confirm the trips, bookmarks and existing timelapses
-   appear again after restarting with the same temporary XDG locations.
-2. On two- and three-camera clips, test Play/Pause, a cross-segment seek,
-   pause while a seek is pending, and Linux fullscreen entry/exit. Use one
-   clip with audible audio to check that there is no echo or silence.
-3. Use a copy with one missing original to confirm previously archived GPS
-   still appears. Stop if a route or bookmark disappears or a finished
-   render is recomputed under an unfinished-only run.
-4. For a small unfinished timelapse, check the selected decode/encode
-   profile, cancel once, and verify any already completed output remains
-   playable. Linux/NVIDIA and other real hardware results should be listed
-   separately from automated fixtures.
+Sampling is every two seconds for processes and approximately every six seconds
+for whole-system GPU peaks. Short-lived processes can be missed, RSS can include
+shared pages, and GPU totals can include other apps. The cache state is recorded
+as uncontrolled. Compare the same build profile, driver, footage, settings and
+storage. The sidecar writes only local summaries and emits no recording paths,
+coordinates or raw application log. It has no upload step.
 
 ## Historical adoption plan
 

@@ -8,6 +8,15 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use tauri::ipc::Channel;
 
+thread_local! {
+    pub(super) static MEASURE_CACHE_HIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn measuring() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("TRIPVIEWER_ACCEPTANCE_MEASURE").as_deref() == Ok("1"))
+}
+
 /// A VIOFO clip's first and last points can still be dropped when a neighbour
 /// arrives. From this many points on, the two ends don't affect each other, so
 /// the clip is final once both neighbours are known.
@@ -35,16 +44,38 @@ pub async fn read_trip_gps(
 ) -> Result<(), AppError> {
     let id = CURRENT.fetch_add(1, Ordering::SeqCst) + 1;
     tauri::async_runtime::spawn_blocking(move || {
+        let measure = measuring();
+        let first = first.min(requests.len());
+        let started = std::time::Instant::now();
+        let first_result = std::sync::atomic::AtomicBool::new(false);
+        if measure && !requests.is_empty() {
+            eprintln!("GPS-MEASURE {{\"id\":{id},\"event\":\"request\",\"total\":{}}}", requests.len());
+        }
         read_clips(
             &requests,
             first,
             rayon::current_num_threads(),
-            decode_live,
+            |request| {
+                let result = decode_live(request);
+                if measure {
+                    eprintln!("GPS-MEASURE {{\"id\":{id},\"event\":\"clip_read\",\"cache_hit\":{},\"success\":{}}}",
+                        MEASURE_CACHE_HIT.with(|hit| hit.get()), result.is_ok());
+                }
+                result
+            },
             || CURRENT.load(Ordering::SeqCst) != id,
             |progress| {
+                if measure && !requests.is_empty() && progress.items.iter().any(|item| !item.points.is_empty())
+                    && !first_result.swap(true, Ordering::Relaxed) {
+                    eprintln!("GPS-MEASURE {{\"id\":{id},\"event\":\"first_validated_clip\",\"ms\":{:.3}}}", started.elapsed().as_secs_f64()*1000.0);
+                }
                 let _ = on_progress.send(progress);
             },
-        )
+        );
+        if measure && !requests.is_empty() {
+            let event = if CURRENT.load(Ordering::SeqCst) == id { "complete" } else { "cancelled" };
+            eprintln!("GPS-MEASURE {{\"id\":{id},\"event\":\"{event}\",\"ms\":{:.3}}}", started.elapsed().as_secs_f64()*1000.0);
+        }
     })
     .await
     .map_err(|e| AppError::Internal(format!("GPS read stopped: {e}")))

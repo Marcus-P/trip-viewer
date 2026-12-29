@@ -3,8 +3,9 @@
 //! cancel flag, progress events batched at ~4 Hz.
 //!
 //! Walks the work list of (trip_id, tier, channel) triples that need
-//! encoding, invokes ffmpeg once per triple, and updates the
-//! `timelapse_jobs` row as each completes.
+//! encoding, invokes ffmpeg for each, and updates the `timelapse_jobs`
+//! row as each completes. 8x and 16x of a channel share one decode when
+//! encoding on a GPU (see `group_shared_decodes`).
 //!
 //! Stage 1 only iterates over (trip × {8x} × {F}); Stage 2 widens to
 //! all channels and Stage 3 adds the variable-speed 16x and 60x tiers.
@@ -297,6 +298,12 @@ fn run_inner(
             }
         }
         let (encoding_started, starts) = mpsc::channel();
+        let jobs = group_shared_decodes(chunk, shared_decode_enabled(choice.encoder, choice.profile));
+        let pool_size = if jobs.iter().any(|job| job.len() > 1) {
+            (pool_size / 2).max(1)
+        } else {
+            pool_size
+        };
         thread::scope(|s| {
             // Prepare remaining channels serially once an encoder actually starts.
             // The common cache serializes writers and consumers wait for its
@@ -341,6 +348,7 @@ fn run_inner(
                 let choice = &choice;
                 let gpu_failed = &gpu_failed;
                 let gpu_gate = &gpu_gate;
+                let jobs = &jobs;
                 let done = &done; let failed = &failed; let last_emit = &last_emit; let next_index = &next_index;
                 let output_root = &output_root;
                 s.spawn(move || {
@@ -351,10 +359,9 @@ fn run_inner(
                             break;
                         }
                         let i = next_index.fetch_add(1, Ordering::Relaxed);
-                        if i >= chunk.len() {
+                        let Some(job) = jobs.get(i) else {
                             break;
-                        }
-                        let item = &chunk[i];
+                        };
 
                         // Top-of-loop emit so failure paths (which return
                         // ProcessOutcome::Failed without doing IO) still
@@ -367,14 +374,14 @@ fn run_inner(
                             failed,
                             last_emit,
                             EMIT_INTERVAL,
-                            Some(item),
+                            job.first().copied(),
                         );
 
-                        match process_item(
+                        let outcomes = process_job(
                             app,
                             db,
                             cancel,
-                            item,
+                            job,
                             ctx_ref,
                             prepared_sources,
                             storage_ref,
@@ -387,18 +394,18 @@ fn run_inner(
                             cpu_pool_threads,
                             gpu_failed,
                             gpu_gate,
-                        ) {
-                            ProcessOutcome::Done => {
-                                done.fetch_add(1, Ordering::Relaxed);
-                            }
-                            ProcessOutcome::Failed => {
-                                failed.fetch_add(1, Ordering::Relaxed);
-                            }
-                            ProcessOutcome::Cancelled => {
-                                // Cancel flag is already set by the
-                                // user; the chunk-loop's top-level
-                                // check fires on the next iteration.
-                                break;
+                        );
+                        for outcome in outcomes {
+                            match outcome {
+                                ProcessOutcome::Done => {
+                                    done.fetch_add(1, Ordering::Relaxed);
+                                }
+                                ProcessOutcome::Failed => {
+                                    failed.fetch_add(1, Ordering::Relaxed);
+                                }
+                                // The cancel flag is already set, so the
+                                // check at the top of the loop stops us.
+                                ProcessOutcome::Cancelled => {}
                             }
                         }
                     }
@@ -472,6 +479,32 @@ fn group_work_by_trip(work: &[WorkItem]) -> Vec<&[WorkItem]> {
     chunks
 }
 
+/// Split one trip's work into jobs that each run on their own. 8x and 16x of
+/// the same channel become one job, since both need every frame decoded and
+/// can share that. 60x stays separate: it mostly decodes only keyframes.
+///
+/// Not worth it on the CPU, where encoding is what takes the time.
+fn shared_decode_enabled(encoder: Encoder, profile: ffmpeg::ProcessingProfile) -> bool {
+    encoder == Encoder::HevcNvenc
+        && profile.decoder == crate::timelapse::types::Decoder::Cuda
+        && !profile.software_scale
+}
+
+fn group_shared_decodes(chunk: &[WorkItem], on_gpu: bool) -> Vec<Vec<&WorkItem>> {
+    let shares = |i: &WorkItem| on_gpu && matches!(i.tier, Tier::Tier8x | Tier::Tier16x);
+    let mut jobs: Vec<Vec<&WorkItem>> = Vec::new();
+    for item in chunk {
+        let partner = jobs
+            .iter_mut()
+            .find(|job| shares(item) && shares(job[0]) && job[0].channel == item.channel);
+        match partner {
+            Some(job) => job.push(item),
+            None => jobs.push(vec![item]),
+        }
+    }
+    jobs
+}
+
 /// Emit a `timelapse:progress` event if the throttle interval has
 /// elapsed since the previous emit. Counters are read with
 /// `Relaxed`: the IPC payload is for human-paced UI, so a frame-
@@ -517,16 +550,15 @@ enum ProcessOutcome {
     Cancelled,
 }
 
-/// Run one (trip, tier, channel) encode end-to-end. The caller owns
-/// the progress counters and increments them based on the returned
-/// outcome. All DB/file side effects are confined to this function;
-/// caller-side state lives in the `process_item`-free scope.
+/// Run one job end-to-end: a single (trip, tier, channel) encode, or
+/// several of one channel that share a decode. Returns an outcome per item;
+/// the caller owns the progress counters.
 #[allow(clippy::too_many_arguments)]
-fn process_item(
+fn process_job(
     app: &AppHandle,
     db: &DbHandle,
     cancel: &CancelFlag,
-    item: &WorkItem,
+    items: &[&WorkItem],
     ctx: &TripEncodeContext,
     prepared_sources: &super::prepared_source::PreparedSources,
     storage: &Arc<super::storage::StorageGuard>,
@@ -539,10 +571,111 @@ fn process_item(
     cpu_pool_threads: Option<usize>,
     gpu_failed: &FallbackState,
     gpu_gate: &GpuGate<'_>,
-) -> ProcessOutcome {
+) -> Vec<ProcessOutcome> {
+    let mut outcomes = Vec::with_capacity(items.len());
+    let mut prepared = Vec::with_capacity(items.len());
+    for item in items {
+        match prepare_item(db, item, ctx, output_root) {
+            Ok(p) => prepared.push((*item, p)),
+            Err(outcome) => outcomes.push(outcome),
+        }
+    }
+    let args: Vec<EncodeArgs> = prepared.iter().map(|(item, prepared)| {
+        let app = app.clone();
+        let trip_id = item.trip_id.clone();
+        let tier = item.tier.as_str().to_string();
+        let channel = item.channel.as_str().to_string();
+        let progress: ProgressCallback = Arc::new(move |progress| {
+            let _ = app.emit("timelapse:encoding-progress", TimelapseEncodingProgress {
+                trip_id: trip_id.clone(), tier: tier.clone(), channel: channel.clone(), progress,
+            });
+        });
+        EncodeArgs {
+            prepared_sources: Some(prepared_sources),
+            ffmpeg_path,
+            vaapi_device: choice.device.as_deref(),
+            decoder_device: choice.decoder_device.as_deref(),
+            filter_threads: choice.filter_threads,
+            processing: choice.profile,
+            source_paths: &prepared.sources,
+            output_path: &prepared.output_path,
+            tier: item.tier,
+            channel: item.channel,
+            encoder,
+            curve: &prepared.curve,
+            scratch_dir: &prepared.scratch_dir,
+            cpu_pool_threads,
+            progress: Some(super::prefetch::on_encoding_started(
+                storage.progress(Some(progress)), encoding_started.clone(), item.channel,
+            )),
+            software_input: false,
+            gpu_gate: Some(gpu_gate),
+        }
+    }).collect();
+
+    if args.len() == 2 && !cancel.load(Ordering::Relaxed)
+        && !gpu_failed.encoder_failed.load(Ordering::Relaxed)
+        && !gpu_failed.processing_failed.load(Ordering::Relaxed)
+    {
+        let started = Instant::now();
+        eprintln!("[timelapse] shared 8x/16x decode started");
+        match ffmpeg::encode_shared(&args, cancel) {
+            Ok(paths) => {
+                for ((item, prepared), staged) in prepared.iter().zip(paths) {
+                    let result = if cancel.load(Ordering::Relaxed) {
+                        Err(AppError::Internal("cancelled".into()))
+                    } else {
+                        std::fs::rename(staged, &prepared.output_path)
+                            .map(|()| (prepared.output_path.clone(), encoder))
+                            .map_err(AppError::from)
+                    };
+                    outcomes.push(finish_item(db, item, prepared, storage, caps, started.elapsed(), result));
+                }
+                return outcomes;
+            }
+            Err(error) => {
+                if !storage.observe_error(&error) && !cancel.load(Ordering::Relaxed) {
+                    eprintln!("[timelapse] shared 8x/16x decode fell back to separate encodes: {error}");
+                }
+            }
+        }
+    }
+
+    for ((item, prepared), args) in prepared.iter().zip(&args) {
+        let started = Instant::now();
+        let result = if cancel.load(Ordering::Relaxed) {
+            Err(AppError::Internal("cancelled".into()))
+        } else {
+            ffmpeg::encode_with_cpu_fallback(args, cancel, gpu_failed)
+        };
+        outcomes.push(finish_item(db, item, prepared, storage, caps, started.elapsed(), result));
+    }
+    outcomes
+}
+
+/// Everything one encode needs, worked out from the trip.
+struct PreparedItem {
+    sources: Vec<String>,
+    /// In trip time, with gaps where the camera was off. For the player.
+    persist_curve: Vec<crate::timelapse::speed_curve::CurveSegment>,
+    /// In source time, without gaps. For the encoder.
+    curve: Vec<crate::timelapse::speed_curve::CurveSegment>,
+    missing_count: usize,
+    output_path: PathBuf,
+    scratch_dir: PathBuf,
+}
+
+/// Mark an item as running and work out what to encode. Failures are
+/// recorded here. `finish_item` cleans up the scratch folder this makes.
+fn prepare_item(
+    db: &DbHandle,
+    item: &WorkItem,
+    ctx: &TripEncodeContext,
+    output_root: &Path,
+) -> Result<PreparedItem, ProcessOutcome> {
     if let Err(e) = mark_running(db, item) {
         eprintln!("[timelapse] mark_running failed: {e}");
-        return ProcessOutcome::Failed;
+        return Err(ProcessOutcome::Failed);
     }
 
     // Resolve which of this channel's siblings exist. Missing positions
@@ -566,7 +699,7 @@ fn process_item(
                 msg
             );
             let _ = record_failed(db, item, &msg);
-            return ProcessOutcome::Failed;
+            return Err(ProcessOutcome::Failed);
         }
     };
 
@@ -592,7 +725,7 @@ fn process_item(
             msg
         );
         let _ = record_failed(db, item, &msg);
-        return ProcessOutcome::Failed;
+        return Err(ProcessOutcome::Failed);
     }
 
     if resolution.sources.is_empty() {
@@ -606,7 +739,7 @@ fn process_item(
             msg
         );
         let _ = record_failed(db, item, msg);
-        return ProcessOutcome::Failed;
+        return Err(ProcessOutcome::Failed);
     }
     let ChannelResolution {
         sources,
@@ -648,61 +781,41 @@ fn process_item(
         item.channel.as_str()
     ));
 
-    // With black placeholders gone, every concat source is now uniform
-    // real Wolf Box footage (same SPS/pix_fmt/colour), so the NVDEC +
-    // scale_cuda path no longer hits the placeholder→real reinit failure
-    // that forced software decode. Keep the fast GPU-only pipeline.
-    let software_input = false;
-    let app = app.clone();
-    let trip_id = item.trip_id.clone();
-    let tier = item.tier.as_str().to_string();
-    let channel = item.channel.as_str().to_string();
-    let progress: ProgressCallback = Arc::new(move |progress| {
-        let _ = app.emit("timelapse:encoding-progress", TimelapseEncodingProgress {
-            trip_id: trip_id.clone(), tier: tier.clone(), channel: channel.clone(), progress,
-        });
-    });
+    Ok(PreparedItem {
+        sources,
+        persist_curve,
+        curve,
+        missing_count,
+        output_path,
+        scratch_dir,
+    })
+}
 
-    let progress = super::prefetch::on_encoding_started(
-        storage.progress(Some(progress)),
-        encoding_started.clone(),
-        item.channel,
-    );
-    let args = EncodeArgs {
-        prepared_sources: Some(prepared_sources),
-        ffmpeg_path,
-        vaapi_device: choice.device.as_deref(),
-        decoder_device: choice.decoder_device.as_deref(),
-        filter_threads: choice.filter_threads,
-        processing: choice.profile,
-        source_paths: &sources,
-        output_path: &output_path,
-        tier: item.tier,
-        channel: item.channel,
-        encoder,
-        curve: &curve,
-        scratch_dir: &scratch_dir,
-        cpu_pool_threads,
-        progress: Some(progress),
-        software_input,
-        gpu_gate: Some(gpu_gate),
-    };
-    let started = Instant::now();
-    let encode_result = ffmpeg::encode_with_cpu_fallback(&args, cancel, gpu_failed);
-    let elapsed = started.elapsed();
+/// Clean up after an encode and record how it went.
+fn finish_item(
+    db: &DbHandle,
+    item: &WorkItem,
+    prepared: &PreparedItem,
+    storage: &super::storage::StorageGuard,
+    caps: &FfmpegCapabilities,
+    elapsed: Duration,
+    encode_result: Result<(PathBuf, Encoder), AppError>,
+) -> ProcessOutcome {
+    let PreparedItem { persist_curve, curve, missing_count, scratch_dir, .. } =
+        prepared;
 
     // Sweep the per-job scratch dir: placeholders, multi-window
     // source/window temp files, and any partial debris. Best-effort
     // — leaving a stray file is preferable to failing the worker
     // loop on a permissions hiccup.
-    sweep_scratch_dir(&scratch_dir);
+    sweep_scratch_dir(scratch_dir);
 
     match encode_result {
         Ok((path, actual_encoder)) => {
             // Persist the concat-time (gappy) curve — that's what the
             // player maps against. The encoder used the gap-collapsed
             // source-time curve; never persist that one.
-            let curve_json = crate::timelapse::speed_curve::serialize_curve(&persist_curve);
+            let curve_json = crate::timelapse::speed_curve::serialize_curve(persist_curve);
             let output_size_bytes = std::fs::metadata(&path).ok().map(|m| m.len() as i64);
             if let Err(e) = record_done(
                 db,
@@ -713,7 +826,7 @@ fn process_item(
                 // `padded_count` column now records gapped (missing)
                 // segments — no black is baked, but it stays a useful
                 // "how many gaps does this channel have" diagnostic.
-                missing_count as i64,
+                *missing_count as i64,
                 &curve_json,
                 output_size_bytes,
             ) {
@@ -753,15 +866,7 @@ fn process_item(
                 item.channel.as_str(),
                 e
             );
-            // Remove any stale output left at the canonical path (e.g. a
-            // prior build's file that this attempt didn't overwrite before
-            // failing). Otherwise `relink_present_outputs` sees the stale
-            // file against this now-failed row and silently resurrects it
-            // as "done" — which served the old broken rear timelapse after
-            // the 16x/60x re-encode failed.
-            if output_path.exists() {
-                let _ = std::fs::remove_file(&output_path);
-            }
+            // Failed replacements leave the previous output intact.
             let _ = record_failed(db, item, &e.to_string());
             ProcessOutcome::Failed
         }
@@ -770,7 +875,7 @@ fn process_item(
 
 /// Best-effort cleanup of a per-job scratch directory: remove every
 /// file under it, then the directory itself. Used at the end of
-/// `process_item` regardless of encode outcome so temp files from
+/// `finish_item` regardless of encode outcome so temp files from
 /// placeholder generation, multi-window source-prep, or aborted
 /// per-window encodes don't accumulate. Failures are swallowed —
 /// a leftover .tmp file is a smaller problem than a worker loop
@@ -784,10 +889,24 @@ fn sweep_scratch_dir(dir: &Path) {
     let _ = std::fs::remove_dir(dir);
 }
 
+// Keep a verified previous result playable until a successful replacement.
+fn has_previous_render(
+    conn: &rusqlite::Connection, root: &Path, trip_id: &str, tier: Tier, channel: Channel,
+) -> Result<bool, AppError> {
+    let row = db::timelapse_jobs::get(conn, trip_id, tier.as_str(), channel.as_str())?;
+    Ok(row.is_some_and(|row| row.status == db::timelapse_jobs::STATUS_DONE
+        && row.output_path.is_some_and(|path| {
+            crate::paths::from_archive_relative(&path, root).try_exists().unwrap_or(true)
+        })))
+}
+
 fn mark_running(db: &DbHandle, item: &WorkItem) -> Result<(), AppError> {
     let conn = db
         .lock()
         .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+    if has_previous_render(&conn, db.archive_root(), &item.trip_id, item.tier, item.channel)? {
+        return Ok(());
+    }
     db::timelapse_jobs::mark_running(
         &conn,
         &item.trip_id,
@@ -835,6 +954,9 @@ fn record_failed(db: &DbHandle, item: &WorkItem, message: &str) -> Result<(), Ap
     let conn = db
         .lock()
         .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+    if has_previous_render(&conn, db.archive_root(), &item.trip_id, item.tier, item.channel)? {
+        return Ok(());
+    }
     db::timelapse_jobs::mark_failed(
         &conn,
         &item.trip_id,
@@ -848,6 +970,9 @@ fn reset_pending(db: &DbHandle, item: &WorkItem) -> Result<(), AppError> {
     let conn = db
         .lock()
         .map_err(|_| AppError::Internal("db mutex poisoned".into()))?;
+    if has_previous_render(&conn, db.archive_root(), &item.trip_id, item.tier, item.channel)? {
+        return Ok(());
+    }
     db::timelapse_jobs::reset_to_pending(
         &conn,
         &item.trip_id,
@@ -1270,18 +1395,17 @@ fn build_work_list(
             for channel in channels {
                 if should_enqueue(db, trip_id, *tier, *channel, scope)? {
                     // Create or reset the row so progress tracking has
-                    // a home for each unit. `upsert_pending` resets
-                    // already-done rows when scope says to rebuild.
+                    // a home for new work. Existing playable rows remain
+                    // visible while an explicit rebuild runs.
                     {
                         let conn = db.lock().map_err(|_| {
                             AppError::Internal("db mutex poisoned".into())
                         })?;
-                        db::timelapse_jobs::upsert_pending(
-                            &conn,
-                            trip_id,
-                            tier.as_str(),
-                            channel.as_str(),
-                        )?;
+                        if !has_previous_render(&conn, db.archive_root(), trip_id, *tier, *channel)? {
+                            db::timelapse_jobs::upsert_pending(
+                                &conn, trip_id, tier.as_str(), channel.as_str(),
+                            )?;
+                        }
                     }
                     work.push(WorkItem {
                         trip_id: trip_id.clone(),
@@ -1443,6 +1567,30 @@ mod tests {
             altitude_m: 0.0,
             fix_ok: true,
         }
+    }
+
+    #[test]
+    fn eight_and_sixteen_x_of_a_channel_share_a_decode_on_the_gpu() {
+        let mut chunk = Vec::new();
+        for tier in [Tier::Tier8x, Tier::Tier16x, Tier::Tier60x] {
+            for channel in [Channel::Front, Channel::Rear] {
+                chunk.push(WorkItem { trip_id: "t".into(), tier, channel });
+            }
+        }
+        let names = |on_gpu| -> Vec<String> {
+            group_shared_decodes(&chunk, on_gpu)
+                .iter()
+                .map(|job| {
+                    let parts: Vec<String> = job
+                        .iter()
+                        .map(|i| format!("{}{}", i.tier.as_str(), i.channel.as_str()))
+                        .collect();
+                    parts.join("+")
+                })
+                .collect()
+        };
+        assert_eq!(names(true), ["8xF+16xF", "8xR+16xR", "60xF", "60xR"]);
+        assert_eq!(names(false).len(), 6);
     }
 
     #[test]

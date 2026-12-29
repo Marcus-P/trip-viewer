@@ -397,25 +397,76 @@ pub fn compose_probe_filter(scale_filter: &str) -> String {
     compose_sized_window_filter(scale_filter, 8, 1280)
 }
 
-fn compose_sized_window_filter(scale_filter: &str, rate: u32, width: u32) -> String {
+fn scale_head(scale_filter: &str, width: u32) -> String {
     if scale_filter == "scale_d3d11_native" {
-        format!("[0:v]scale_d3d11=width={width}:height=-2:format=nv12,setpts=PTS/{rate}[out]")
+        format!("scale_d3d11=width={width}:height=-2:format=nv12")
     } else if scale_filter == "vpp_amf_native" {
-        format!("[0:v]vpp_amf=w={width}:h=-2:format=nv12,setpts=PTS/{rate}[out]")
+        format!("vpp_amf=w={width}:h=-2:format=nv12")
     } else if scale_filter == "scale_qsv_native" {
-        format!("[0:v]hwmap=derive_device=qsv,scale_qsv=w={width}:h=-2:format=nv12,setpts=PTS/{rate}[out]")
+        format!("hwmap=derive_device=qsv,scale_qsv=w={width}:h=-2:format=nv12")
     } else if scale_filter == "scale_cuda" {
-        format!("[0:v]scale_cuda={width}:-2:format=yuv420p,setpts=PTS/{rate}[out]")
+        format!("scale_cuda={width}:-2:format=yuv420p")
     } else if scale_filter == "scale_vaapi" {
-        format!("[0:v]format=nv12,hwupload,scale_vaapi={width}:-2:extra_hw_frames=16,setpts=PTS/{rate}[out]")
+        format!("format=nv12,hwupload,scale_vaapi={width}:-2:extra_hw_frames=16")
     } else if scale_filter == "scale_vaapi_native" {
         // FFmpeg 6.1 VPP defaults to ten fixed output surfaces. Explicitly
         // allow 4 base + 16 extra surfaces, rather than an unbounded pool.
-        format!("[0:v]scale_vaapi={width}:-2:format=nv12:extra_hw_frames=16,setpts=PTS/{rate}[out]")
+        format!("scale_vaapi={width}:-2:format=nv12:extra_hw_frames=16")
     } else if scale_filter == "scale_then_upload" {
-        format!("[0:v]scale={width}:-2,format=nv12,hwupload,setpts=PTS/{rate}[out]")
+        format!("scale={width}:-2,format=nv12,hwupload")
     } else {
-        format!("[0:v]format=yuv420p,{scale_filter}={width}:-2,setpts=PTS/{rate}[out]")
+        format!("format=yuv420p,{scale_filter}={width}:-2")
+    }
+}
+
+fn compose_sized_window_filter(scale_filter: &str, rate: u32, width: u32) -> String {
+    format!("[0:v]{},setpts=PTS/{rate}[out]", scale_head(scale_filter, width))
+}
+
+/// Filter that makes several timelapses from one decode, one output pad
+/// (`[out0]`, `[out1]`, ...) per curve. Curves must be free of gaps (see
+/// `collapse_gaps`).
+///
+/// Speed changes are done by re-timing frames, not by cutting the video up,
+/// so there is one branch per output however many events there are. A branch
+/// per event is what used to buffer 12-36 GB: here every branch takes each
+/// frame as it comes, so nothing piles up.
+pub fn compose_shared_filter(scale_filter: &str, curves: &[&[CurveSegment]]) -> String {
+    let mut body = format!("[0:v]{},split={}", scale_head(scale_filter, OUT_WIDTH), curves.len());
+    for i in 0..curves.len() {
+        body.push_str(&format!("[v{i}]"));
+    }
+    for (i, curve) in curves.iter().enumerate() {
+        body.push_str(&format!(";[v{i}]setpts='({})/TB'[out{i}]", output_time_expr(curve)));
+    }
+    body
+}
+
+/// ffmpeg expression for the output time, in seconds, of a frame at source
+/// time `T`. Frames past the end carry on at the last segment's rate.
+fn output_time_expr(curve: &[CurveSegment]) -> String {
+    let mut output_start = 0.0;
+    let pieces: Vec<(f64, String)> = curve
+        .iter()
+        .map(|seg| {
+            let start = seg.concat_start;
+            let piece = format!("{output_start:.6}+(T-{start:.6})/{}", seg.rate);
+            output_start += (seg.concat_end - start) / f64::from(seg.rate);
+            (start, piece)
+        })
+        .collect();
+    pick_piece(&pieces)
+}
+
+/// Nested as a binary search, to keep it shallow with many events.
+fn pick_piece(pieces: &[(f64, String)]) -> String {
+    match pieces {
+        [] => "T".into(),
+        [(_, piece)] => piece.clone(),
+        _ => {
+            let (before, after) = pieces.split_at(pieces.len() / 2);
+            format!("if(lt(T,{:.6}),{},{})", after[0].0, pick_piece(before), pick_piece(after))
+        }
     }
 }
 
@@ -895,6 +946,21 @@ mod tests {
         assert_eq!(
             got,
             "[0:v]scale_cuda=1920:-2:format=yuv420p,setpts=PTS/8[out]"
+        );
+    }
+
+    #[test]
+    fn shared_filter_has_one_branch_per_output() {
+        let seg = |concat_start, concat_end, rate| CurveSegment { concat_start, concat_end, rate };
+        let fixed = [seg(0.0, 100.0, 8)];
+        let variable = [seg(0.0, 32.0, 16), seg(32.0, 42.0, 1), seg(42.0, 100.0, 16)];
+        let got = compose_shared_filter("scale_cuda", &[&fixed, &variable]);
+        assert_eq!(
+            got,
+            "[0:v]scale_cuda=1920:-2:format=yuv420p,split=2[v0][v1];\
+             [v0]setpts='(0.000000+(T-0.000000)/8)/TB'[out0];\
+             [v1]setpts='(if(lt(T,32.000000),0.000000+(T-0.000000)/16,\
+             if(lt(T,42.000000),2.000000+(T-32.000000)/1,12.000000+(T-42.000000)/16)))/TB'[out1]"
         );
     }
 

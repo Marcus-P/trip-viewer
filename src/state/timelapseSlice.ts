@@ -3,6 +3,7 @@ import type {
   StartTimelapseArgs,
   TimelapseDoneEvent,
   TimelapseJobRow,
+  TimelapseJobScope,
   TimelapseProgressEvent,
   TimelapseEncodingProgress,
 } from "../ipc/timelapse";
@@ -29,6 +30,9 @@ export interface TimelapseSlice {
   timelapseEncodingProgress: (TimelapseEncodingProgress & { receivedAtMs: number }) | null;
   /** Set when `timelapse:done` fires; cleared when a new run starts. */
   timelapseLastResult: TimelapseDoneEvent | null;
+  /** Scope of the current (or last) run, to explain a run that found
+   *  nothing to encode. */
+  timelapseRunScope: TimelapseJobScope | null;
   /** Epoch ms when the current (or most recent) run started. Used for
    *  a simple running-average ETA in the view. */
   timelapseStartMs: number | null;

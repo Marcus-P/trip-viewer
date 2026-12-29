@@ -339,6 +339,9 @@ pub async fn start_timelapse(
             }
         }
         }
+        if let Err(e) = super::cleanup::drop_unretryable_failures(&db_clone) {
+            eprintln!("[timelapse] drop_unretryable_failures failed: {e}");
+        }
         let _ = app_clone.emit("timelapse:scanning", false);
 
         run_timelapse_loop(
