@@ -8,15 +8,17 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import signal
+import sqlite3
 import subprocess
 import threading
 import time
 
 INTERVAL = 2.0
 PROFILES = re.compile(
-    r"^\[timelapse\] processing: encoder=(\w+) decoder=(\w+) "
-    r"software-scale=(true|false) scaler=([\w-]+) filter-threads=(\d+)\s*$"
+    r"^\[timelapse\] processing: encoder=([\w-]+) decoder=([\w-]+) "
+    r"software-scale=(true|false) scaler=(CPU|GPU / (?:CUDA|VA-API|QSV|AMF|D3D11)|[\w-]+) filter-threads=(\d+)\s*$"
 )
 JOBS = re.compile(
     r"^\[timelapse\] job done: trip=\S+ tier=(8x|16x|60x) channel=([FIR]) "
@@ -27,6 +29,8 @@ EVENTS = (
     ("[video-server] listening on 127.0.0.1:", "video_server_ready"),
     ("[timelapse] shared 8x/16x decode started", "shared_started"),
     ("[timelapse] shared 8x/16x decode fell back", "shared_fallback"),
+    ("[timelapse] shared encode failed, encoding separately:", "shared_fallback"),
+    ("[gps] read failed for ", "gps_read_error_log"),
     ("[timelapse] keyframe-only decode selected", "keyframe_only"),
     ("[timelapse] hardware processing failed", "processing_fallback"),
     ("[timelapse] GPU job failed", "encoder_fallback"),
@@ -43,13 +47,14 @@ def command(*args):
         return ""
 
 
-def proc_sample(group):
+def proc_sample(group, ffmpeg):
     result = {}
     for stat in Path("/proc").glob("[0-9]*/stat"):
         try:
             fields = stat.read_text().rsplit(")", 1)[1].split()
             if int(fields[2]) != group:
                 continue
+            sample_ffmpeg(stat.parent, (stat.parent.name, fields[19]), ffmpeg)
             io = dict(line.split(":", 1) for line in stat.with_name("io").read_text().splitlines())
             result[(int(stat.parent.name), int(fields[19]))] = (
                 int(fields[11]) + int(fields[12]), int(fields[21]) * os.sysconf("SC_PAGE_SIZE"),
@@ -58,6 +63,94 @@ def proc_sample(group):
         except (OSError, ValueError, IndexError, KeyError):
             continue
     return result
+
+
+def sample_ffmpeg(process, process_key, counts):
+    # Read arguments in memory only. Store fixed labels and counts.
+    if process_key in counts or process.joinpath("comm").read_text().strip() != "ffmpeg":
+        return
+    args = process.joinpath("cmdline").read_bytes().split(b"\0")
+    encoders = {b"hevc_nvenc", b"hevc_vaapi", b"hevc_qsv", b"hevc_amf", b"libx265"}
+    output = [arg.decode("ascii") for arg in args if arg in encoders]
+    if not output:
+        return
+    pairs = list(zip(args, args[1:]))
+    hwaccel = next((name for name in ("cuda", "vaapi", "qsv", "d3d11va")
+                    if (b"-hwaccel", name.encode()) in pairs), "none_requested")
+    filters = next((value for flag, value in pairs if flag in (b"-filter_complex", b"-vf")), b"")
+    scaler = next((name for name in ("scale_cuda", "scale_vaapi", "scale_qsv", "vpp_amf", "scale")
+                   if name.encode() + b"=" in filters), "unspecified")
+    branches = sum(flag == b"-map" and value.startswith(b"[out") for flag, value in pairs)
+    counts[process_key] = (
+        ",".join(output), hwaccel, scaler, branches > 1, (b"-skip_frame", b"nokey") in pairs,
+    )
+
+
+def cache_rows(archive):
+    path = archive / ".tripviewer" / "gps_cache.db"
+    if not path.is_file():
+        return None
+    try:
+        with sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.1) as db:
+            return db.execute("SELECT COUNT(*) FROM clips").fetchone()[0]
+    except sqlite3.Error:
+        return None
+
+
+def observe_gps_ui(pid, started, stop, events, observer):
+    # The unmodified upstream app exposes the progress label through accessibility.
+    # This measures visible loading intervals, at the observer's sampling resolution.
+    try:
+        import gi
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi
+        Atspi.init()
+        Atspi.set_timeout(500, 500)
+        observer["status"] = "waiting_for_app"
+        desktop = Atspi.get_desktop(0)
+        app = None
+        active = None
+        pattern = re.compile(r"Reading GPS: (\d+) of (\d+) clips")
+        while not stop.is_set():
+            if app is None:
+                for index in range(desktop.get_child_count()):
+                    candidate = desktop.get_child_at_index(index)
+                    if candidate and candidate.get_process_id() == pid:
+                        app = candidate
+                        break
+                if app is None:
+                    stop.wait(0.5)
+                    continue
+            observer["status"] = "polling"
+            stack = [app]
+            progress = None
+            for _ in range(320):
+                if not stack:
+                    break
+                node = stack.pop()
+                if not node:
+                    continue
+                match = pattern.fullmatch(node.get_name() or "")
+                if match:
+                    progress = tuple(map(int, match.groups()))
+                    break
+                stack.extend(node.get_child_at_index(i) for i in
+                             reversed(range(min(node.get_child_count(), 320))))
+            elapsed = round(time.monotonic() - started, 3)
+            if progress is not None:
+                done, total = progress
+                if active is None or total != active["clips"] or done < active["last_progress"]:
+                    active = {"start_s": elapsed, "clips": total, "last_progress": done}
+                    events.append(active)
+                active["last_progress"] = done
+                if done == total:
+                    active.setdefault("all_reported_s", elapsed)
+            elif active is not None:
+                active["label_disappeared_s"] = elapsed
+                active = None
+            stop.wait(0.5)
+    except Exception:
+        observer["status"] = "unavailable"
 
 
 def gpu_hardware():
@@ -109,14 +202,16 @@ def validate_outputs(before, after):
         data = command("ffprobe", "-v", "error", "-select_streams", "v:0",
                        "-show_entries", "stream=codec_name,duration,nb_frames",
                        "-of", "json", str(path))
+        match = re.search(r"_(8x|16x|60x)_([FIR])\.mp4$", path.name)
+        identity = dict(zip(("tier", "channel"), match.groups())) if match else {}
         try:
             stream = json.loads(data)["streams"][0]
-            output["probed"].append({
+            output["probed"].append({**identity,
                 "bytes": after[path][0], "codec": stream.get("codec_name"),
                 "duration_s": float(stream["duration"]), "frames": int(stream["nb_frames"]),
             })
         except (ValueError, KeyError, IndexError):
-            output["probed"].append({"bytes": after[path][0], "probe": "unavailable"})
+            output["probed"].append({**identity, "bytes": after[path][0], "probe": "unavailable"})
     return output
 
 
@@ -168,6 +263,7 @@ def main():
     parser.add_argument("--commit", required=True)
     parser.add_argument("--archive", required=True, type=Path)
     parser.add_argument("--reports", required=True, type=Path)
+    parser.add_argument("--upstream", action="store_true", help="Observe an unmodified upstream build")
     parser.add_argument("binary", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{40}", args.commit) or not args.archive.is_dir():
@@ -176,7 +272,7 @@ def main():
     version = command("ffmpeg", "-version").splitlines()
     storage = command("findmnt", "-n", "-o", "FSTYPE", "--target", str(args.archive))
     source = command("findmnt", "-n", "-o", "SOURCE", "--target", str(args.archive))
-    medium = command("lsblk", "-ndo", "TRAN,ROTA", source) if source.startswith("/dev/") else ""
+    medium = command("lsblk", "-ndo", "TRAN,ROTA", source.split("[", 1)[0]) if source.startswith("/dev/") else ""
     if not re.fullmatch(r"[\w -]{1,36}", medium):
         medium = None
     host = {
@@ -197,22 +293,30 @@ def main():
                           for line in Path("/proc/cpuinfo").read_text().splitlines()
                           if line.startswith("model name") and ":" in line), None),
     }
+    output_folder = args.archive / "Timelapses"
+    if not output_folder.is_dir():
+        output_folder = args.archive
+    free_before = shutil.disk_usage(output_folder).free
     before = archive_outputs(args.archive)
+    cache_before = cache_rows(args.archive) if args.upstream else None
     report = Report()
     started = time.monotonic()
     process = subprocess.Popen(
         [str(args.binary.resolve())], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
         text=True, errors="replace", start_new_session=True,
-        env={**os.environ, "TRIPVIEWER_ACCEPTANCE_MEASURE": "1"},
+        env=os.environ.copy() if args.upstream else {**os.environ, "TRIPVIEWER_ACCEPTANCE_MEASURE": "1"},
     )
     stop = threading.Event()
     usage = {"samples": 0, "peak_process_tree_rss_bytes": 0}
     samples = {}
+    ffmpeg = {}
+    ui_events = []
+    ui_observer = {"status": "disabled"}
     gpu_peaks = {"system_gpu_busy_percent": None, "system_nvidia_used_mib": None}
 
     def sample():
         while not stop.is_set():
-            current = proc_sample(process.pid)
+            current = proc_sample(process.pid, ffmpeg)
             samples.update(current)
             usage["samples"] += 1
             usage["peak_process_tree_rss_bytes"] = max(
@@ -226,6 +330,9 @@ def main():
 
     worker = threading.Thread(target=sample, daemon=True)
     worker.start()
+    if args.upstream:
+        threading.Thread(target=observe_gps_ui,
+                         args=(process.pid, started, stop, ui_events, ui_observer), daemon=True).start()
 
     def forward(signum, _):
         if process.poll() is None:
@@ -253,10 +360,22 @@ def main():
         commit=args.commit, exit_status=status, host=host, session_seconds=round(elapsed, 2),
         sampling_interval_seconds=INTERVAL, resources={**usage, **gpu_peaks}, workload={
             "initial_finished_outputs": len(before), "final_outputs": renders,
+            "output_filesystem_free_before_bytes": free_before,
+            "output_filesystem_free_after_bytes": shutil.disk_usage(output_folder).free,
         }, gps_requests=list(report.gps.values()), encode_profiles=report.profiles,
         completed_timelapse_jobs=report.jobs, archive_phases=report.archive_phases,
         events=report.events, video_server_ready_ms=report.server_ready_ms,
     )
+    result["ffmpeg_command_samples"] = [
+        {"encoders": encoders.split(","), "decode_requested": decode, "scaler": scaler,
+         "shared_outputs": shared, "keyframe_only_requested": keyframes, "process_count": count}
+        for (encoders, decode, scaler, shared, keyframes), count in Counter(ffmpeg.values()).items()
+    ]
+    if args.upstream:
+        result["gps_upstream_observer"] = {
+            "accessibility": dict(ui_observer), "progress_intervals": [dict(item) for item in ui_events],
+            "clip_cache_rows_before": cache_before, "clip_cache_rows_after": cache_rows(args.archive),
+        }
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     output = args.reports / f"acceptance-{stamp}.json"
     with output.open("x", encoding="utf-8") as file:
