@@ -273,6 +273,50 @@ as uncontrolled. Compare the same build profile, driver, footage, settings and
 storage. The sidecar writes only local summaries and emits no recording paths,
 coordinates or raw application log. It has no upload step.
 
+## Independent upstream comparison and first contribution
+
+The stock comparison is pinned to v0.8.0,
+`409bb3770900eacc0fcab1c556d430cc3b610ef6`. The external collector and
+launcher are on the fork's dedicated acceptance-tools checkpoint
+`3e085fbab3ed7bb2bfe911eab7396f9a40b73cc4`. Its private mount namespace
+exposes the existing resettable originals read-only, with benchmark DB
+and outputs on the same volume under sibling scratch directories. It
+runs the application as the desktop user with an independent XDG profile.
+The launcher preserves the original fork DB, renders and preferences.
+
+Use the acceptance notebook, drive and system FFmpeg from the fork run.
+Select the same four-clip and 26-clip trips, wait for their GPS results, and
+revisit both. Generate all three channels at 8× and 16× together and then
+at 60×, without deliberate cancellation or a rebuild of existing outputs.
+Play the results and check route alignment and speed changes. Close and
+restart once to confirm reuse; use the same local measurement workspace.
+No manual stopwatch is needed. The OS cache remains uncontrolled.
+
+Upstream has no equivalent structured GPS cache-hit log. The collector
+reports SQLite clip-cache row counts and visible progress intervals where
+AT-SPI exposes the label. Those intervals, sampled process/GPU counters,
+numeric FFmpeg arguments and media headers each describe a different layer.
+An empty accessibility observation or an unsampled command leaves that
+metric unknown. Fast GPS cache returns can fall below the polling interval.
+A sampled hardware argument describes the selected FFmpeg path, and the
+driver counters may be unavailable. The Intel VA-API fork run and an
+upstream CPU run can be compared as end-to-end configurations. Their
+difference cannot isolate the effect of shared decoding or another
+individual optimization. A shared multi-output FFmpeg process, when
+observed, counts once.
+
+The private route-click candidate is
+`415491f7ff06256c57c27e231c381acc27fb4102` based on that same upstream main.
+The nearest drawn route edge can be clicked up to 12 screen pixels away.
+The paint width stays 3 pixels. Tied crossings prefer the current
+traversal. The existing timeline callback handles both source modes, using
+the saved speed curve when an archived trip has no original segments.
+The candidate contains six frontend files and no benchmark tooling. Its
+109 frontend tests and native Linux startup smoke passed. The archive-only
+launcher can reuse benchmark renders read-only and use an independent DB
+snapshot with originals hidden. Real camera acceptance of this candidate
+remains open.
+
 ## Historical adoption plan
 
 **Working draft, reviewed 2026-12-15.** This is a planning document in the
