@@ -96,7 +96,7 @@ export function seekTripTime(
 ): SeekTarget | null {
   if (!trip || (sourceMode === "original" && trip.segments.length === 0)) return null;
 
-  const total = tripTotalDuration(trip, curve);
+  const total = tripTotalDuration(trip, sourceMode === "original" ? null : curve);
   const clamped = Math.max(0, Math.min(total, tripTime));
 
   if (sourceMode === "original") {

@@ -182,3 +182,27 @@ Upstream and third-party authorship, copyright and license notices remain intact
 
 GPU encoding reports distinguish [owner-tested setups and unconfirmed hardware](docs/GPU_COMPATIBILITY.md).
 Other compatible GPUs are welcome for community testing through the linked GitHub issue form.
+
+## Contributors
+
+Trip Viewer is better because of the people who have given their time and code to it. Thank you!
+
+- **[@Marcus-P](https://github.com/Marcus-P)** — VIOFO camera support, clicking the route to jump there, zooming in on paused video, more reliable playback, safer saved GPS routes, clearer event clips, and checking that an NVIDIA card can really encode before using it
+- **[@Gbilato](https://github.com/Gbilato)** — exporting a clip as one video with all its cameras, and 70mai T800 support, including GPS
+- **[@gubiq](https://github.com/gubiq)** — smoother video in the Linux AppImage, by using the computer's own video drivers
+- **[@alinnastac](https://github.com/alinnastac)** — the first version of VIOFO support, and testing it with an A129 Duo
+
+GitHub has [the full list of code contributions](https://github.com/chrisl8/trip-viewer/graphs/contributors). If you'd like to join in, see [Contributing and upstream collaboration](#contributing-and-upstream-collaboration).
+
+### Samples, testing and ideas
+
+Camera support depends on people sharing their clips, testing and explaining what went wrong:
+
+- **[@handras1](https://github.com/handras1)** — clips, GPS logs and repeated testing for the 70mai A410, plus ideas like full screen for all cameras and clicking the map
+- **[@kredden](https://github.com/kredden)** — asked for two-camera and Thinkware F200 Pro support, explained how that camera stores files, and tested the early Windows and Mac versions
+- **[@Adam368aol](https://github.com/Adam368aol)** — clips and testing for the Thinkware U3000 Pro and its GPS
+- **[@Volkor3-16](https://github.com/Volkor3-16)** — the first 70mai T800 sample and file details
+- **[@megrog2](https://github.com/megrog2)** — file details for the Wolfcam X5
+- **[@snipeTR](https://github.com/snipeTR)** — research into the 70mai A810's files and GPS log
+- **[@alex-noname](https://github.com/alex-noname)** — file details and early testing for the VIOFO A229 Pro
+- **[@supett](https://github.com/supett)**, **[@KillerOfPie](https://github.com/KillerOfPie)** and **[@yotiko](https://github.com/yotiko)** — details, and some samples, for cameras we hope to support: the GM Surround Vision Recorder, Rexing R4 and Garmin Tandem

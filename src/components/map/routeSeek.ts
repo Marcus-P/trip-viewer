@@ -1,38 +1,52 @@
 import type { GpsPoint } from "../../types/model";
-import { connectedRoutePoints, validRoutePoint } from "./routeContinuity";
 
-export type ScreenPoint = { x: number; y: number };
-/** Project onto recorded route edges in screen space at the current map zoom.
- * Repeated locations/crossings prefer the time nearest the current playhead.
- * Returns trip time; the existing timeline seek path handles source mapping. */
+type ScreenPoint = { x: number; y: number };
+
+// Independent of the polyline stroke and map zoom.
+const HIT_RADIUS_PX = 12;
+
+/** Project the click onto the drawn route. At intersections, prefer the traversal
+ * nearest the playhead. Each run is continuous under the map's display policy. */
 export function routeSeekTime(
-  points: GpsPoint[], click: ScreenPoint, project: (p: GpsPoint) => ScreenPoint,
-  currentTime: number, maxDistancePx = 12,
+  runs: GpsPoint[][],
+  click: ScreenPoint,
+  project: (point: GpsPoint) => ScreenPoint,
+  currentTime: number,
 ): number | null {
-  let bestDistance = maxDistancePx ** 2;
+  let bestDistance = HIT_RADIUS_PX ** 2;
   let bestTime: number | null = null;
-  const consider = (p: ScreenPoint, time: number) => {
-    const distance = (p.x - click.x) ** 2 + (p.y - click.y) ** 2;
-    if (!Number.isFinite(distance)) return;
-    if (distance < bestDistance - 1e-6 ||
-        (Math.abs(distance - bestDistance) <= 1e-6 &&
-         (bestTime === null || Math.abs(time - currentTime) < Math.abs(bestTime - currentTime)))) {
-      bestDistance = distance; bestTime = time;
+  const consider = (distance: number, time: number) => {
+    const tied = Math.abs(distance - bestDistance) <= 1e-6;
+    if (distance <= HIT_RADIUS_PX ** 2 &&
+        (bestTime === null || (tied
+          ? Math.abs(time - currentTime) < Math.abs(bestTime - currentTime)
+          : distance < bestDistance))) {
+      bestDistance = distance;
+      bestTime = time;
     }
   };
-  for (let i = 0; i < points.length; i++) {
-    const b = points[i];
-    if (!validRoutePoint(b)) continue;
-    const pb = project(b);
-    consider(pb, b.tOffsetS);
-    const a = points[i - 1];
-    if (!a || !connectedRoutePoints(a, b)) continue;
-    const pa = project(a);
-    const dx = pb.x - pa.x, dy = pb.y - pa.y;
-    const length2 = dx * dx + dy * dy;
-    if (length2 === 0) continue; // stationary points are handled above
-    const fraction = Math.max(0, Math.min(1, ((click.x - pa.x) * dx + (click.y - pa.y) * dy) / length2));
-    consider({ x: pa.x + fraction * dx, y: pa.y + fraction * dy }, a.tOffsetS + fraction * (b.tOffsetS - a.tOffsetS));
+  for (const run of runs) {
+    if (run.length === 0) continue;
+    let a = project(run[0]);
+    if (run.length === 1) {
+      consider((a.x - click.x) ** 2 + (a.y - click.y) ** 2, run[0].tOffsetS);
+    }
+    for (let i = 1; i < run.length; i++) {
+      const b = project(run[i]);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = dx * dx + dy * dy;
+      const start = run[i - 1].tOffsetS;
+      const end = run[i].tOffsetS;
+      const fraction = Math.max(0, Math.min(1, length === 0
+        ? (currentTime - start) / (end - start)
+        : ((click.x - a.x) * dx + (click.y - a.y) * dy) / length));
+      const distance = (a.x + fraction * dx - click.x) ** 2 +
+        (a.y + fraction * dy - click.y) ** 2;
+      const time = start + fraction * (end - start);
+      consider(distance, time);
+      a = b;
+    }
   }
   return bestTime;
 }

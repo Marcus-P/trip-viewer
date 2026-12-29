@@ -173,9 +173,8 @@ function GpsMissingRibbon({
   loading: string | null;
 }) {
   const interp = useMemo(
-    () =>
-      activeSegment ? interpolateGps(gpsPoints, interpolationTime) : null,
-    [gpsPoints, interpolationTime, activeSegment],
+    () => interpolateGps(gpsPoints, interpolationTime),
+    [gpsPoints, interpolationTime],
   );
 
   if (loading) {
@@ -185,9 +184,9 @@ function GpsMissingRibbon({
       </div>
     );
   }
-  if (!activeSegment) return null;
 
   const noGps = gpsPoints.length === 0;
+  if (!activeSegment && noGps) return null;
   const beforeFirstFix =
     gpsPoints.length > 0 && interpolationTime < gpsPoints[0].tOffsetS;
   const stale = beforeFirstFix || interp?.stale === true;
@@ -345,8 +344,7 @@ export function MapPanel({ activeSegment, onSeekTripTime }: Props) {
         {hasTripGps && (
           <TrackPolyline
             points={tripGpsPoints}
-            cameraKind={activeSegment?.cameraKind ?? "generic"}
-            currentTripTime={concatTime}
+            cameraKind={activeSegment?.cameraKind ?? trip?.segments[0]?.cameraKind ?? trip?.cameraKind ?? "generic"}
             onSeekTripTime={onSeekTripTime}
           />
         )}
@@ -355,7 +353,6 @@ export function MapPanel({ activeSegment, onSeekTripTime }: Props) {
             gpsPoints={consumerGpsPoints}
             tripGpsPoints={tripGpsPoints}
             interpolationTime={consumerInterpTime}
-            activeSegment={activeSegment}
             reading={loading !== null}
           />
         )}
@@ -388,12 +385,10 @@ export function MapPanel({ activeSegment, onSeekTripTime }: Props) {
         <SpeedReadout
           gpsPoints={consumerGpsPoints}
           interpolationTime={consumerInterpTime}
-          activeSegment={activeSegment}
         />
         <HeadingReadout
           gpsPoints={consumerGpsPoints}
           interpolationTime={consumerInterpTime}
-          activeSegment={activeSegment}
         />
       </div>
     </div>
