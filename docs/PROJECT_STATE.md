@@ -44,6 +44,35 @@ preservation decisions. The [contribution order](
 UPSTREAM_ADOPTION_PLAN.md#contribution-order-agreed-in-issue-30) follows Issue #30.
 None of those separate contributions was started in this update.
 
+### Follow-up upstream synchronization
+
+Merge `46317f1c18e6a5be2196ae4e65da82de055366a6` incorporates
+`c00bb0d` and `0f1ca1f`, the two commits after upstream v0.8.0. The fork
+keeps its installation instructions, VIOFO path context, database migrations,
+app identity, version and release workflows. The changes report renamed
+imports, keep collision copies associated with the correct channels, order
+equal-time clips consistently and make selection and confirmation clearer in
+Manage. A specific compatibility test verifies that a prior completed
+timelapse and saved GPS remain available under the old trip ID as an
+archive-only entry if a different equal-time clip anchors the live trip.
+
+Verification passed with 188 focused Rust tests, strict Clippy, 234 frontend
+tests, TypeScript/Vite, 69 IPC contracts and 13 registered migrations.
+One media-encoding fixture in the selected Rust suites was left ignored.
+Earlier acceptance and benchmark evidence retains its original commit IDs.
+No hardware acceptance or rendering was repeated for this merge.
+
+The independent route-click checkpoint
+`e4af3d2f57d5f48ff699bb2056c4c5ef28afe73b` directly descends from
+`0f1ca1f7dd70b5c4ab360ed0aad41195d860add7`. Strict local freshness passed
+for both branches with zero upstream commits missing. The
+[manual fork freshness workflow](
+https://github.com/Marcus-P/trip-viewer/actions/runs/52596662836) passed
+against `origin/work/upstream-route-click-current`. The run and comparison
+step are green. Its downloadable log was unavailable from this workspace,
+so the checked SHAs are independently recorded by the strict local check.
+The route-click patch and the separate F08 finding are unchanged.
+
 ### Ubuntu acceptance completed
 
 Marcus-P accepted the tested playback and archive behavior at

@@ -273,6 +273,16 @@ as uncontrolled. Compare the same build profile, driver, footage, settings and
 storage. The sidecar writes only local summaries and emits no recording paths,
 coordinates or raw application log. It has no upload step.
 
+## Upstream synchronization after v0.8.0
+
+The integration merge `46317f1` incorporates the two subsequent commits
+on `0f1ca1f`. Filename collisions are recognized as separate copies and
+Manage adds operation confirmations. Existing renders and archived GPS
+remain available if equal-time ordering changes the live trip's anchor.
+The benchmark and physical acceptance remain pinned to their historical
+revisions. See the [synchronization verification and freshness handoff](
+PROJECT_STATE.md#follow-up-upstream-synchronization).
+
 ## Independent upstream comparison and first contribution
 
 The stock comparison is pinned to v0.8.0,
