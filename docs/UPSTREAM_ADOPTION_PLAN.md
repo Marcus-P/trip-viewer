@@ -315,11 +315,11 @@ The candidate contains six frontend files and no benchmark tooling. Its
 109 frontend tests and native Linux startup smoke passed. A headless
 Leaflet click harness dispatched synthetic screen clicks at 10 and 20 pixels.
 It verified the hit, miss and seek targets for Original, tiered and
-archive-only modes. The archive-only
-launcher can reuse benchmark renders read-only and use an independent DB
-snapshot with originals hidden. The owner completed the original-recording portions and approved the click
-tolerance. Only the two timelapse portions remain. See the [comparative
-acceptance and targeted recheck](PROJECT_STATE.md#upstream-v080-comparison-and-route-click-acceptance).
+archive-only modes. The owner completed the original-recording checks and
+approved the click tolerance. The targeted Ubuntu follow-up passed route
+seeking in 8×, 16× and 60×, both with originals and in the archive-only view.
+Each run reused all nine finished outputs. See the [comparative acceptance
+and recheck results](PROJECT_STATE.md#upstream-v080-comparison-and-route-click-acceptance).
 
 ## Historical adoption plan
 

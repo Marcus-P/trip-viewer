@@ -108,28 +108,34 @@ this a configuration comparison. Whole-session CPU/I/O totals are not
 per-encode comparisons.
 
 On `415491f`, the owner passed B2.1–B2.7 and B3.1–B3.7 and explicitly approved
-the 12-pixel input tolerance. B4 (timelapse route clicks) and C (archive-only
-playback and route clicks) remain open. Both candidate reports found all nine
-files unchanged. The archive-only view still had a trip and archived route,
-while the frontend had no playable channel. In unchanged upstream,
+the 12-pixel input tolerance. The original B4 and C attempts had all nine
+files on disk while the UI lacked playable channels. In unchanged upstream,
 manually opening an archive does not refresh the frontend timelapse jobs.
-Startup and entering Timelapse do. This is a plausible cause shared by stock and
-candidate. The old launcher also kept an already-seeded DB, and its disk
-inventory did not validate job associations. The original reports lack the
-database rows and frontend job state needed to prove the exact cause for
-those runs. Archive-relative IDs do not change just because the mount path
-changes. The 54 → 0 clip cache in C is expected pruning on a scan with no
-originals. The trip-level archived GPS is separate and was visible.
+Startup and entering Timelapse do. That was a plausible cause shared by
+stock and candidate. The earlier reports did not establish the exact cause.
 
-Run only B4 and C using the read-only playback recheck in tooling
-`e83e69c98103673359e569cabc9c1aea58d6e7e9`. It snapshots stock benchmark
-metadata into fresh private profiles and DBs, checks all nine row/path/GPS
-associations before launch and records them after exit. It makes the archive
-available before the frontend initializes. Keep the nine renders mounted
-read-only and do not rebuild. The application candidate is unchanged.
-Upstream main advanced to `0f1ca1f` while these results were reviewed.
-Acceptance remains pinned to `415491f`. Refresh the base before any later
-upstream handoff and check which prior evidence carries over.
+The targeted Ubuntu rechecks completed B4.1–B4.6 and C1/C2.1–C2.6 for
+playback and seeking. The owner verified route clicks in all three timelapse
+tiers with originals present and in the archive-only view. In B4, the
+video, timeline and map marker stayed aligned, including variable-speed
+sections and seeks near the beginning and end. Earlier acceptance stands.
+
+The two JSON reports and their text summaries identify the same application
+revision and clean exits. Each run retained one complete set of nine ready
+outputs, with all nine files unchanged by the report's inventory check and
+zero completed encode jobs. B4 retained 76 live segment rows and 54 GPS
+clip-cache entries. The isolated C view finished with zero live segment
+rows and zero clip-cache entries, while all nine renders remained linked
+and the owner could still seek on the archived route. The clip cache and
+persisted trip route serve different purposes.
+
+The read-only launcher at `e83e69c98103673359e569cabc9c1aea58d6e7e9` used fresh
+test profiles and DB snapshots, checked all nine associations and made the
+archive available at application startup. The candidate itself stayed
+unchanged. Acceptance remains pinned to `415491f`. Upstream main was verified
+at `0f1ca1f7dd70b5c4ab360ed0aad41195d860add7` at this documentation checkpoint.
+Refresh the base before any later upstream handoff and check which prior
+evidence carries over.
 
 Other upstream observations, tracked outside the route-click contribution:
 
