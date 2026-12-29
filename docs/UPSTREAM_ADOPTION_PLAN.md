@@ -278,7 +278,7 @@ coordinates or raw application log. It has no upload step.
 The stock comparison is pinned to v0.8.0,
 `409bb3770900eacc0fcab1c556d430cc3b610ef6`. The external collector and
 launcher are on the fork's dedicated acceptance-tools checkpoint
-`3e085fbab3ed7bb2bfe911eab7396f9a40b73cc4`. Its private mount namespace
+`7d6438ec0e1e76bfaf17d0941da27d07f8e029e2`. Its private mount namespace
 exposes the existing resettable originals read-only, with benchmark DB
 and outputs on the same volume under sibling scratch directories. It
 runs the application as the desktop user with an independent XDG profile.
@@ -312,7 +312,10 @@ The paint width stays 3 pixels. Tied crossings prefer the current
 traversal. The existing timeline callback handles both source modes, using
 the saved speed curve when an archived trip has no original segments.
 The candidate contains six frontend files and no benchmark tooling. Its
-109 frontend tests and native Linux startup smoke passed. The archive-only
+109 frontend tests and native Linux startup smoke passed. A headless
+Leaflet click harness dispatched synthetic screen clicks at 10 and 20 pixels.
+It verified the hit, miss and seek targets for Original, tiered and
+archive-only modes. The archive-only
 launcher can reuse benchmark renders read-only and use an independent DB
 snapshot with originals hidden. Real camera acceptance of this candidate
 remains open.
