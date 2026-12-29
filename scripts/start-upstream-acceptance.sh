@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 
 tripCommit=${1:?Supply the exact application commit}
-tripSource=${2:?Supply the application source directory}
+tripSource=$(realpath -e -- "${2:?Supply the application source directory}")
 tripArchive=$(realpath -e -- "${3:?Supply the existing test archive}")
 tripTrack=${4:-upstream}
 tripSeedCommit=${5:-}
@@ -89,7 +89,7 @@ PY_BACKUP
     fi
 fi
 
-export CARGO_TARGET_DIR="$tripRoot/target"
+export CARGO_TARGET_DIR="$tripSource/src-tauri/target"
 if [[ ! -x "$CARGO_TARGET_DIR/debug/tripviewer" ]]; then
     (
         cd -- "$tripSource"
