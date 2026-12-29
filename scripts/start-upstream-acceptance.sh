@@ -7,6 +7,7 @@ tripCommit=${1:?Supply the exact application commit}
 tripSource=${2:?Supply the application source directory}
 tripArchive=$(realpath -e -- "${3:?Supply the existing test archive}")
 tripTrack=${4:-upstream}
+tripSeedCommit=${5:-}
 tripSidecar="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/measure-acceptance.py"
 
 [[ "$tripCommit" =~ ^[0-9a-f]{40}$ && "$tripTrack" =~ ^[a-z][a-z0-9-]*$ ]]
@@ -57,6 +58,36 @@ fi
 }
 mkdir -p -- "$tripState/.tripviewer" "$tripState/Timelapses"
 
+tripRenders="$tripState/Timelapses"
+tripArchiveOnly=0
+if [[ "$tripTrack" = route-archived ]]; then
+    [[ -n "$tripSeedCommit" ]] || { echo "Run the upstream benchmark first." >&2; exit 1; }
+    tripArchiveOnly=1
+    mkdir -p -- "$tripView/.tripviewer" "$tripView/Timelapses"
+fi
+if [[ -n "$tripSeedCommit" ]]; then
+    [[ "$tripSeedCommit" =~ ^[0-9a-f]{40}$ && "$tripTrack" != upstream ]]
+    tripSeed="$(dirname -- "$tripArchive")/.tripviewer-upstream-${tripSeedCommit:0:7}"
+    [[ "$(<"$tripSeed/.source")" = "$tripArchive" && -f "$tripSeed/.tripviewer/tripviewer.db" ]]
+    exec 8<"$tripSeed/.launch-lock"
+    flock -n -s 8 || { echo "Close the benchmark before reusing its state." >&2; exit 1; }
+    tripRenders="$tripSeed/Timelapses"
+    if [[ ! -e "$tripState/.tripviewer/tripviewer.db" ]]; then
+        python3 - "$tripSeed/.tripviewer" "$tripState/.tripviewer" <<'PY_BACKUP'
+from pathlib import Path
+import sqlite3
+import sys
+
+source, target = map(Path, sys.argv[1:])
+for name in ("gps_cache.db", "tripviewer.db"):
+    if (source / name).is_file():
+        with sqlite3.connect((source / name).as_uri() + "?mode=ro", uri=True) as original:
+            with sqlite3.connect(target / name) as copy:
+                original.backup(copy)
+PY_BACKUP
+    fi
+fi
+
 export CARGO_TARGET_DIR="$tripRoot/target"
 if [[ ! -x "$CARGO_TARGET_DIR/debug/tripviewer" ]]; then
     (
@@ -80,15 +111,25 @@ sudo unshare --mount --propagation private /bin/bash -eu -c '
     arch=$1
     view=$2
     state=$3
-    uid=$4
-    gid=$5
-    shift 5
+    renders=$4
+    archive_only=$5
+    readonly_renders=$6
+    uid=$7
+    gid=$8
+    shift 8
     mount --bind -- "$arch" "$arch"
     mount -o remount,bind,ro -- "$arch"
-    mount --bind -- "$arch" "$view"
+    if [[ "$archive_only" = 1 ]]; then
+        mount --bind -- "$view" "$view"
+    else
+        mount --bind -- "$arch" "$view"
+    fi
     mount -o remount,bind,ro -- "$view"
     mount --bind -- "$state/.tripviewer" "$view/.tripviewer"
-    mount --bind -- "$state/Timelapses" "$view/Timelapses"
+    mount --bind -- "$renders" "$view/Timelapses"
+    if [[ -n "$readonly_renders" ]]; then
+        mount -o remount,bind,ro -- "$view/Timelapses"
+    fi
     for path in "$arch" "$view"; do
         case ",$(findmnt -rn -o VFS-OPTIONS --target "$path")," in
             *,ro,*) ;;
@@ -96,7 +137,8 @@ sudo unshare --mount --propagation private /bin/bash -eu -c '
         esac
     done
     exec setpriv --reuid "$uid" --regid "$gid" --init-groups -- "$@"
-' tripviewer-acceptance "$tripArchive" "$tripView" "$tripState" "$(id -u)" "$(id -g)" \
+' tripviewer-acceptance "$tripArchive" "$tripView" "$tripState" "$tripRenders" \
+    "$tripArchiveOnly" "$tripSeedCommit" "$(id -u)" "$(id -g)" \
     env "HOME=$HOME" "USER=$(id -un)" "LOGNAME=$(id -un)" \
     "PATH=/usr/bin:/bin" "LANG=${LANG:-C.UTF-8}" \
     "DISPLAY=${DISPLAY:-}" "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}" \
