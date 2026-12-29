@@ -40,6 +40,13 @@ tripRoot="$HOME/Downloads/TripViewer-${tripTrack}-${tripCommit:0:7}"
 tripState="$(dirname -- "$tripArchive")/.tripviewer-${tripTrack}-${tripCommit:0:7}"
 tripView="$tripRoot/archive"
 tripProfile="$tripRoot/profile"
+tripCheck=()
+case "$tripTrack" in
+    route-click-check|route-archived-check)
+        [[ -n "$tripSeedCommit" ]] || { echo "A completed benchmark is required." >&2; exit 1; }
+        tripCheck=(--verify-seeded)
+        ;;
+esac
 tripResolvedRoot=$(realpath -m -- "$tripRoot")
 tripResolvedState=$(realpath -m -- "$tripState")
 if [[ -L "$tripState" || -L "$tripView" || -L "$tripState/.tripviewer" || -L "$tripState/Timelapses" ||
@@ -48,6 +55,11 @@ if [[ -L "$tripState" || -L "$tripView" || -L "$tripState/.tripviewer" || -L "$t
     exit 1
 fi
 mkdir -p -- "$tripRoot" "$tripState" "$tripView" "$tripProfile"
+if (( ${#tripCheck[@]} )); then
+    # Keep both the earlier failed run and each recheck.
+    tripState=$(mktemp -d -- "$tripState/run.XXXXXX")
+    tripProfile=$(mktemp -d -- "$tripProfile/run.XXXXXX")
+fi
 exec 9>"$tripState/.launch-lock"
 flock -n 9 || { echo "This measurement workspace is already in use." >&2; exit 1; }
 if [[ ! -e "$tripState/.source" ]]; then
@@ -61,7 +73,7 @@ mkdir -p -- "$tripState/.tripviewer" "$tripState/Timelapses"
 
 tripRenders="$tripState/Timelapses"
 tripArchiveOnly=0
-if [[ "$tripTrack" = route-archived ]]; then
+if [[ "$tripTrack" = route-archived || "$tripTrack" = route-archived-check ]]; then
     [[ -n "$tripSeedCommit" ]] || { echo "Run the upstream benchmark first." >&2; exit 1; }
     tripArchiveOnly=1
     mkdir -p -- "$tripView/.tripviewer" "$tripView/Timelapses"
@@ -87,6 +99,20 @@ for name in ("gps_cache.db", "tripviewer.db"):
                 original.backup(copy)
 PY_BACKUP
     fi
+fi
+
+if (( ${#tripCheck[@]} )); then
+    # Native startup opens the archive before App.tsx fetches its job list.
+    python3 - "$tripProfile" "$tripView" <<'PY_PROFILE'
+from pathlib import Path
+import json
+import sys
+profile, view = map(Path, sys.argv[1:])
+data = profile / "data/com.tripviewer.app"
+data.mkdir(parents=True)
+with (data / "settings.json").open("x") as file:
+    json.dump({"last_archive": str(view.resolve())}, file)
+PY_PROFILE
 fi
 
 export CARGO_TARGET_DIR="$tripSource/src-tauri/target"
@@ -131,7 +157,9 @@ sudo unshare --mount --propagation private /bin/bash -eu -c '
     if [[ -n "$readonly_renders" ]]; then
         mount -o remount,bind,ro -- "$view/Timelapses"
     fi
-    for path in "$arch" "$view"; do
+    readonly_paths=("$arch" "$view")
+    if [[ -n "$readonly_renders" ]]; then readonly_paths+=("$view/Timelapses"); fi
+    for path in "${readonly_paths[@]}"; do
         case ",$(findmnt -rn -o VFS-OPTIONS --target "$path")," in
             *,ro,*) ;;
             *) echo "Read-only archive mount verification failed." >&2; exit 1 ;;
@@ -149,4 +177,4 @@ sudo unshare --mount --propagation private /bin/bash -eu -c '
     "XDG_CONFIG_HOME=$tripProfile/config" "XDG_DATA_HOME=$tripProfile/data" \
     "XDG_CACHE_HOME=$tripProfile/cache" "XDG_STATE_HOME=$tripProfile/state" \
     python3 "$tripSidecar" --upstream --commit "$tripCommit" --archive "$tripView" \
-    --reports "$tripRoot/reports" "$CARGO_TARGET_DIR/debug/tripviewer"
+    --reports "$tripRoot/reports" "${tripCheck[@]}" "$CARGO_TARGET_DIR/debug/tripviewer"

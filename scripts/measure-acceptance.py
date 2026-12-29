@@ -86,6 +86,54 @@ def sample_ffmpeg(process, process_key, counts):
     )
 
 
+def seed_inventory(archive):
+    """Check persisted associations in the same mounted view the app will use."""
+    db_file = archive / ".tripviewer" / "tripviewer.db"
+    db = sqlite3.connect(db_file.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
+    try:
+        rows = db.execute("""
+            SELECT j.trip_id, j.tier, j.channel, j.status, j.output_path,
+                   j.speed_curve_json, t.id IS NOT NULL, coalesce(g.point_count, 0)
+            FROM timelapse_jobs j
+            LEFT JOIN trips t ON t.id = j.trip_id
+            LEFT JOIN trip_gps g ON g.trip_id = j.trip_id
+        """).fetchall()
+        live = db.execute("SELECT COUNT(*) FROM segments WHERE is_tombstone = 0").fetchone()[0]
+    finally:
+        db.close()
+
+    inventory = Counter()
+    attached = set()
+    for trip, tier, channel, status, path, curve, trip_exists, gps_count in rows:
+        inventory["job_rows"] += 1
+        if status != "done":
+            continue
+        inventory["done_rows"] += 1
+        expected = f"Timelapses/{trip}_{tier}_{channel}.mp4"
+        if path != expected:
+            inventory["unexpected_done_paths"] += 1
+            continue
+        output = archive / expected
+        if output.is_symlink() or not output.is_file() or output.stat().st_size == 0:
+            inventory["unavailable_done_files"] += 1
+            continue
+        if not trip_exists or gps_count <= 0 or not curve:
+            inventory["incomplete_done_links"] += 1
+            continue
+        if tier not in ("8x", "16x", "60x") or channel not in ("F", "I", "R"):
+            inventory["unexpected_tier_or_channel"] += 1
+            continue
+        inventory["ready_outputs"] += 1
+        attached.add((trip, tier, channel))
+    inventory["complete_trip_sets"] = sum(
+        all((trip, tier, channel) in attached
+            for tier in ("8x", "16x", "60x") for channel in ("F", "I", "R"))
+        for trip in {trip for trip, _, _ in attached}
+    )
+    inventory["visible_live_segment_rows"] = live
+    return dict(inventory)
+
+
 def cache_rows(archive):
     path = archive / ".tripviewer" / "gps_cache.db"
     if not path.is_file():
@@ -264,6 +312,7 @@ def main():
     parser.add_argument("--archive", required=True, type=Path)
     parser.add_argument("--reports", required=True, type=Path)
     parser.add_argument("--upstream", action="store_true", help="Observe an unmodified upstream build")
+    parser.add_argument("--verify-seeded", action="store_true", help="Require a complete pre-rendered trip")
     parser.add_argument("binary", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{40}", args.commit) or not args.archive.is_dir():
@@ -299,6 +348,12 @@ def main():
     free_before = shutil.disk_usage(output_folder).free
     before = archive_outputs(args.archive)
     cache_before = cache_rows(args.archive) if args.upstream else None
+    seed_before = None
+    if args.verify_seeded:
+        seed_before = seed_inventory(args.archive)
+        print(f"Seeded archive before startup: {json.dumps(seed_before, sort_keys=True)}", flush=True)
+        if seed_before.get("ready_outputs") != 9 or seed_before.get("complete_trip_sets") != 1 or len(before) != 9:
+            parser.error("Seeded trip did not resolve all nine existing renders and their metadata. No app launched.")
     report = Report()
     started = time.monotonic()
     process = subprocess.Popen(
@@ -376,6 +431,12 @@ def main():
             "accessibility": dict(ui_observer), "progress_intervals": [dict(item) for item in ui_events],
             "clip_cache_rows_before": cache_before, "clip_cache_rows_after": cache_rows(args.archive),
         }
+    if args.verify_seeded:
+        try:
+            seed_after = seed_inventory(args.archive)
+        except (OSError, sqlite3.Error):
+            seed_after = {"status": "unavailable"}
+        result["seeded_archive"] = {"before": seed_before, "after": seed_after}
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     output = args.reports / f"acceptance-{stamp}.json"
     with output.open("x", encoding="utf-8") as file:
