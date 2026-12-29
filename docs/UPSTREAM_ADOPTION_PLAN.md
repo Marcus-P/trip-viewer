@@ -318,8 +318,10 @@ It verified the hit, miss and seek targets for Original, tiered and
 archive-only modes. The owner completed the original-recording checks and
 approved the click tolerance. The targeted Ubuntu follow-up passed route
 seeking in 8×, 16× and 60×, both with originals and in the archive-only view.
-Each run reused all nine finished outputs. See the [comparative acceptance
-and recheck results](PROJECT_STATE.md#upstream-v080-comparison-and-route-click-acceptance).
+Each run reused all nine finished outputs. The identical patch is prepared on
+current upstream main as `e4af3d2`. F08, the missing archive-only position
+marker, also reproduces without the patch. See the [acceptance and final
+verification results](PROJECT_STATE.md#upstream-v080-comparison-and-route-click-acceptance).
 
 ## Historical adoption plan
 

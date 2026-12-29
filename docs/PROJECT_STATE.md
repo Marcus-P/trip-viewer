@@ -132,10 +132,24 @@ persisted trip route serve different purposes.
 The read-only launcher at `e83e69c98103673359e569cabc9c1aea58d6e7e9` used fresh
 test profiles and DB snapshots, checked all nine associations and made the
 archive available at application startup. The candidate itself stayed
-unchanged. Acceptance remains pinned to `415491f`. Upstream main was verified
-at `0f1ca1f7dd70b5c4ab360ed0aad41195d860add7` at this documentation checkpoint.
-Refresh the base before any later upstream handoff and check which prior
-evidence carries over.
+unchanged for the hardware acceptance, which remains pinned to `415491f`.
+
+**F08 is an existing upstream defect.** Archive-only playback has no real
+active segment. The map receives stitched trip GPS, but `VehicleMarker`
+requires an active segment before computing an interpolated position. A
+temporary component-render test showed the route and no marker at 8×, 16×
+and 60× on untouched upstream and both route-click revisions. A control
+with a segment rendered the red marker at each speed. F08 stays separate
+from route-click seeking and does not invalidate its acceptance.
+
+Local PR candidate `e4af3d2f57d5f48ff699bb2056c4c5ef28afe73b` is based on
+verified upstream main `0f1ca1f7dd70b5c4ab360ed0aad41195d860add7`.
+The two upstream commits since the original base did not touch any of the
+six contribution files. The unchanged patch reapplied cleanly, all six
+files match the accepted revision byte for byte, and 112 frontend tests
+and the TypeScript/Vite build passed. Ready for owner-approved PR submission.
+The refreshed commit was checked automatically. Real footage evidence
+continues to refer to `415491f`.
 
 Other upstream observations, tracked outside the route-click contribution:
 
