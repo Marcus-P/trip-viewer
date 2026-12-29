@@ -84,6 +84,65 @@ The independent comparison uses stock upstream v0.8.0 with isolated writable
 state and the same original files. The first contribution is a local route-click
 commit atop verified upstream main. Fork and release work remains deferred.
 
+### Upstream v0.8.0 comparison and route-click acceptance
+
+The four structured reports and their four summaries were reviewed. On Ubuntu
+24.04 with the same Intel notebook and system FFmpeg, stock v0.8.0
+(`409bb37`) successfully read and reused GPS according to the owner, encoded
+all nine outputs, played all three tiers through the end with aligned GPS, and
+reused all nine on restart without encoding. The accessibility observer was
+unavailable. The cache went from 46 to 54 rows on restart, so this evidence
+does not measure cache-hit timings or show that every clip was already cached.
+
+Summed upstream job times were 2411.2 s at 8×, 1561.2 s at 16×, and
+619.5 s at 60×. The 4591.9 s sum is distinct from the 14,015.21 s whole
+session and from the fork's UI batch times (11:07 for 8×/16× and 4:35 for
+the final 60× batch). Upstream used libx265 and software processing. Its worker
+only groups shared outputs for NVIDIA encoding. The observer saw 33 single-output
+encoder processes, 15 requesting keyframe-only decode, and the detector
+recognizes the upstream shared command's paired output maps. The final video
+durations and frame counts matched the fork's nine header probes on this
+workload. Upstream produced roughly 986 MB versus roughly 2.03 GB in the fork.
+The fork's Intel VA-API, different output sizes and uncontrolled OS cache keep
+this a configuration comparison. Whole-session CPU/I/O totals are not
+per-encode comparisons.
+
+On `415491f`, the owner passed B2.1–B2.7 and B3.1–B3.7 and explicitly approved
+the 12-pixel input tolerance. B4 (timelapse route clicks) and C (archive-only
+playback and route clicks) remain open. Both candidate reports found all nine
+files unchanged. The archive-only view still had a trip and archived route,
+while the frontend had no playable channel. In unchanged upstream,
+manually opening an archive does not refresh the frontend timelapse jobs.
+Startup and entering Timelapse do. This is a plausible cause shared by stock and
+candidate. The old launcher also kept an already-seeded DB, and its disk
+inventory did not validate job associations. The original reports lack the
+database rows and frontend job state needed to prove the exact cause for
+those runs. Archive-relative IDs do not change just because the mount path
+changes. The 54 → 0 clip cache in C is expected pruning on a scan with no
+originals. The trip-level archived GPS is separate and was visible.
+
+Run only B4 and C using the read-only playback recheck in tooling
+`e83e69c98103673359e569cabc9c1aea58d6e7e9`. It snapshots stock benchmark
+metadata into fresh private profiles and DBs, checks all nine row/path/GPS
+associations before launch and records them after exit. It makes the archive
+available before the frontend initializes. Keep the nine renders mounted
+read-only and do not rebuild. The application candidate is unchanged.
+Upstream main advanced to `0f1ca1f` while these results were reviewed.
+Acceptance remains pinned to `415491f`. Refresh the base before any later
+upstream handoff and check which prior evidence carries over.
+
+Other upstream observations, tracked outside the route-click contribution:
+
+1. Audio initially silent until volume was restored with Toggle Media Controls.
+2. On stock and candidate, a cross-segment seek briefly displays the new clip
+   start before the target, making a zoomed-in map jump.
+3. The 0/9, 0%, ETA-calculating display persisted for about 18 minutes before
+   the first completed output. More-granular progress would help.
+4. The active acceleration configuration is hard to identify from the UI.
+5. Opening an archive gives little immediate loading feedback.
+6. The map recenters once the marker leaves the viewport. Prefer a following
+   margin just inside the map edge, as in the fork.
+
 ## Current upstream/GPS25 work (2026-12-27)
 
 This section supersedes historical pending-PR instructions below. Owner requirements

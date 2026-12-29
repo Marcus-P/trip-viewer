@@ -317,8 +317,9 @@ Leaflet click harness dispatched synthetic screen clicks at 10 and 20 pixels.
 It verified the hit, miss and seek targets for Original, tiered and
 archive-only modes. The archive-only
 launcher can reuse benchmark renders read-only and use an independent DB
-snapshot with originals hidden. Real camera acceptance of this candidate
-remains open.
+snapshot with originals hidden. The owner completed the original-recording portions and approved the click
+tolerance. Only the two timelapse portions remain. See the [comparative
+acceptance and targeted recheck](PROJECT_STATE.md#upstream-v080-comparison-and-route-click-acceptance).
 
 ## Historical adoption plan
 
