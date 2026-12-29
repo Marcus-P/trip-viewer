@@ -149,6 +149,28 @@ and video durations in a damaged source remain a separate playback case.
 - [Upstream timelapse change](https://github.com/chrisl8/trip-viewer/pull/31)
 - [Upstream mixed-framerate merge](https://github.com/chrisl8/trip-viewer/pull/32)
 
+### Verification of the v0.8.0 candidate
+
+Application merge `f8f123267bc2fc5e356f61de43a2f54a1205f60b` passed
+locked strict Clippy and the default native suite (649 passed, five ignored).
+Four of the ignored media tests were run separately using synthetic inputs:
+calibration, the shared dual-output speed curves, mixed-framerate merge and
+the three-camera, three-tier run (nine output files on the software path).
+The shared encode failure fixture verifies that the prior output is preserved.
+
+All 231 frontend tests and 39 CI policy tests passed. TypeScript/Vite and the
+native Debug executable built successfully. IPC, documentation, release
+version consistency and upstream freshness passed. The executable opened under
+Xvfb with a fresh XDG profile on the Cloud Linux host. The sidecar gathered a
+local JSON report from that session. A second fixture exercised the numeric
+GPS/encode parsing, process sampling and exclusion of private log text.
+
+These checks used no personal footage and generated no installers. Physical
+GPU, Ubuntu archive acceptance, macOS and Windows runtime, and installed
+package upgrades remain unverified for this candidate. Only dedicated branch
+checkpoints are in scope. The workflow triggers do not dispatch a build or
+release on those pushes.
+
 ### Ubuntu acceptance on a disposable copy
 
 Use Ubuntu 24.04 with the [Linux development prerequisites](../LINUX_DEV_SETUP.md),
@@ -156,6 +178,61 @@ system FFmpeg and Python 3. Run the exact integration commit supplied with the
 handoff using fresh XDG paths. The same paths are reused for restart. Select the
 disposable archive copy in the app. Include one short VIOFO trip, existing
 timelapses and saved GPS/bookmarks if available. Keep an untouched copy.
+
+Run this from a normal terminal in the Ubuntu desktop session. Rerunning the
+block reuses the built executable and isolated app profile. Use the same
+archive copy to measure reopening and restart reuse.
+
+```bash
+bash <<'BASH'
+set -euo pipefail
+umask 077
+
+tripCommit=f8f123267bc2fc5e356f61de43a2f54a1205f60b
+tripRoot="$HOME/Downloads/TripViewer-acceptance-${tripCommit:0:7}"
+tripSrc="$tripRoot/source"
+tripProfile="$tripRoot/profile"
+
+read -erp "Absoluter Pfad zur Archivkopie: " tripArchive </dev/tty
+[[ "$tripArchive" = /* && -d "$tripArchive" ]] || {
+    echo 'Bitte den absoluten Pfad zu einer vorhandenen Archivkopie angeben.'
+    exit 1
+}
+command -v ffmpeg >/dev/null
+command -v python3 >/dev/null
+mkdir -p -- "$tripProfile" "$tripSrc"
+if [[ ! -d "$tripSrc/.git" ]] ||
+   ! git -C "$tripSrc" rev-parse --verify HEAD >/dev/null 2>&1; then
+    git init -q "$tripSrc"
+    git -C "$tripSrc" fetch --no-tags --depth=1 \
+        https://github.com/Marcus-P/trip-viewer.git "$tripCommit"
+    git -C "$tripSrc" checkout --detach FETCH_HEAD
+fi
+[[ "$(git -C "$tripSrc" rev-parse HEAD)" = "$tripCommit" ]]
+[[ -z "$(git -C "$tripSrc" status --porcelain --untracked-files=no)" ]]
+cd -- "$tripSrc"
+
+export CARGO_TARGET_DIR="$tripRoot/target"
+if [[ ! -x "$CARGO_TARGET_DIR/debug/tripviewer" ]]; then
+    npm ci
+    npm run build
+    cargo build --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
+fi
+
+export XDG_CONFIG_HOME="$tripProfile/config"
+export XDG_DATA_HOME="$tripProfile/data"
+export XDG_CACHE_HOME="$tripProfile/cache"
+export XDG_STATE_HOME="$tripProfile/state"
+mkdir -p -- "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+exec python3 scripts/measure-acceptance.py --commit "$tripCommit" \
+    --archive "$tripArchive" --reports "$tripRoot/reports" \
+    "$CARGO_TARGET_DIR/debug/tripviewer"
+BASH
+```
+
+This source build uses the Debug profile. Its timings can be compared across
+equivalent Debug runs. For GPU tests, set up the app to use the system FFmpeg
+shown in the report.
 
 1. Open the copy, play with multiple cameras, seek across a segment, pause
    and resume, and test fullscreen and audio. Confirm valid GPS reappears
