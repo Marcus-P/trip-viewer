@@ -541,6 +541,94 @@ and fallback labels when exposed, at roughly 1 s sampling plus tree traversal.
 A label can be missed. These samples do not certify visual behavior or per-stage
 hardware execution. Report the observations separately.
 
+## F05 encoding and modular Ubuntu benchmark
+
+See the [current F05 checkpoint](PROJECT_STATE.md#f05-candidate-and-benchmark-handoff)
+for exact code revisions and test provenance. F05a is the independent
+application candidate. The two optional experiments transform only commands
+from the isolated benchmark and do not enter the application candidate.
+
+| Profile | Decoder | Scale | Encoder | Comparison boundary |
+| --- | --- | --- | --- | --- |
+| A | Software | CPU | Stock libx265 CRF 26, medium | Upstream primary reference |
+| B | Software | CPU, then NV12 upload | Verified AMD/Intel VA-API | Hardware encoding including upload overhead |
+| C | VA-API | VA-API frame download, then CPU scale and NV12 re-upload | Same VA-API encoder | Decoding with the needed frame transfers |
+| D | VA-API | `scale_vaapi` in hardware frames | Same VA-API encoder | GPU scaling and avoiding round trips |
+
+Linux VA-API is the hardware comparison implemented by this benchmark.
+Windows AMF/QSV has a production test-encode and fallback path but is
+outside the Ubuntu matrix. Driver-specific format or filter failures are
+recorded. The benchmark never silently runs a different profile for a
+failed case, even though F05a can retry a real job on the CPU.
+
+### Workload and quality
+
+The same four-clip trip supplies 8× Front, 16× Interior and 60× Rear full jobs
+for each profile. The Front 8×/16× shared-vs-separate check uses a short
+matched-input pair. It reports separately from the isolated job timings.
+The worker keeps upstream keyframe-only selection for eligible 60× windows.
+Reports count FFmpeg requests for this optimization. They do not prove
+decoder compliance independently. The planner uses actual source files,
+GPS-derived events and speed curves. Application startup and the UI are
+outside the timed workload.
+
+Calibration uses two deterministic excerpts per camera from early and late
+clips. Stream copies retain source formats, but the excerpts have not been
+classified by scene motion or lighting. QP 20, 26 and 32 are tested where
+the QP 26 capability trial succeeds. Up to two interpolated QPs may refine
+the targets. The selected short workloads run again in forward and reverse
+order. The full representative workload runs once per profile and selected
+QP. One setting can serve both match series. If the short trials yield no
+comparable hardware profile, the suite saves the short evidence and skips
+the expensive full comparison.
+
+The common reference uses the same software scale and timing graph with
+lossless HEVC. The normal upstream libx265 output is compared against that
+reference alongside every hardware output. FFprobe verifies codec, audio
+absence, color descriptors, resolution, aspect ratio, frame rate, frame
+count, frame timestamps and duration before scoring. The output PTS check
+uses 1 ms frame tolerance and 2 ms duration tolerance. The metrics are VMAF
+with model v0.6.1 when available, SSIM and PSNR. A missing VMAF uses SSIM as
+an explicitly marked proxy. Per-job results show differences behind the
+aggregate. The provisional targets are a frame-weighted VMAF difference of
+at most one point (or an SSIM proxy difference of at most 0.005), and
+aggregate size within ±5%. The final report checks these targets again on
+full outputs. VMAF, SSIM and PSNR do not replace a visual review.
+
+Matched comparisons disclose QP differences. Separate short B→C and C→D
+comparisons hold QP at 26 and show quality change where measurable.
+Decoding and scaling results include the frame transfers inherent in the
+selected path. Command flags record attempted pipeline configuration.
+System GPU busy/VRAM and per-process DRM-engine counters are supplemental
+evidence when available. They do not certify every FFmpeg stage. Linux
+thermal counters are sampled when exposed. The filesystem cache remains
+uncontrolled. All comparable runs use one source storage configuration.
+
+### Execution and outputs
+
+Retain `.tripviewer` and `Timelapses` in **both** original test archives.
+No manual deletion is required. Close any application using the source
+database before the run. The launcher bind-mounts the selected archive
+read-only in a private namespace, checks that mount, and drops privileges.
+It copies only the database and any WAL into temporary planning state. It
+creates short calibration excerpts and output files outside both archives.
+
+Use the pinned launcher on Ubuntu with Git, stable Rust/Cargo, the
+[Linux native build dependencies](../LINUX_DEV_SETUP.md), FFmpeg, FFprobe
+and Python 3. No system packages or drivers are installed. Allow at least
+24 GiB free for a new build and workload (8 GiB for restart), roughly
+1–4 hours when hardware profiles are available, plus the first build.
+Actual time and space depend heavily on the footage, driver and lossless
+reference. Rerunning the same command reuses valid jobs and metric reports.
+A new input fingerprint creates a new run directory. Each case records
+status, attempts, duration, resource samples and sanitized diagnostics.
+
+Find `report.json`, `comparison.csv`, and `report.md` under the printed
+result directory. The private plans contain paths and should stay local.
+Only synthetic software and shared processing have been exercised in the
+development environment. Actual AMD/Intel performance and quality still
+need the owner hardware run.
+
 ## Historical adoption plan
 
 **Working draft, reviewed 2026-12-15.** This is a planning document in the

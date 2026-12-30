@@ -188,15 +188,78 @@ USB HDD result (5.71 s vs. 0.26 s) cannot be attributed to the metadata
 cache. These are isolated scanner timings. Application startup was outside
 the timed workload.
 
-The [combined upstream F03/F04/F06 test](
+The [combined upstream F03/F04/F06 acceptance](
 UPSTREAM_ADOPTION_PLAN.md#combined-upstream-timelapse-acceptance-before-f05)
-uses unmodified `b5550fdc65b87fc51f3885ea0300d88b76c88bdc`. Both pending
-contributions are outside that source revision. Application code is unchanged.
-The owner still needs to run the combined Ubuntu test. Preparation verified
-the shared-schema seed including SQLite WAL, missing output and retained
-controls, output snapshot identity, restart, and launcher mount arguments
-with mocked mounts. No change to either owner's archive or new hardware
-acceptance is claimed.
+ran on unchanged upstream `b5550fdc65b87fc51f3885ea0300d88b76c88bdc`.
+F03 advanced through 14%, 54%, 86% and 96% while the counter remained at
+0/1. ETA improved during processing. F04 Create missing produced only
+60× Interior, with the three existing controls retaining their sizes and
+mtimes. The owner checked Rebuild selection and labels. Actual replacement
+and the optional cancellation were outside the completed run. F06 showed
+archive preparation and library loading. Immediate Opening feedback just
+after folder confirmation was not independently verified.
+
+The 60× Interior libx265 job took 117.8 s. The output was 20,934,770 bytes,
+14.3 s and 432 frames. Source recordings were on USB HDD, writable output on
+NVMe, and the session exited with status 0. See the [published Issue #30
+follow-up](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8227607694).
+
+### F05 candidate and benchmark handoff
+
+The maintainer's [encoding scope](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8157894324)
+covers test encoding and fallback, including shared 8×/16×. The
+[follow-up](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8206649318)
+also asks for output quality and size. Upstream main is still `b5550fd`.
+PRs #34 (F02) and #35 (metadata cache) are both open and independent of F05.
+
+- **F05a** `3f59ebe3a60054ecbec368c83fd175a2fb7febfc` adapts Marcus-P's
+  `296b484` VA-API/AMF and `705d35a` Intel Quick Sync work. Linux VA-API
+  encodes on verified AMD/Intel render nodes. Windows candidates use AMF
+  or QSV after a finite test encode. New paths use software decode and
+  scaling. Existing NVIDIA preference and its decode/scale path stay intact.
+  Shared 8×/16× can use the new encoders. When a shared run fails, upstream's
+  individual path retries each job, and a failed new hardware encode retries
+  that job with libx265. Cancellation skips retry. Completion records the
+  actual successful encoder. The defaults use one worker on new GPU paths.
+- **F05b** `c3c449854cd8e3e76032e99bf820405b982b3a46` offers experimental
+  Linux VA-API decoding as a benchmark-only FFmpeg command transformation
+  with an explicit download for CPU scale.
+- **F05c** `60efde7fdd56d22408cd12fd27c7057a99e9eef3` builds on F05b and
+  keeps eligible frames on VA-API surfaces through GPU scale and encode.
+  Both experiments are reviewable outside the F05a source diff and await
+  measurements and agreement on upstream scope.
+- **Tooling** `179e55bb1f3c1e37fa4fcbc3c3db48e3976117de` invokes the actual
+  production timelapse planner and FFmpeg functions through a disposable
+  Rust test build. Calibration, metrics, and optional experiments live
+  entirely in the benchmark. See the [F05 benchmark procedure](
+  UPSTREAM_ADOPTION_PLAN.md#f05-encoding-and-modular-ubuntu-benchmark).
+
+F05a passed 147 focused Rust tests (four ignored), strict Clippy and 117
+frontend tests plus TypeScript/Vite. The mocked encoder test verified
+job-level libx265 retry and cancellation. The synthetic benchmark used real
+FFmpeg to verify three-camera job planning, software/lossless comparison,
+SSIM/PSNR, successful-result reuse, and the shared two-output pipeline.
+A/B/C/D command transformations and matching logic also passed static and
+focused checks. No accessible AMD/Intel render device was available for
+practical verification in the development environment. The owner benchmark
+and Windows hardware checks remain open. No upstream submission is proposed.
+
+### Separate F03 progress proposals
+
+- **F03a — compact two-level progress.** Three lines each for overall
+  progress and current job: heading, bar and a compact status line. The
+  overall line can show jobs completed and ETA. The current line can show
+  tier, camera, segment, decoder, scaler, encoder and ETA. Model shared
+  and concurrent work explicitly. Decoding, scaling and encoding can be
+  concurrent operations within one job.
+- **F03b — processing event history.** A compact newest-first history with
+  timestamp, processing unit, event and hardware profile. Distinguish
+  requested, attempted and successful profiles. Identify the scope of any
+  fallback by trip, camera, tier and segment when available.
+
+Both proposals require separate maintainer discussion before upstream work.
+Neither was implemented.
+
 
 ### PR #33 merged and independent metadata-cache handoff
 
