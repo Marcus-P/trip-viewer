@@ -40,7 +40,7 @@ for tripTool in sudo unshare setpriv ffmpeg python3; do
 done
 tripRoot="$HOME/Downloads/TripViewer-${tripTrack}-${tripCommit:0:7}"
 tripState="$(dirname -- "$tripArchive")/.tripviewer-${tripTrack}-${tripCommit:0:7}"
-if [[ "$tripTrack" = seek ]]; then
+if [[ "$tripTrack" = seek || "$tripTrack" = timelapse-check ]]; then
     tripState="$tripRoot/archive-state"
 fi
 tripView="$tripRoot/archive"
@@ -67,7 +67,7 @@ mkdir -p -- "$tripState/.tripviewer" "$tripState/Timelapses"
 tripRenders="$tripState/Timelapses"
 tripArchiveOnly=0
 tripOriginalsOnly=0
-if [[ "$tripTrack" = seek ]]; then
+if [[ "$tripTrack" = seek || "$tripTrack" = timelapse-check ]]; then
     tripOriginalsOnly=1
     mkdir -p -- "$tripView/.tripviewer" "$tripView/Timelapses"
     shopt -s dotglob nullglob
@@ -110,7 +110,19 @@ PY_BACKUP
     fi
 fi
 
+tripSidecarArgs=()
 export CARGO_TARGET_DIR="$tripRoot/target"
+if [[ "$tripTrack" = timelapse-check ]]; then
+    tripMinimumGiB=12
+    if [[ -x "$CARGO_TARGET_DIR/debug/tripviewer" ]]; then tripMinimumGiB=6; fi
+    tripFree=$(df -B1 --output=avail "$tripRoot" | tail -n 1)
+    if (( tripFree < tripMinimumGiB * 1024 * 1024 * 1024 )); then
+        printf 'Der Testbereich benötigt mindestens %s GiB freien Platz.\n' "$tripMinimumGiB" >&2
+        exit 1
+    fi
+    tripSidecarArgs=(--timelapse-source "$tripArchive")
+    export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+fi
 if [[ ! -x "$CARGO_TARGET_DIR/debug/tripviewer" ]]; then
     (
         cd -- "$tripSource"
@@ -187,4 +199,4 @@ sudo unshare --mount --propagation private /bin/bash -eu -c '
     "XDG_CONFIG_HOME=$tripProfile/config" "XDG_DATA_HOME=$tripProfile/data" \
     "XDG_CACHE_HOME=$tripProfile/cache" "XDG_STATE_HOME=$tripProfile/state" \
     python3 "$tripSidecar" --upstream --commit "$tripCommit" --archive "$tripView" \
-    --reports "$tripRoot/reports" "$CARGO_TARGET_DIR/debug/tripviewer"
+    --reports "$tripRoot/reports" "${tripSidecarArgs[@]}" "$CARGO_TARGET_DIR/debug/tripviewer"

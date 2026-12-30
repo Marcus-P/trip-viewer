@@ -97,7 +97,7 @@ def cache_rows(archive):
         return None
 
 
-def observe_gps_ui(pid, started, stop, events, observer):
+def observe_gps_ui(pid, started, stop, events, observer, timelapse=None):
     # The unmodified upstream app exposes the progress label through accessibility.
     # This measures visible loading intervals, at the observer's sampling resolution.
     try:
@@ -111,6 +111,11 @@ def observe_gps_ui(pid, started, stop, events, observer):
         app = None
         active = None
         pattern = re.compile(r"Reading GPS: (\d+) of (\d+) clips")
+        batch_pattern = re.compile(r"(\d+) / (\d+) jobs completed \((\d+)%\)")
+        last_batch = None
+        last_opening = None
+        last_outcome = None
+        last_gpu_status = None
         while not stop.is_set():
             if app is None:
                 for index in range(desktop.get_child_count()):
@@ -124,19 +129,48 @@ def observe_gps_ui(pid, started, stop, events, observer):
             observer["status"] = "polling"
             stack = [app]
             progress = None
-            for _ in range(320):
+            batch = None
+            opening = False
+            outcome = None
+            gpu_status = None
+            for _ in range(640 if timelapse is not None else 320):
                 if not stack:
                     break
                 node = stack.pop()
                 if not node:
                     continue
-                match = pattern.fullmatch(node.get_name() or "")
-                if match:
+                name = node.get_name() or ""
+                if match := pattern.fullmatch(name):
                     progress = tuple(map(int, match.groups()))
-                    break
+                    if timelapse is None:
+                        break
+                if timelapse is not None:
+                    if match := batch_pattern.fullmatch(name):
+                        batch = dict(zip(("done", "total", "percent"), map(int, match.groups())))
+                    opening |= name.startswith("Opening ")
+                    if name in ("Timelapse run cancelled", "Timelapse run complete"):
+                        outcome = name.removeprefix("Timelapse run ")
+                    if name.startswith("Waiting for free GPU memory"):
+                        gpu_status = "waiting_for_gpu_memory"
+                    elif name.startswith(("Encoding on the CPU", "The last run used the CPU")):
+                        gpu_status = "cpu_fallback_banner"
+
                 stack.extend(node.get_child_at_index(i) for i in
                              reversed(range(min(node.get_child_count(), 320))))
             elapsed = round(time.monotonic() - started, 3)
+            if timelapse is not None:
+                if batch != last_batch:
+                    timelapse.append({"t_s": elapsed, "batch": batch})
+                    last_batch = batch
+                if opening != last_opening:
+                    timelapse.append({"t_s": elapsed, "opening_visible": opening})
+                    last_opening = opening
+                if outcome != last_outcome and outcome is not None:
+                    timelapse.append({"t_s": elapsed, "outcome": outcome})
+                last_outcome = outcome
+                if gpu_status != last_gpu_status and gpu_status is not None:
+                    timelapse.append({"t_s": elapsed, "gpu_status": gpu_status})
+                last_gpu_status = gpu_status
             if progress is not None:
                 done, total = progress
                 if active is None or total != active["clips"] or done < active["last_progress"]:
@@ -148,7 +182,7 @@ def observe_gps_ui(pid, started, stop, events, observer):
             elif active is not None:
                 active["label_disappeared_s"] = elapsed
                 active = None
-            stop.wait(0.5)
+            stop.wait(1.0 if timelapse is not None else 0.5)
     except Exception:
         observer["status"] = "unavailable"
 
@@ -187,10 +221,38 @@ def gpu_sample():
 def archive_outputs(archive):
     outputs = {}
     for path in (archive / "Timelapses").glob("*.mp4"):
-        if path.is_file() and not path.is_symlink():
-            stat = path.stat()
-            outputs[path] = (stat.st_size, stat.st_mtime_ns)
+        try:
+            if path.is_file() and not path.is_symlink():
+                stat = path.stat()
+                outputs[path] = (stat.st_size, stat.st_mtime_ns)
+        except FileNotFoundError:
+            continue
     return outputs
+
+
+def record_output_snapshot(archive, snapshots, aliases, previous, elapsed):
+    outputs = archive_outputs(archive)
+    if outputs == previous:
+        return previous
+    rows = []
+    for path, (size, modified) in sorted(outputs.items()):
+        alias = aliases.setdefault(path, len(aliases) + 1)
+        match = re.search(r"_(8x|16x|60x)_([FIR])\.mp4$", path.name)
+        identity = dict(zip(("tier", "channel"), match.groups())) if match else {}
+        rows.append({"output": alias, **identity, "bytes": size, "mtime_ns": modified})
+    snapshots.append({"t_s": round(elapsed, 2), "outputs": rows})
+    return outputs
+
+
+def storage_details(path):
+    filesystem = command("findmnt", "-n", "-o", "FSTYPE", "--target", str(path))
+    source = command("findmnt", "-n", "-o", "SOURCE", "--target", str(path))
+    device = source.split("[", 1)[0]
+    medium = command("lsblk", "-ndo", "TRAN,ROTA", device) if device.startswith("/dev/") else ""
+    return {
+        "filesystem": filesystem if re.fullmatch(r"[\w-]{1,24}", filesystem) else None,
+        "transport_and_rotational": medium if re.fullmatch(r"[\w -]{1,36}", medium) else None,
+    }
 
 
 def validate_outputs(before, after):
@@ -264,17 +326,17 @@ def main():
     parser.add_argument("--archive", required=True, type=Path)
     parser.add_argument("--reports", required=True, type=Path)
     parser.add_argument("--upstream", action="store_true", help="Observe an unmodified upstream build")
+    parser.add_argument("--timelapse-source", type=Path, help="Read-only originals for the isolated fixture")
     parser.add_argument("binary", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{40}", args.commit) or not args.archive.is_dir():
         parser.error("Provide the full commit and an existing archive copy.")
     args.reports.mkdir(parents=True, mode=0o700, exist_ok=True)
     version = command("ffmpeg", "-version").splitlines()
-    storage = command("findmnt", "-n", "-o", "FSTYPE", "--target", str(args.archive))
-    source = command("findmnt", "-n", "-o", "SOURCE", "--target", str(args.archive))
-    medium = command("lsblk", "-ndo", "TRAN,ROTA", source.split("[", 1)[0]) if source.startswith("/dev/") else ""
-    if not re.fullmatch(r"[\w -]{1,36}", medium):
-        medium = None
+    if args.timelapse_source is not None:
+        from seed_timelapse_acceptance import prepare
+        prepare(args.timelapse_source, args.archive)
+    storage = storage_details(args.archive)
     host = {
         "os": platform.freedesktop_os_release().get("PRETTY_NAME"),
         "kernel": platform.release(), "architecture": platform.machine(),
@@ -286,8 +348,8 @@ def main():
         "ffmpeg_version": version[0].split()[2] if version else None,
         "ffprobe_available": bool(command("ffprobe", "-version")),
         "wayland": bool(os.environ.get("WAYLAND_DISPLAY")),
-        "archive_fs": storage if re.fullmatch(r"[\w-]{1,24}", storage) else None,
-        "archive_transport_and_rotational": medium,
+        "archive_fs": storage["filesystem"],
+        "archive_transport_and_rotational": storage["transport_and_rotational"],
         "cache_state": "uncontrolled",
         "cpu_model": next((line.split(":", 1)[1].strip()
                           for line in Path("/proc/cpuinfo").read_text().splitlines()
@@ -311,10 +373,17 @@ def main():
     samples = {}
     ffmpeg = {}
     ui_events = []
+    timelapse_ui = [] if args.timelapse_source is not None else None
+    snapshots = []
+    aliases = {}
+    last_outputs = None
+    if timelapse_ui is not None:
+        last_outputs = record_output_snapshot(args.archive, snapshots, aliases, None, 0)
     ui_observer = {"status": "disabled"}
     gpu_peaks = {"system_gpu_busy_percent": None, "system_nvidia_used_mib": None}
 
     def sample():
+        nonlocal last_outputs
         while not stop.is_set():
             current = proc_sample(process.pid, ffmpeg)
             samples.update(current)
@@ -326,13 +395,16 @@ def main():
                 for key, value in zip(gpu_peaks, gpu_sample()):
                     if value is not None:
                         gpu_peaks[key] = max(gpu_peaks[key] or 0, value)
+            if timelapse_ui is not None:
+                last_outputs = record_output_snapshot(
+                    args.archive, snapshots, aliases, last_outputs, time.monotonic() - started)
             stop.wait(INTERVAL)
 
     worker = threading.Thread(target=sample, daemon=True)
     worker.start()
     if args.upstream:
         threading.Thread(target=observe_gps_ui,
-                         args=(process.pid, started, stop, ui_events, ui_observer), daemon=True).start()
+                         args=(process.pid, started, stop, ui_events, ui_observer, timelapse_ui), daemon=True).start()
 
     def forward(signum, _):
         if process.poll() is None:
@@ -375,6 +447,15 @@ def main():
         result["gps_upstream_observer"] = {
             "accessibility": dict(ui_observer), "progress_intervals": [dict(item) for item in ui_events],
             "clip_cache_rows_before": cache_before, "clip_cache_rows_after": cache_rows(args.archive),
+        }
+    if timelapse_ui is not None:
+        record_output_snapshot(args.archive, snapshots, aliases, last_outputs, elapsed)
+        result["timelapse_acceptance"] = {
+            "original_recording_storage": storage_details(args.timelapse_source),
+            "writable_output_storage": storage_details(output_folder),
+            "accessibility": dict(ui_observer),
+            "ui_label_samples": list(timelapse_ui),
+            "output_snapshots": snapshots,
         }
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     output = args.reports / f"acceptance-{stamp}.json"
