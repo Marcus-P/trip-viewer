@@ -37,7 +37,7 @@ def build(repo, revision, work, candidate):
         bundle.unlink()
         source = root / "src-tauri/src"
         with (source / "metadata/mod.rs").open("a") as file:
-            for name in ("BENCH_PROBES", "BENCH_HITS"):
+            for name in ("BENCH_PROBES", "BENCH_HITS", "BENCH_MISSES"):
                 file.write(f"\n#[cfg(test)]\npub(crate) static {name}: std::sync::atomic::AtomicUsize"
                            " = std::sync::atomic::AtomicUsize::new(0);\n")
         anchor = "pub fn probe(path: &Path) -> Result<ChannelMeta, AppError> {"
@@ -48,6 +48,13 @@ def build(repo, revision, work, candidate):
             patch(source / "metadata/cache.rs", anchor,
                   "#[cfg(test)]\ncrate::metadata::BENCH_HITS.fetch_add(1, "
                   "std::sync::atomic::Ordering::Relaxed);\n" + anchor, count=2)
+            anchor = "self.probe_with(path, || mp4_probe::probe(path))"
+            patch(source / "metadata/cache.rs", anchor,
+                  "self.probe_with(path, || {\n"
+                  "#[cfg(test)]\n"
+                  "crate::metadata::BENCH_MISSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);\n"
+                  "mp4_probe::probe(path)\n"
+                  "})")
         shutil.copyfile(FIXTURE, source / "scan/metadata_benchmark_fixture.rs")
         with (source / "scan/mod.rs").open("a") as file:
             file.write("\n#[cfg(test)]\nmod metadata_benchmark_fixture;\n")
@@ -96,9 +103,10 @@ exec setpriv --reuid "$uid" --regid "$gid" --init-groups -- "$@"
 '''
 
 
-def sample(binary, root, repetitions):
+def sample(binary, root, repetitions, *, compare_full=False):
     env = {**os.environ, "TRIPVIEWER_BENCH_VIEW": str(root),
-           "TRIPVIEWER_BENCH_REPETITIONS": str(repetitions)}
+           "TRIPVIEWER_BENCH_REPETITIONS": str(repetitions),
+           "TRIPVIEWER_BENCH_COMPARE_FULL": "1" if compare_full else "0"}
     with tempfile.TemporaryFile() as output:
         child = subprocess.Popen([binary, "--exact", "scan::metadata_benchmark_fixture::metadata_acceptance_scan",
                                   "--nocapture", "--test-threads=1"],
@@ -145,18 +153,21 @@ def archive_arg(value):
     return path
 
 
-def create_views(archive, scratch):
+def create_view(archive, view):
     # Precreate mount targets unprivileged. NTFS may ignore chmod/chown.
+    (view / ".tripviewer").mkdir(parents=True)
+    for entry in archive.iterdir():
+        if entry.name in (".tripviewer", "Timelapses") or entry.is_symlink():
+            continue
+        if entry.is_dir():
+            (view / entry.name).mkdir()
+        elif entry.is_file():
+            (view / entry.name).touch(exist_ok=False)
+
+
+def create_views(archive, scratch):
     for role in ("stock", "candidate"):
-        view = scratch / role
-        (view / ".tripviewer").mkdir(parents=True)
-        for entry in archive.iterdir():
-            if entry.name in (".tripviewer", "Timelapses") or entry.is_symlink():
-                continue
-            if entry.is_dir():
-                (view / entry.name).mkdir()
-            elif entry.is_file():
-                (view / entry.name).touch(exist_ok=False)
+        create_view(archive, scratch / role)
 
 
 def main():

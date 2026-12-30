@@ -12,6 +12,7 @@ fn metadata_acceptance_scan() {
     for _ in 0..repetitions {
         crate::metadata::BENCH_PROBES.store(0, Ordering::Relaxed);
         crate::metadata::BENCH_HITS.store(0, Ordering::Relaxed);
+        crate::metadata::BENCH_MISSES.store(0, Ordering::Relaxed);
         let start = Instant::now();
         let scan = super::scan_folder_sync(root, root).unwrap();
         let milliseconds = start.elapsed().as_secs_f64() * 1000.0;
@@ -26,17 +27,32 @@ fn metadata_acceptance_scan() {
         segments.sort();
         let mut hasher = DefaultHasher::new();
         segments.hash(&mut hasher);
-        println!("METADATA-BENCH {}", serde_json::json!({
+        let mut row = serde_json::json!({
             "duration_ms": milliseconds,
             "metadata_reads": crate::metadata::BENCH_PROBES.load(Ordering::Relaxed),
             "cache_hits": crate::metadata::BENCH_HITS.load(Ordering::Relaxed),
+            "cache_misses": crate::metadata::BENCH_MISSES.load(Ordering::Relaxed),
             "trips": scan.trips.len(),
             "segments": segments.len(),
             "errors": scan.errors.len(),
             "metadata_digest": format!("{:016x}", hasher.finish()),
             "cache_bytes": std::fs::metadata(root.join(".tripviewer/metadata_cache.db"))
                 .map_or(0, |m| m.len()),
-        }));
+        });
+        if std::env::var("TRIPVIEWER_BENCH_COMPARE_FULL").as_deref() == Ok("1") {
+            // Compare all groups, ordered segments, channels and errors. Ignore
+            // only top-level collection order. The runner keeps this digest local.
+            let mut digest = DefaultHasher::new();
+            for collection in [serde_json::to_value(&scan.trips).unwrap(),
+                               serde_json::to_value(&scan.errors).unwrap()] {
+                let mut entries = collection.as_array().unwrap().iter()
+                    .map(serde_json::Value::to_string).collect::<Vec<_>>();
+                entries.sort_unstable();
+                entries.hash(&mut digest);
+            }
+            row["result_digest"] = serde_json::json!(format!("{:016x}", digest.finish()));
+        }
+        println!("METADATA-BENCH {row}");
     }
 }
 
