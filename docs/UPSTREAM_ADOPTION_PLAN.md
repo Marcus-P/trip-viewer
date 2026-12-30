@@ -337,10 +337,103 @@ verification results](PROJECT_STATE.md#upstream-v080-comparison-and-route-click-
 
 Route-click was accepted and merged into upstream. Consolidation
 `2363d3b` reuses that implementation and the subsequent upstream
-archive-only GPS display fix. The next contribution is the independent
-disposable MP4 scan cache at `ecbceb5`; its host measurement stays on
-a separate working branch. See the [current handoff and evidence](
-PROJECT_STATE.md#pr-33-merged-and-independent-metadata-cache-handoff).
+archive-only GPS display fix. The owner and maintainer later moved F02 ahead of
+the independent disposable MP4 scan cache. See the [v0.8.1 handoff](
+PROJECT_STATE.md#pr-33-merged-and-independent-metadata-cache-handoff) for the
+original evidence and the updated order below.
+
+## Issue #30 follow-up after v0.8.1
+
+The history-preserving merge `b35f0eb` joins the fork checkpoint with upstream
+`b5550fdc65b87fc51f3885ea0300d88b76c88bdc`. The updated contribution order and
+test provenance are recorded in the [project state](
+PROJECT_STATE.md#issue-30-follow-up-after-upstream-v081).
+
+| Upstream change | Consolidation |
+| --- | --- |
+| F03 within-job progress | Reuse upstream batch progress and ETA from the fork's existing FFmpeg progress reporter. A shared decode updates both jobs as a fraction of its common output clock. Fallback resets that estimate before the independent encodes. The existing GPU labels, cache, storage guard, cancellation and staging behavior still apply. |
+| F04 per-trip actions | Adopt Create, Create missing, Retry failed and Rebuild. For the fork, an already-complete selection under New & unfinished has no action. Rebuild requires explicit selection and existing output protection remains in the worker. |
+| F06 archive opening | Use the upstream named opening splash. Drive it from the fork's existing serialized archive selection, which preserves detailed scan phases and rejects late results. |
+| Wolf Box interrupted clips | Carry over the repair action and the default-off option for trashing an unfinished clip after a verified SD import. The existing import checks and archive schema remain in place. |
+
+### Targeted Ubuntu commands
+
+Use Node.js 22.12+ LTS, stable Rust, Git, curl, the Ubuntu native development
+dependencies in [Linux development setup](../LINUX_DEV_SETUP.md), and ffmpeg
+for the playback sidecar. Close any running test instance before relaunching.
+For F02, a test archive containing originals alone is sufficient.
+
+#### F02 playback, including restart
+
+```bash
+bash <<'BASH'
+set -euo pipefail
+tripRev=33452d94fbe98df3b1d150196b668b565684d6b3
+tripTools=c0432bf869ab61a55627d9f9ff0e34b955718b59
+tripSource="$HOME/Downloads/TripViewer-F02-${tripRev:0:7}-source"
+tripRepo=https://github.com/Marcus-P/trip-viewer.git
+mkdir -p -- "$tripSource"
+if [[ ! -d "$tripSource/.git" ]]; then
+    git -C "$tripSource" init -q
+    git -C "$tripSource" fetch --no-tags --depth=1 "$tripRepo" "$tripRev"
+    git -C "$tripSource" switch --detach "$tripRev"
+fi
+test "$(git -C "$tripSource" rev-parse HEAD)" = "$tripRev"
+for tripFile in start-upstream-acceptance.sh measure-acceptance.py; do
+    curl -fsSL --retry 2 "https://raw.githubusercontent.com/Marcus-P/trip-viewer/$tripTools/scripts/$tripFile" -o "$tripSource/$tripFile"
+done
+read -r -p "Absoluter Pfad zum Testarchiv mit Originalaufnahmen: " tripArchive </dev/tty
+bash "$tripSource/start-upstream-acceptance.sh" "$tripRev" "$tripSource" "$tripArchive" seek
+BASH
+```
+
+Open the archive view printed by the launcher. In Original mode, pick a GPS trip
+with at least three clips and multiple cameras. While paused, use the timeline
+and route to seek forward and backward into the middle of other clips. Repeat
+during playback with the map zoomed in. The playhead, map marker and cameras
+should go directly to the target, with no brief picture or marker at the
+destination clip's start. Playback should resume only if it was playing.
+Try two quick seeks and an ordinary automatic segment advance. Report any
+wrong frame, marker movement, change of play state or camera falling behind.
+Close the app to finalize the local report. The sidecar collects operating
+context and playback diagnostics; the visible frame/map check is observational.
+Run the same block again to reuse the compiled binary and isolated profile.
+The launcher mounts the originals read-only and uses separate scratch state.
+It does not import, regenerate timelapses or need the maintainer's footage.
+
+#### Metadata-cache benchmark
+
+```bash
+bash <<'BASH'
+set -euo pipefail
+tripBase=b5550fdc65b87fc51f3885ea0300d88b76c88bdc
+tripCandidate=ea240f7c2dfcbad085da5c1adb75e58f66c63935
+tripTools=0e3bdec7c31c0af88f90f2b262f156a65c54cfa6
+tripDir="$HOME/Downloads/TripViewer-Metadata-${tripCandidate:0:7}"
+tripRepo=https://github.com/Marcus-P/trip-viewer.git
+mkdir -p -- "$tripDir"
+git -C "$tripDir" init -q
+if ! git -C "$tripDir" cat-file -e "$tripCandidate^{commit}" 2>/dev/null ||
+   ! git -C "$tripDir" cat-file -e "$tripBase^{commit}" 2>/dev/null; then
+    git -C "$tripDir" fetch --no-tags --depth=2 "$tripRepo" "$tripCandidate"
+fi
+git -C "$tripDir" merge-base --is-ancestor "$tripBase" "$tripCandidate"
+for tripFile in measure-metadata-cache.py metadata_benchmark_fixture.rs; do
+    curl -fsSL --retry 2 "https://raw.githubusercontent.com/Marcus-P/trip-viewer/$tripTools/scripts/$tripFile" -o "$tripDir/$tripFile"
+done
+read -r -p "Absoluter Pfad zum NVMe-Testarchiv: " tripNvme </dev/tty
+read -r -p "Absoluter Pfad zum identischen USB-HDD-Testarchiv: " tripUsb </dev/tty
+python3 "$tripDir/measure-metadata-cache.py" --repo "$tripDir" \
+    --base "$tripBase" --candidate "$tripCandidate" --nvme "$tripNvme" --usb "$tripUsb"
+BASH
+```
+
+Both archives are read-only to the small scanner executables. The stock and
+candidate builds share a Cargo target and each scan uses an isolated cache.
+No application session or timelapse generation is required. The report
+distinguishes initial extraction, immediate repeat, restart and cache deletion
+with actual hit/probe counts, unchanged metadata and resource measurements.
+Filesystem cache state is uncontrolled. The report stays local.
 
 ## Historical adoption plan
 

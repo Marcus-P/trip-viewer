@@ -44,6 +44,72 @@ preservation decisions. The [contribution order](
 UPSTREAM_ADOPTION_PLAN.md#contribution-order-agreed-in-issue-30) follows Issue #30.
 None of those separate contributions was started in this update.
 
+### Issue #30 follow-up after upstream v0.8.1
+
+The maintainer put **F02 first**, then the disposable metadata cache, AMD/Intel
+encoding, picture-in-picture and a bookmarks design discussion. F07 is accepted
+as a separate small contribution whenever convenient. The map must respect
+manual dragging and zooming. AMD/Intel must cover shared-decode fallback and
+compare output quality and file size alongside speed. The earlier approximately
+2.03 GB versus 986 MB was across different encoding configurations. It does not
+establish a quality or encoder efficiency result. See the [priority decision](
+https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8206649318) and the
+[correction about per-trip actions and shipped fixes](
+https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8206899617).
+
+Integration merge `b35f0eb` incorporates `ac35ff5`, `9b938e8` and `b5550fd`.
+[F03, F04, F06 and preservation decisions](UPSTREAM_ADOPTION_PLAN.md#issue-30-follow-up-after-v081)
+are in the existing register. The fork's earlier live acceptance and comparison
+remain attributed to their original revisions. The refreshed tree passed
+240 frontend tests, TypeScript/Vite, 672 Rust tests (seven ignored), strict
+Clippy, 72 IPC contracts, 13 registered migrations and documentation checks.
+The owner policy commit carries the existing Safety–Production Trade-off
+wording into the consolidation branch. Upstream CLAUDE is byte-identical to
+`b5550fd`.
+
+F02 candidate `33452d94fbe98df3b1d150196b668b565684d6b3` is based directly on
+upstream `b5550fdc65b87fc51f3885ea0300d88b76c88bdc`. It adapts the fork's
+`1c952b7` metadata-ready positioning to Original playback across a segment
+boundary. The destination clock and segment are published together. Each
+available channel seeks when its new metadata is ready, and is revealed only
+after the requested frame is ready. Initial segment positioning runs before
+the sync clock and autoplay start. Tiered-file seeks are outside this change.
+119 frontend tests, TypeScript/Vite and the Linux desktop build passed. A Chromium harness supplied two
+synthetic videos and verified both channels initialized at 1.36 seconds without
+an intervening clock update. The upstream maintainer's footage fixture was
+unavailable in this workspace. The owner Ubuntu/WebKit check is pending.
+
+Metadata-cache candidate `ea240f7c2dfcbad085da5c1adb75e58f66c63935` is based
+directly on the same upstream revision and remains separate from F02. Git
+range-diff confirms an identical cache patch. The scanner still classifies
+failed probes and detects upstream's repairable unfinished clips; the cache
+stores only successful probes. Strict Clippy and 97 metadata, scanner and
+repair tests passed (two upstream repair tests ignored). The existing harness
+`0e3bdec7c31c0af88f90f2b262f156a65c54cfa6` built both refreshed revisions and
+verified identical synthetic outputs, changed-source replacement, a reused
+probe in-process and after restart, and a fresh probe after cache deletion.
+The physical NVMe and USB measurements remain pending.
+
+**F01 is an open investigation.** The comparative Ubuntu session ran an
+isolated source build and the owner recovered sound via Toggle Media Controls.
+Keep the separate observation of a zero-volume Ubuntu application stream on
+an earlier build tied to that session. For a recurrence on current upstream,
+record the packaging/build, whether it happens after each start, the media
+control volume/mute state before adjustment, and Ubuntu's application stream
+volume. There is no confirmed cause or audio patch.
+
+Strict local freshness passed for consolidation and both candidates. The fork's
+manual checks passed for [F02](https://github.com/Marcus-P/trip-viewer/actions/runs/52731302821)
+and the [metadata cache](https://github.com/Marcus-P/trip-viewer/actions/runs/52730965185).
+These compared ancestry only and generated no packages or test artifacts.
+GitHub exposes the successful workflow step. Its downloadable log is blocked
+in this workspace, so the exact tested SHAs are backed separately by the local
+strict check and the verified fork branch heads.
+
+The [pinned Ubuntu commands](UPSTREAM_ADOPTION_PLAN.md#targeted-ubuntu-commands)
+limit the owner work to F02 playback and the metadata-cache measurement.
+No upstream submission, protected merge or release follows from this checkpoint.
+
 ### PR #33 merged and independent metadata-cache handoff
 
 The maintainer independently accepted route seeking on Linux with Wolf Box
