@@ -37,6 +37,7 @@ pub fn detect_recommended_concurrency(encoder: Encoder) -> usize {
     let raw = match encoder {
         Encoder::HevcNvenc { .. } => detect_nvenc_concurrency(),
         Encoder::LibX265 => detect_libx265_concurrency(),
+        Encoder::HevcAmf | Encoder::HevcQsv | Encoder::HevcVaapi { .. } => 1,
         // TODO when VideoToolbox/AMF/QSV land — each has its own
         // session/queue characteristics worth modeling here.
     };
