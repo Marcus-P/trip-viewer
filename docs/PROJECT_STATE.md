@@ -228,7 +228,7 @@ PRs #34 (F02) and #35 (metadata cache) are both open and independent of F05.
   keeps eligible frames on VA-API surfaces through GPU scale and encode.
   Both experiments are reviewable outside the F05a source diff and await
   measurements and agreement on upstream scope.
-- **Tooling** `179e55bb1f3c1e37fa4fcbc3c3db48e3976117de` invokes the actual
+- **Tooling** `4e9fb1d49e0e2bf6d19bbedb750181a3d7dc783c` invokes the actual
   production timelapse planner and FFmpeg functions through a disposable
   Rust test build. Calibration, metrics, and optional experiments live
   entirely in the benchmark. See the [F05 benchmark procedure](
