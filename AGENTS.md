@@ -17,6 +17,9 @@ rules to fork permissions and existing fork products; do not relax upstream
 rules. Present material same-scope conflicts to the owner while continuing
 independent work.
 
+Apply the owner's standing [Safety–Production Trade-off](FORK_RULES.md#safetyproduction-trade-off-always-operate-at-the-sweet-spot)
+when choosing the level of safeguards, verification and documentation.
+
 This loader and FORK_RULES.md are fork-only and must never enter an upstream
 PR. Keep policy changes on a separate branch from application contributions.
 Review both commit history and net diff before any publication. No comment,
