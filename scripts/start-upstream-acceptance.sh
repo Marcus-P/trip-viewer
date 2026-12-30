@@ -14,12 +14,14 @@ tripSidecar="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/measure-accepta
 [[ -d "$tripArchive" && "$tripArchive" != / ]]
 [[ "$(git -C "$tripSource" rev-parse HEAD)" = "$tripCommit" ]]
 [[ -z "$(git -C "$tripSource" status --porcelain --untracked-files=no)" ]]
-for tripDir in .tripviewer Timelapses; do
-    if [[ ! -d "$tripArchive/$tripDir" || -L "$tripArchive/$tripDir" ]]; then
-        printf 'The existing test archive must contain a real %s directory.\n' "$tripDir" >&2
-        exit 1
-    fi
-done
+if [[ "$tripTrack" != seek ]]; then
+    for tripDir in .tripviewer Timelapses; do
+        if [[ ! -d "$tripArchive/$tripDir" || -L "$tripArchive/$tripDir" ]]; then
+            printf 'The existing test archive must contain a real %s directory.\n' "$tripDir" >&2
+            exit 1
+        fi
+    done
+fi
 # Detect nested mounts before making the read-only view, including paths with spaces.
 python3 - "$tripArchive" <<'PY_MOUNTS'
 from pathlib import Path
@@ -38,6 +40,9 @@ for tripTool in sudo unshare setpriv ffmpeg python3; do
 done
 tripRoot="$HOME/Downloads/TripViewer-${tripTrack}-${tripCommit:0:7}"
 tripState="$(dirname -- "$tripArchive")/.tripviewer-${tripTrack}-${tripCommit:0:7}"
+if [[ "$tripTrack" = seek ]]; then
+    tripState="$tripRoot/archive-state"
+fi
 tripView="$tripRoot/archive"
 tripProfile="$tripRoot/profile"
 tripResolvedRoot=$(realpath -m -- "$tripRoot")
@@ -61,6 +66,22 @@ mkdir -p -- "$tripState/.tripviewer" "$tripState/Timelapses"
 
 tripRenders="$tripState/Timelapses"
 tripArchiveOnly=0
+tripOriginalsOnly=0
+if [[ "$tripTrack" = seek ]]; then
+    tripOriginalsOnly=1
+    mkdir -p -- "$tripView/.tripviewer" "$tripView/Timelapses"
+    shopt -s dotglob nullglob
+    for entry in "$tripArchive"/*; do
+        [[ ! -L "$entry" ]] || continue
+        name=${entry##*/}
+        case "$name" in .tripviewer|Timelapses) continue ;; esac
+        target="$tripView/$name"
+        [[ ! -L "$target" ]] || exit 1
+        if [[ -d "$entry" ]]; then mkdir -p -- "$target";
+        elif [[ -f "$entry" && ! -e "$target" ]]; then touch -- "$target"; fi
+    done
+    shopt -u dotglob nullglob
+fi
 if [[ "$tripTrack" = route-archived ]]; then
     [[ -n "$tripSeedCommit" ]] || { echo "Run the upstream benchmark first." >&2; exit 1; }
     tripArchiveOnly=1
@@ -115,17 +136,34 @@ sudo unshare --mount --propagation private /bin/bash -eu -c '
     renders=$4
     archive_only=$5
     readonly_renders=$6
-    uid=$7
-    gid=$8
-    shift 8
+    originals_only=$7
+    uid=$8
+    gid=$9
+    shift 9
     mount --bind -- "$arch" "$arch"
     mount -o remount,bind,ro -- "$arch"
-    if [[ "$archive_only" = 1 ]]; then
+    if [[ "$archive_only" = 1 || "$originals_only" = 1 ]]; then
         mount --bind -- "$view" "$view"
     else
         mount --bind -- "$arch" "$view"
     fi
     mount -o remount,bind,ro -- "$view"
+    if [[ "$originals_only" = 1 ]]; then
+        shopt -s dotglob nullglob
+        for entry in "$arch"/*; do
+            [[ ! -L "$entry" && ( -d "$entry" || -f "$entry" ) ]] || continue
+            name=${entry##*/}
+            case "$name" in .tripviewer|Timelapses) continue ;; esac
+            target="$view/$name"
+            [[ ! -L "$target" && -e "$target" ]] || exit 1
+            mount --bind -- "$entry" "$target"
+            mount -o remount,bind,ro -- "$target"
+            case ",$(findmnt -rn -o VFS-OPTIONS --target "$target")," in
+                *,ro,*) ;;
+                *) echo "Read-only media mount verification failed." >&2; exit 1 ;;
+            esac
+        done
+    fi
     mount --bind -- "$state/.tripviewer" "$view/.tripviewer"
     mount --bind -- "$renders" "$view/Timelapses"
     if [[ -n "$readonly_renders" ]]; then
@@ -139,7 +177,7 @@ sudo unshare --mount --propagation private /bin/bash -eu -c '
     done
     exec setpriv --reuid "$uid" --regid "$gid" --init-groups -- "$@"
 ' tripviewer-acceptance "$tripArchive" "$tripView" "$tripState" "$tripRenders" \
-    "$tripArchiveOnly" "$tripSeedCommit" "$(id -u)" "$(id -g)" \
+    "$tripArchiveOnly" "$tripSeedCommit" "$tripOriginalsOnly" "$(id -u)" "$(id -g)" \
     env "HOME=$HOME" "USER=$(id -un)" "LOGNAME=$(id -un)" \
     "PATH=/usr/bin:/bin" "LANG=${LANG:-C.UTF-8}" \
     "DISPLAY=${DISPLAY:-}" "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}" \
