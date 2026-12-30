@@ -70,6 +70,7 @@ function App() {
   const setReclaimableFilter = useStore((s) => s.setReclaimableFilter);
   const currentArchive = useStore((s) => s.currentArchive);
   const libraryFirstLoadDone = useStore((s) => s.libraryFirstLoadDone);
+  const openingArchive = useStore((s) => s.openingArchive);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [version, setVersion] = useState("");
   const [startup, setStartup] = useState<StartupSnapshot | null>(null);
@@ -246,6 +247,7 @@ function App() {
             total: e.total,
             done: 0,
             failed: 0,
+            inProgress: 0,
             currentTripId: null,
             currentTier: null,
             currentChannel: null,
@@ -305,7 +307,7 @@ function App() {
   // phase before the native archive handle is ready; idle hydration does not.
   const libraryLoading = status === "loading" || (currentArchive != null && !libraryFirstLoadDone);
   const startupRunning = !!(startup && !startup.done);
-  const showSplash = startupRunning || libraryLoading;
+  const showSplash = startupRunning || libraryLoading || openingArchive !== null;
 
   // Keep PlayerShell mounted while the user visits Scan/Review/Timelapse.
   // Unmounting it tears down three WebKitGTK/GStreamer pipelines and returning
@@ -338,6 +340,7 @@ function App() {
         snapshot={startup ?? { tasks: [], done: false }}
         libraryLoading={libraryLoading}
         libraryProgress={archiveLoadProgress}
+        openingArchive={openingArchive}
       />
     )}
     <div className="flex h-full">

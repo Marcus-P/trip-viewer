@@ -140,6 +140,9 @@ Use Node.js 22.12+ LTS or a newer supported LTS and stable Rust. The build outpu
 `src-tauri/target/release/bundle/appimage/Trip Viewer_<version>_amd64.AppImage`.
 For release/version/protection rules, see [RELEASING.md](RELEASING.md).
 
+The Issues view can repair recognized interrupted Wolf Box clips. The option to
+move an unfinished clip to Trash after a verified SD import is off by default.
+
 ## Contributing and upstream collaboration
 
 Contributions to this fork are welcome. It develops and tests extensions to the

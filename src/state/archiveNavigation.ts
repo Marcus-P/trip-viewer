@@ -11,18 +11,21 @@ const scans = new WeakMap<CurrentArchive, Promise<boolean>>();
 export async function selectArchive(path: string): Promise<CurrentArchive | null> {
   const request = ++selection;
   opening = true;
-  useStore.setState({ error: null, status: "loading", archiveLoadProgress: { phase: "opening", completed: 0, total: null, cached: 0 } });
+  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  useStore.setState({ openingArchive: name, error: null, status: "loading", archiveLoadProgress: { phase: "opening", completed: 0, total: null, cached: 0 } });
   const task = openQueue.then(() => request === selection ? openArchive(path) : null);
   openQueue = task.catch(() => undefined);
   try {
     const info = await task;
     if (request !== selection) return null;
     opening = false;
+    useStore.setState({ openingArchive: null });
     useStore.getState().setCurrentArchive(info);
     return info;
   } catch (error) {
     if (request !== selection) return null;
     opening = false;
+    useStore.setState({ openingArchive: null });
     useStore.getState().setError(error instanceof Error ? error.message : String(error));
     throw error;
   }

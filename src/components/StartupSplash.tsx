@@ -11,6 +11,18 @@ const LIBRARY_TASK: StartupTask = {
   status: "running",
 };
 
+function openingTask(name: string): StartupTask {
+  return {
+    id: "open_archive",
+    label: `Opening ${name}`,
+    description:
+      "Getting your archive ready. This can take a while on a slow or sleeping drive.",
+    current: 0,
+    total: null,
+    status: "running",
+  };
+}
+
 function pickActive(tasks: StartupTask[]): StartupTask | null {
   if (tasks.length === 0) return null;
   return (
@@ -50,6 +62,7 @@ export function StartupSplash({
   snapshot,
   libraryLoading = false,
   libraryProgress = null,
+  openingArchive = null,
 }: {
   snapshot: StartupSnapshot;
   /** True while the initial library scan is in-flight. Keeps the splash
@@ -57,6 +70,8 @@ export function StartupSplash({
    *  Import or switch archives until trips are loaded. */
   libraryLoading?: boolean;
   libraryProgress?: ArchiveScanProgress | null;
+  /** Name of the folder being opened, before its library can be read. */
+  openingArchive?: string | null;
 }) {
   const realActive = pickActive(snapshot.tasks);
   // Once all backend startup tasks are done (or there were none) and
@@ -67,7 +82,9 @@ export function StartupSplash({
     opening: "Opening archive", discovering: "Finding video files", grouping: "Grouping recordings",
     metadata: "Checking video metadata", persisting: "Updating archive index", ready: "Library ready",
   };
-  const active = libraryLoading
+  const active = openingArchive
+    ? openingTask(openingArchive)
+    : libraryLoading
     ? libraryProgress ? {
         ...LIBRARY_TASK,
         label: labels[libraryProgress.phase],
@@ -96,7 +113,7 @@ export function StartupSplash({
         {active && (
           <div className="mt-6">
             <div className="flex items-baseline justify-between">
-              <span className="text-sm font-medium text-neutral-200">
+              <span className="min-w-0 break-words text-sm font-medium text-neutral-200">
                 {active.label}
               </span>
               {active.total != null && (

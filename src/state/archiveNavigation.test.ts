@@ -40,11 +40,11 @@ it("clears the old library/player and scans the canonical newly selected directo
   const opened = deferred<typeof b>();
   vi.mocked(openArchive).mockReturnValueOnce(opened.promise);
   const choice = selectArchive("/picked/B");
-  expect(useStore.getState().status).toBe("loading");
+  expect(useStore.getState()).toMatchObject({ status: "loading", openingArchive: "B" });
   opened.resolve(b);
   await choice;
   expect(useStore.getState()).toMatchObject({ currentArchive: b, trips: [], loadedTripId: null,
-    activeSegmentId: null, isPlaying: false, tripGpsByTrip: {}, libraryFirstLoadDone: false });
+    activeSegmentId: null, isPlaying: false, tripGpsByTrip: {}, libraryFirstLoadDone: false, openingArchive: null });
   const scanned = deferred<ScanResult>();
   vi.mocked(scanFolder).mockReturnValueOnce(scanned.promise);
   const first = reloadArchive();
