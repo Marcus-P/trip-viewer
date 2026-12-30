@@ -445,6 +445,102 @@ distinguishes initial extraction, immediate repeat, restart and cache deletion
 with actual hit/probe counts, unchanged metadata and resource measurements.
 Filesystem cache state is uncontrolled. The report stays local.
 
+## Combined upstream timelapse acceptance before F05
+
+Baseline `b5550fdc65b87fc51f3885ea0300d88b76c88bdc` is unmodified upstream
+main. Commit `ac35ff5a1ee7d312149990452d7e4f341b16ea58` implements F03, F04
+and F06. Neither [PR #34](https://github.com/chrisl8/trip-viewer/pull/34)
+nor [PR #35](https://github.com/chrisl8/trip-viewer/pull/35) is in this
+revision. Source review compares upstream `TimelapseView.tsx`,
+`utils/timelapseRun.ts` and `timelapse/{worker,ffmpeg}.rs` against the
+consolidated fork `2822681`. UI descriptions below are source-verified.
+The Ubuntu observations are pending.
+
+| F03 item | Upstream | Consolidated fork |
+| --- | --- | --- |
+| Overall progress | UI bar and % count partial work from active jobs, with a separate completed-job count. | Same aggregate with the fork's encoder reporter. |
+| Per job and long jobs | A running job contributes a fraction through FFmpeg progress. There is no separate per-job bar. A heartbeat covers library scanning. Preparation or a stream-copy step may leave the percentage unchanged. | Dedicated current-step bar when duration is measurable, with waiting/stale messages. Batch progress stays separate. |
+| ETA | UI estimate from elapsed time divided by total fractional jobs processed. It displays “calculating…” during the initial threshold. | Same batch estimate plus current-step ETA when measurable. |
+| Current camera and tier | UI shows the last-started job's channel and tier. A shared group may display its first job. | Same plus the camera and tier associated with the latest detailed phase event. |
+| Processing phases | UI exposes library scanning, active progress and completion. Preparation and finalization have no dedicated UI states. | UI distinguishes preparing source, encoding and finalizing file when those events occur. |
+| Decoder | Internal FFmpeg flags and selected pipeline only. No live decoder label. | UI shows the reported decoder profile during Encoding. |
+| Scaler | Internal filter choice only. No live scaler or thread count. | UI shows reported scale backend and filter threads during Encoding. |
+| Encoder | Config dialog shows NVENC capability. Worker records the completed encoder internally. No active encoder label in the progress panel. | UI shows the encoder in the current-step line. |
+| Software vs. hardware / effective profile | Config and fallback diagnostics give partial information. No complete active decode/scale/encode profile in the UI. | The current-step line shows the reported decode/scale/encode combination. Runtime hardware use still requires evidence. |
+| Hardware fallback | UI can show CPU fallback when a previously available GPU fails the start check, and a distinct GPU-memory wait. Shared-encode fallback is logged. | UI reports profile changes and calibration status after hardware fallback. Logs distinguish processing and encoder fallback. |
+| Cancellation | Cancel remains available during the run, then a cancelled result appears. No explicit in-flight acknowledgement is shown by the Cancel button. | Same Cancel/result flow. The detailed processing line is separate from cancellation acknowledgement. |
+
+Preparation, encoding and finalization are phases. Decoding, scaling and
+encoding can work concurrently within one FFmpeg pipeline. Percentages and
+step labels do not measure each of those stages separately. The fork's
+per-job bar, phase-specific ETA and active profile line are candidates for
+discussion after this test. None is added here.
+
+### F04 expected scope and outputs
+
+| Selection or action | Upstream expectation |
+| --- | --- |
+| Per-trip **Create** | New & unfinished and none of the applicable selected outputs is done. Runs that trip and the selected tiers/cameras only. |
+| Per-trip **Create missing** | New & unfinished and only some selected outputs are done. Keeps completed outputs and runs unfinished combinations. |
+| Per-trip **Rebuild** | Explicit Rebuild all, or the row action when *all* applicable selected outputs are already done even with New & unfinished selected. The row label makes replacement explicit. The fork disables the latter row action until Rebuild all is selected. |
+| **Retry failed** | Only failed rows qualify. No failed row in the selection means the row action is disabled. A cancelled row returns to pending and qualifies for New & unfinished. |
+| Global **Start encoding** | Applies the chosen tiers, cameras and scope across the library. Global New & unfinished still skips done rows. The test uses only the target trip's row action. |
+
+With Rebuild, the unselected camera and other-tier controls should remain
+unchanged. A successful replacement updates the selected output. A failed
+upstream rebuild can remove a stale output from the isolated view. Rebuilds
+therefore use writable copies only.
+
+### Ubuntu procedure and evidence
+
+Use an existing Ubuntu source-build toolchain (Node 22.12+, Rust, Git, curl,
+Python 3, FFmpeg and [native dependencies](../LINUX_DEV_SETUP.md)).
+Close all Trip Viewer instances using either original archive before starting.
+Keep both original archives' `.tripviewer` and `Timelapses` folders. The
+test uses the USB HDD for originals and stores the view, copied database,
+selected output copies and build under Downloads on NVMe. The launcher
+requires 12 GiB free on the first build and 6 GiB when the binary exists.
+It copies at most three existing renders (60× Front, 60× Rear, and the
+smallest eligible other-tier output when available). Interior 60× is
+intentionally missing in the view. If the seed cannot find the compatible
+four-clip trip with all three originals' 60× renders, the launcher stops.
+The two completed jobs are both Interior 60×. Allow roughly 5–10 minutes
+for encoding and observation on the test notebook, plus the first build.
+Actual time depends on FFmpeg and hardware.
+
+1. Choose **Open archive** and select the printed isolated archive. After
+   confirming the picker, look for **Opening…** before the library is ready.
+   The indicator may be too brief to see on a responsive run.
+2. In **Timelapse**, configure `/usr/bin/ffmpeg` and select **60× only** with
+   **New & unfinished**. On the four-clip test row, verify **Create** with
+   Interior only, then **Create missing** with Front + Interior. Start the
+   row action for **Front + Interior**. Watch whether percent moves while
+   `0 / 1` is still displayed, and whether the ETA and tier/channel appear.
+   Only 60× Interior should be produced, with all controls unchanged.
+3. For the optional cancellation check, cancel once after progress is visible
+   during that first run. Wait for the cancelled summary. Resume from the
+   same row with New & unfinished. No completed output should be regenerated.
+4. With Front + Interior now complete, observe **Rebuild** on that row under
+   New & unfinished. Then choose **Rebuild all** and **Interior only** and
+   click the row's **Rebuild**. Only 60× Interior should change. Under
+   **Retry failed**, verify the row is disabled when it has no failed job.
+   Do not start a global run.
+5. Close the app to finalize the report. Send the JSON and a brief note about
+   the opening indicator, progress before the first completion, and any
+   unexpected labels, cancellation behavior or output changes.
+
+The report is in
+`~/Downloads/TripViewer-timelapse-check-b5550fd/reports/acceptance-*.json`
+with a same-stem TXT summary. Jobs completed and shared fallbacks come from
+allowlisted application logs. FFmpeg sampling reports command arguments and
+driver counters where available, with no raw paths or command lines.
+The sidecar stores initial, changed and final output snapshots with anonymous
+identity, size and modification time. Short-lived changes may fall between
+2 s samples. Ubuntu AT-SPI can supply periodic batch, opening, cancellation
+and fallback labels when exposed, at roughly 1 s sampling plus tree traversal.
+A label can be missed. These samples do not certify visual behavior or per-stage
+hardware execution. Report the observations separately.
+
 ## Historical adoption plan
 
 **Working draft, reviewed 2026-12-15.** This is a planning document in the

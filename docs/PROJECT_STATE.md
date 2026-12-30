@@ -116,7 +116,7 @@ repair tests passed (two upstream repair tests ignored). The existing harness
 `0e3bdec7c31c0af88f90f2b262f156a65c54cfa6` built both refreshed revisions and
 verified identical synthetic outputs, changed-source replacement, a reused
 probe in-process and after restart, and a fresh probe after cache deletion.
-The physical NVMe and USB measurements remain pending.
+The physical NVMe and USB measurements are recorded in the later section below.
 
 **Separate observations.** Keep these outside the F02 contribution.
 
@@ -156,6 +156,47 @@ applicable. F02 is prepared for owner approval before submission. The
 [metadata-cache measurement](UPSTREAM_ADOPTION_PLAN.md#metadata-cache-benchmark)
 uses the same pinned upstream and candidate. No upstream submission, protected
 merge or release follows from this checkpoint.
+
+### PRs #34 and #35 and the upstream timelapse acceptance
+
+[F02 PR #34](https://github.com/chrisl8/trip-viewer/pull/34), head `33452d9`,
+and [metadata-cache PR #35](https://github.com/chrisl8/trip-viewer/pull/35),
+head `ea240f7`, are open, out of draft, and unmerged. F02 remains first in
+the agreed merge order. The owner posted the
+[F01 follow-up](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8217888941)
+and the [F02 result and separate findings](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8219065551).
+The F01 follow-up clarified that the original volume control showed zero,
+with no mute indication noticed. Ubuntu's full per-app Sound settings were
+not checked in that session.
+
+The owner completed the [metadata benchmark](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8219469102)
+on 7 trips, 76 segments and 191 uncached metadata probes. The scanner
+comparison used upstream `b5550fdc65b87fc51f3885ea0300d88b76c88bdc` and
+the candidate `ea240f7c2dfcbad085da5c1adb75e58f66c63935`.
+
+| Storage | Repeated scan, upstream vs. cache | Restart, upstream vs. cache | CPU time reduction after restart |
+| --- | --- | --- | --- |
+| NVMe | 42.816446 ms vs. 7.801167 ms | 46.061467 ms vs. 7.900062 ms | 94.5% |
+| USB HDD | 63.651196 ms vs. 17.514462 ms | 66.891356 ms vs. 7.435317 ms | 96.2% |
+
+Both drives recorded 191/191 hits and zero repeated probes on the repeated
+scan and after process restart. Deleting the isolated cache returned the
+probe count to 191. The compared metadata, trip and segment counts matched
+with zero scan errors. The cache occupied 60–64 KiB. The synthetic source
+replacement check passed. The OS file cache was uncontrolled, so the initial
+USB HDD result (5.71 s vs. 0.26 s) cannot be attributed to the metadata
+cache. These are isolated scanner timings. Application startup was outside
+the timed workload.
+
+The [combined upstream F03/F04/F06 test](
+UPSTREAM_ADOPTION_PLAN.md#combined-upstream-timelapse-acceptance-before-f05)
+uses unmodified `b5550fdc65b87fc51f3885ea0300d88b76c88bdc`. Both pending
+contributions are outside that source revision. Application code is unchanged.
+The owner still needs to run the combined Ubuntu test. Preparation verified
+the shared-schema seed including SQLite WAL, missing output and retained
+controls, output snapshot identity, restart, and launcher mount arguments
+with mocked mounts. No change to either owner's archive or new hardware
+acceptance is claimed.
 
 ### PR #33 merged and independent metadata-cache handoff
 
