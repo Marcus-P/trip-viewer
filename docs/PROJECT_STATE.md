@@ -74,10 +74,38 @@ boundary. The destination clock and segment are published together. Each
 available channel seeks when its new metadata is ready, and is revealed only
 after the requested frame is ready. Initial segment positioning runs before
 the sync clock and autoplay start. Tiered-file seeks are outside this change.
-119 frontend tests, TypeScript/Vite and the Linux desktop build passed. A Chromium harness supplied two
-synthetic videos and verified both channels initialized at 1.36 seconds without
-an intervening clock update. The upstream maintainer's footage fixture was
-unavailable in this workspace. The owner Ubuntu/WebKit check is pending.
+119 frontend tests, TypeScript/Vite and the Linux desktop build passed. A
+Chromium harness verified that both synthetic channels initialized at 1.36
+seconds without an intervening clock update. The maintainer's footage fixture
+was unavailable in this workspace, and the cloud WebKit smoke was inconclusive.
+
+**Owner Ubuntu acceptance passed all eleven steps on the exact candidate.**
+Trip Viewer 0.8.1 ran on Ubuntu 24.04.5 LTS (kernel 6.8.0-163-generic) with an
+Intel Core i5-10210U, eight logical CPUs and integrated Intel graphics. The
+two-segment, three-camera Original trip ran for 5:21 with a boundary at 3:00.
+Timeline seeks in either direction (F02.1–F02.4), route seeks in either
+direction (F02.5–F02.8), and consecutive cross-segment seeks (F02.9–F02.10)
+passed paused and playing. The owner observed that the three cameras and GPS
+marker went directly to the target, kept their alignment and preserved play
+state. Automatic advance worked (F02.11), with the separate F11 observation
+below. No repeated Ubuntu acceptance is required for the unchanged candidate.
+
+The owner supplied a summary of the local sidecar reports. It records the
+tested SHA, exit status 0, session duration 1,075.49 s, peak process-tree RSS
+1,092,988,928 bytes, two GPS clip-cache rows at the end, and zero completed
+encodes, new or changed timelapses, or missing outputs. The original reports
+were not available in this checkout. ext4/NVMe identifies the isolated view
+and app state. The original recordings came from the mechanical USB HDD
+through read-only mounts. Visual seek and GPS observations were manual. The
+sidecar did not independently verify them.
+
+The pre-test inventories for the two original archives agreed on directory
+structure, names and file sizes (9 directories, 205 files, 85,553,114,853 bytes,
+zero differing entries). File contents were not compared byte for byte. Both
+archives already contained Trip Viewer state and three rendered camera outputs
+for a merged four-segment trip. No changes were intended during the isolated
+test. No post-test inventory was independently checked. Retain the original
+archives and use scratch state for benchmark cache deletion.
 
 Metadata-cache candidate `ea240f7c2dfcbad085da5c1adb75e58f66c63935` is based
 directly on the same upstream revision and remains separate from F02. Git
@@ -90,13 +118,29 @@ verified identical synthetic outputs, changed-source replacement, a reused
 probe in-process and after restart, and a fresh probe after cache deletion.
 The physical NVMe and USB measurements remain pending.
 
-**F01 is an open investigation.** The comparative Ubuntu session ran an
-isolated source build and the owner recovered sound via Toggle Media Controls.
-Keep the separate observation of a zero-volume Ubuntu application stream on
-an earlier build tied to that session. For a recurrence on current upstream,
-record the packaging/build, whether it happens after each start, the media
-control volume/mute state before adjustment, and Ubuntu's application stream
-volume. There is no confirmed cause or audio patch.
+**Separate observations.** Keep these outside the F02 contribution.
+
+- **F01 — initial audio.** In the earlier isolated Ubuntu source build, the
+  owner recovered sound via Toggle Media Controls. On the first playback of
+  the accepted F02 build audio was immediately audible without adjustment.
+  The original control level, mute state and cause remain unknown. Quick
+  Settings displayed general volume only. That leaves the per-app reading in
+  the full Sound settings unverified. Keep the zero-volume stream from a
+  different build and session separate.
+- **F09 — overlapping folder pickers.** Repeated Open archive activation
+  opened at least four dialogs that had to be dismissed individually. A
+  single physical click was not isolated from potential button bounce.
+  Upstream `TripLoader.tsx` awaits `pickFolder()` before entering the loading
+  state and has no picker-active guard. F02 does not change this path.
+- **F10 — window geometry.** The owner repeatedly had to resize and move a
+  window spanning two monitors. Upstream already restores saved window state
+  and fits the window at startup. F02 changes neither. Persistence with the
+  same profile and the cause on that monitor setup remain unverified.
+- **F11 — natural clip advance.** All three panels briefly went black before
+  natural playback resumed. The F02 visibility mask is scoped to a pending
+  Original seek. Upstream already replaces clip sources during auto-advance.
+  Source inspection alone does not establish whether the same blackout
+  occurs on the unchanged upstream build.
 
 Strict local freshness passed for consolidation and both candidates. The fork's
 manual checks passed for [F02](https://github.com/Marcus-P/trip-viewer/actions/runs/52731302821)
@@ -106,9 +150,12 @@ GitHub exposes the successful workflow step. Its downloadable log is blocked
 in this workspace, so the exact tested SHAs are backed separately by the local
 strict check and the verified fork branch heads.
 
-The [pinned Ubuntu commands](UPSTREAM_ADOPTION_PLAN.md#targeted-ubuntu-commands)
-limit the owner work to F02 playback and the metadata-cache measurement.
-No upstream submission, protected merge or release follows from this checkpoint.
+On acceptance handoff, upstream was still `b5550fd`. The two exact remote
+candidate heads were unchanged, so their successful manual CI checks remain
+applicable. F02 is prepared for owner approval before submission. The
+[metadata-cache measurement](UPSTREAM_ADOPTION_PLAN.md#metadata-cache-benchmark)
+uses the same pinned upstream and candidate. No upstream submission, protected
+merge or release follows from this checkpoint.
 
 ### PR #33 merged and independent metadata-cache handoff
 

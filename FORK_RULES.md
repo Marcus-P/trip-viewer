@@ -125,6 +125,11 @@ versions, storage, workload and conditions. Label cache state only when known
 and keep conditions comparable. Separate measurements, derived values,
 estimates, and unverified assumptions.
 
+For each manual test, state whether existing `.tripviewer` state or timelapses
+must be deleted and identify any affected archive. Default to preservation and
+reuse. For cache reset or deletion tests, use isolated scratch state whenever
+possible. The test instructions do not grant deletion permission.
+
 Keep versioned collectors and instructions separate from normal production
 behavior. Save structured reports and a short summary locally. Exclude
 credentials, personal identifiers, private paths and precise GPS locations.

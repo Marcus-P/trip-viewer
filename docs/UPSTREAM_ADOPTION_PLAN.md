@@ -361,9 +361,15 @@ PROJECT_STATE.md#issue-30-follow-up-after-upstream-v081).
 Use Node.js 22.12+ LTS, stable Rust, Git, curl, the Ubuntu native development
 dependencies in [Linux development setup](../LINUX_DEV_SETUP.md), and ffmpeg
 for the playback sidecar. Close any running test instance before relaunching.
-For F02, a test archive containing originals alone is sufficient.
+F02 passed the [owner Ubuntu acceptance](
+PROJECT_STATE.md#issue-30-follow-up-after-upstream-v081). Its command is retained
+for reproducing the check. A test archive containing originals alone is
+sufficient.
 
 #### F02 playback, including restart
+
+Keep `.tripviewer` and Timelapses in the selected original test archive. The
+launcher opens an isolated view and creates separate test state.
 
 ```bash
 bash <<'BASH'
@@ -388,7 +394,7 @@ BASH
 ```
 
 Open the archive view printed by the launcher. In Original mode, pick a GPS trip
-with at least three clips and multiple cameras. While paused, use the timeline
+with at least two clips and multiple cameras. While paused, use the timeline
 and route to seek forward and backward into the middle of other clips. Repeat
 during playback with the map zoomed in. The playhead, map marker and cameras
 should go directly to the target, with no brief picture or marker at the
@@ -402,6 +408,10 @@ The launcher mounts the originals read-only and uses separate scratch state.
 It does not import, regenerate timelapses or need the maintainer's footage.
 
 #### Metadata-cache benchmark
+
+Keep `.tripviewer` and Timelapses in both original test archives on NVMe and
+USB HDD. The benchmark excludes them from its test views and deletes only its
+own derived metadata cache for the recreation check.
 
 ```bash
 bash <<'BASH'
