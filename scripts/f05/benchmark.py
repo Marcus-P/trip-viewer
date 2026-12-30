@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measure the production timelapse worker through a test-only entry point."""
 import argparse
+from fractions import Fraction
 import csv
 import hashlib
 import importlib.util
@@ -124,17 +125,31 @@ def compare(output, target, quality_ref, ffmpeg, ffprobe, vmaf, metrics=True):
            "bitrate": nbytes * 8 / duration if duration else None,
            "frames": len(actual), "duration_s": duration,
            "audio_streams": sum(s["codec_type"] == "audio" for s in candidate["streams"])}
-    statuses = []
+    def property_value(info, key):
+        value = video(info).get(key)
+        if key in ("avg_frame_rate", "sample_aspect_ratio") and value:
+            try:
+                return Fraction(value.replace(":", "/"))
+            except (ValueError, ZeroDivisionError):
+                return value
+        return value
+
+    mismatches = set()
     for name in (target, quality_ref):
         checked = candidate if name == output else media_info(name, ffprobe)
         expected = timestamps(checked)
-        statuses.append(
-            all(video(checked).get(k) == video(candidate).get(k) for k in properties)
-            and len(expected) == len(actual) and bool(actual)
-            and all(abs(x-y) <= 0.001 for x, y in zip(expected, actual))
-            and abs(float(checked["format"]["duration"]) - duration) <= 0.002
-        )
-    row["aligned"] = all(statuses) and row["audio_streams"] == 0
+        mismatches.update(key for key in properties
+                          if property_value(checked, key) != property_value(candidate, key))
+        if not actual or len(expected) != len(actual):
+            mismatches.add("frame_count")
+        if any(abs(x-y) > 0.001 for x, y in zip(expected, actual)):
+            mismatches.add("presentation_timestamps")
+        if abs(float(checked["format"]["duration"]) - duration) > 0.002:
+            mismatches.add("duration")
+    if row["audio_streams"]:
+        mismatches.add("audio")
+    row["alignment_differences"] = sorted(mismatches)
+    row["aligned"] = not mismatches
     row["metric_status"] = "alignment or video properties differ"
     if not row["aligned"] or not metrics:
         return row
@@ -211,7 +226,8 @@ def thermals():
     return max(readings, default=None)
 
 
-def case(binary, directory, work_spec, ffmpeg, node, profile, qp, observer, mode="encode"):
+def case(binary, directory, work_spec, ffmpeg, node, profile, qp, observer, mode="encode",
+         *, deadline=None, disable_keyframes=False, disk_floors=()):
     receipt = directory / "result.json"
     files = [directory / f"{j['tier']}-{j['channel']}.mp4" for j in work_spec]
     if receipt.is_file():
@@ -232,7 +248,8 @@ def case(binary, directory, work_spec, ffmpeg, node, profile, qp, observer, mode
     env = {**fixture_env(plan, directory, mode, TOOLS / "ffmpeg_profile.py"),
            "TV_F05_PROFILE": profile, "TV_F05_NODE": str(node), "TV_F05_QP": str(qp or 26),
            "TV_F05_ENCODER": "libx265" if profile in ("A", "REF") else "hevc_vaapi",
-           "TV_F05_REAL_FFMPEG": str(ffmpeg), "TV_F05_ATTEMPTS": str(log)}
+           "TV_F05_REAL_FFMPEG": str(ffmpeg), "TV_F05_ATTEMPTS": str(log),
+           "TV_F05_DISABLE_KEYFRAMES": "1" if disable_keyframes else "0"}
     started = time.monotonic()
     throttles_before = throttle_counts()
     samples = 0
@@ -250,14 +267,17 @@ def case(binary, directory, work_spec, ffmpeg, node, profile, qp, observer, mode
                 if pid:
                     child.returncode = os.waitstatus_to_exitcode(status)
                     break
-                if time.monotonic() - started > 5400:
-                    raise TimeoutError("The worker exceeded the 90-minute case limit.")
+                stop_at = min(started + 5400, deadline or float("inf"))
+                if time.monotonic() >= stop_at:
+                    raise TimeoutError("The worker exceeded its case deadline.")
                 sampled = observer.proc_sample(child.pid, ffmpeg_commands)
                 processes.update(sampled)
                 sample_drm_engines(sampled, drm_engines)
                 if sampled:
                     peaks["rss_bytes"] = max(peaks["rss_bytes"] or 0, sum(row[1] for row in sampled.values()))
                 if samples % 4 == 0:
+                    if any(shutil.disk_usage(path).free < floor for path, floor in disk_floors):
+                        raise OSError("A benchmark drive reached its minimum free-space limit.")
                     for key, value in zip(("system_gpu_busy_percent", "system_gpu_memory_mib", "thermal_peak_c"),
                                           (*observer.gpu_sample(), thermals())):
                         if value is not None:
@@ -281,7 +301,11 @@ def case(binary, directory, work_spec, ffmpeg, node, profile, qp, observer, mode
     ok = child.returncode == 0 and bool(attempts) and all(f.is_file() and f.stat().st_size for f in files)
     known_reasons = ("device creation failed", "permission denied", "invalid argument", "no space left",
                      "not supported", "function not implemented", "no such filter", "invalid surface",
-                     "unrecognized upstream", "unknown encoder", "no usable hevc encoder")
+                     "unrecognized upstream", "unknown encoder", "no usable hevc encoder",
+                     "failed to configure output pad", "invalid output format",
+                     "impossible to convert", "hardware device reference",
+                     "failed to initialise vaapi", "failed to initialise output frames",
+                     "error reinitializing filters", "unsupported profile", "error while filtering")
     timing = re.search(r"^f05-encode-ms (\d+)$", error, re.MULTILINE)
     throttles_after = throttle_counts()
     thermal_throttling = (any(throttles_after[key] > value
@@ -293,6 +317,7 @@ def case(binary, directory, work_spec, ffmpeg, node, profile, qp, observer, mode
         "diagnostics": [reason for reason in known_reasons if reason in error],
         "wall_s": int(timing[1]) / 1000 if timing else None,
         "process_elapsed_s": round(time.monotonic() - started, 3), "cpu_user_s": usage.ru_utime,
+        "monotonic_start_s": started, "monotonic_end_s": time.monotonic(),
         "mean_process_cpu_percent": round(100 * (usage.ru_utime + usage.ru_stime)
                                           / (time.monotonic() - started), 1),
         "cpu_system_s": usage.ru_stime, **peaks, "cpu_peak_single_process_kib": usage.ru_maxrss,
