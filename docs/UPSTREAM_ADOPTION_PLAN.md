@@ -629,6 +629,52 @@ Only synthetic software and shared processing have been exercised in the
 development environment. Actual AMD/Intel performance and quality still
 need the owner hardware run.
 
+## USB HDD metadata-cache reconnect
+
+This responds to [Chris's PR #35 test request](
+https://github.com/chrisl8/trip-viewer/pull/35#issuecomment-8229282966) and
+adds a baseline without the cache. Use
+`2370047fe01257ebb53fd40bdabaf070b53a9e77` (first parent of his merge)
+and current upstream `1954156b51d96f60253d9d17f90bf076527716a8`. The
+latter includes the reconnect, corrupt-cache and symlink fixes. Code diffs
+between revisions are limited to the cache and scanner integration.
+The feature implementations and shared database are unchanged for this test.
+
+1. Prepare both binaries and their synthetic checks on NVMe before the
+   first eject. Create the empty test view and mount targets in a new
+   sibling scratch directory on the USB partition. No recordings are
+   copied or read for these preparations.
+2. With the drive safely ejected and physically disconnected, reconnect,
+   open the drive in Ubuntu's file manager, close the file manager and
+   confirm in the terminal. The benchmark checks the filesystem UUID,
+   mount characteristics and the Linux disk instance when available.
+3. Run the old first and immediate control scans, then build the new
+   isolated cache and verify its immediate reuse. All four scans use the
+   same isolated view and independent scanner processes.
+4. Release the entire mount namespace and repeat the manual reconnect.
+   Run the new first and immediate control scans using the cache from step 3.
+   Stop if the volume, mount, view or cache is unexpected.
+5. Use the English summary and JSON/CSV reports from NVMe for collaboration.
+   Compare the two first scans and report the new first scan's actual
+   metadata probes, cache hits and misses.
+
+Keep `.tripviewer` and `Timelapses` in **both original archives**. The NVMe
+copy of the recordings is outside this test. Source recordings are mounted
+read-only and the original metadata and renders are excluded. The small
+test-only cache remains in its USB sibling directory. No full cache rebuild
+or deletion of existing archive data is required. Close any running Trip
+Viewer and enter the command from NVMe.
+
+Filesystem caching is uncontrolled. The file manager and the bind-mount
+setup may warm metadata. UUID and disk-instance checks do not prove a
+fully cold OS cache. Wall time covers the scanner call. Per-process CPU time
+includes test-harness overhead. The benchmark runs the scanner without the
+application UI, startup, GPS or timelapse generation. JSON, CSV, and the
+Markdown summary omit private paths, hostnames, volume UUIDs and the
+internal result digests. Plan roughly 8 GiB for the first local build.
+Reuse verified binaries on repeated runs. Build time is separate from the
+six measurements and two manual reconnect pauses.
+
 ## Historical adoption plan
 
 **Working draft, reviewed 2026-12-15.** This is a planning document in the

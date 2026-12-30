@@ -157,7 +157,44 @@ applicable. F02 is prepared for owner approval before submission. The
 uses the same pinned upstream and candidate. No upstream submission, protected
 merge or release follows from this checkpoint.
 
-### PRs #34 and #35 and the upstream timelapse acceptance
+### Upstream merged PR #34 and #35 and requested a USB reconnect test
+
+[F02 PR #34](https://github.com/chrisl8/trip-viewer/pull/34) merged as
+`3f571775d21e1614e088c454306b6b6cc150eb51`. The
+[metadata-cache PR #35](https://github.com/chrisl8/trip-viewer/pull/35)
+merged as `b6abf3c8f1effb93b8abd32efef66e235a449cfc`.
+Chris followed it with `e17af533ec0deb8e97d4f3ad60d532c28e30fd59`
+(drive reconnection and damaged cache recovery) and
+`1954156b51d96f60253d9d17f90bf076527716a8` (symbolic archive paths).
+The latter is the verified upstream main for this checkpoint. Chris asked
+to time the first USB-HDD scan after reconnect with an existing cache.
+See the [request](https://github.com/chrisl8/trip-viewer/pull/35#issuecomment-8229282966).
+
+The new benchmark adds a no-cache control at
+`2370047fe01257ebb53fd40bdabaf070b53a9e77`, the first parent of the
+PR #35 merge. The tree comparison with `1954156` is limited to the metadata
+cache, its scanner integration and upstream documentation. Four scans run
+under the first mount and two under the second. Both versions use the
+same USB test view. Only the new version writes its disposable state into
+a separate scratch directory on the USB filesystem. Original recordings,
+archive databases and completed timelapses stay protected. See the
+[benchmark protocol](UPSTREAM_ADOPTION_PLAN.md#usb-hdd-metadata-cache-reconnect).
+
+Tooling `abba385ca4215a3f059b7c20440cf3bfd8b5199f` builds and instruments both
+pinned scanners in disposable snapshots. Synthetic runs passed all six
+scanner processes, including cache counters and full scan-result equality.
+Upstream corruption and symbolic-path tests passed. Mocked mounts verified
+read-only checks and protection of authoritative paths. Unit checks also
+covered filesystem identity mismatch, kernel disk-instance changes and
+report redaction. Physical reconnection and real-archive timings remain
+for the owner. The consolidation runtime and F05 work were outside this
+tooling-and-documentation checkpoint. Upstream code and instructions were
+read at the pinned revision without changing the existing fork runtime.
+
+### PR #34 and #35 submission and the upstream timelapse acceptance
+
+Historical status before the merges above.
+
 
 [F02 PR #34](https://github.com/chrisl8/trip-viewer/pull/34), head `33452d9`,
 and [metadata-cache PR #35](https://github.com/chrisl8/trip-viewer/pull/35),
@@ -209,8 +246,9 @@ follow-up](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8227607
 The maintainer's [encoding scope](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8157894324)
 covers test encoding and fallback, including shared 8×/16×. The
 [follow-up](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8206649318)
-also asks for output quality and size. Upstream main is still `b5550fd`.
-PRs #34 (F02) and #35 (metadata cache) are both open and independent of F05.
+also asks for output quality and size. This F05 checkpoint is based on
+`b5550fd`; the later PR #34 and #35 merges are recorded above. F05 does not
+depend on either contribution.
 
 - **F05a** `3f59ebe3a60054ecbec368c83fd175a2fb7febfc` adapts Marcus-P's
   `296b484` VA-API/AMF and `705d35a` Intel Quick Sync work. Linux VA-API
