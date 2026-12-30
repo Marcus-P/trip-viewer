@@ -29,6 +29,13 @@ not claim ownership of other contributors' rules or general technical knowledge.
   contributions. Discuss substantive same-scope conflicts before changing the
   owner's requirements or weakening the upstream contract.
 
+## Standing cross-project principle
+
+Carry @Marcus-P's [Safety–Production Trade-off](../../FORK_RULES.md#safetyproduction-trade-off-always-operate-at-the-sweet-spot)
+into each project's owner-controlled rules and make it discoverable through its
+agent entry point. Apply it when choosing safeguards, verification and
+documentation for project decisions and agent assignments.
+
 ## Adoption procedure for a project
 
 1. Read the actual current upstream instructions and all existing owner rules.

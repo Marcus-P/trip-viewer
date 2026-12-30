@@ -58,6 +58,18 @@ records. Only the owner may approve external publication, merges and releases;
 preparing drafts is not approval. A local loader is not evidence that rules have
 been adopted on a remote/default branch or in another project's checkout.
 
+## Safety–Production Trade-off: Always operate at the Sweet Spot
+
+This standing principle from @Marcus-P applies across all of his projects,
+decisions and agent assignments. Optimize safety, reliability and productive
+progress together. Scale safeguards, verification and documentation to the
+actual risk, potential consequences, reversibility and expected benefit.
+Avoid both disproportionate overhead and reckless risk. Reuse reliable,
+applicable evidence and avoid redundant work.
+
+Apply this principle within the discretion allowed by upstream rules and
+mandatory safety, privacy, verification and approval requirements.
+
 ## Upstream portability and continuous convergence
 
 @Marcus-P specified these fork working rules. Codex assisted with their wording
