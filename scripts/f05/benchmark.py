@@ -494,7 +494,7 @@ def main():
     if subprocess.check_output(["git", "-C", args.repo, "rev-parse", "HEAD"], text=True).strip() != args.candidate:
         parser.error("The application checkout does not match the pinned candidate.")
     subprocess.run(["git", "-C", args.repo, "merge-base", "--is-ancestor", args.base, args.candidate], check=True)
-    for dependency in ("git", "cargo", "tar", "ffmpeg", "ffprobe"):
+    for dependency in ("git", "cargo", "rustc", "tar", "ffmpeg", "ffprobe"):
         if not shutil.which(dependency):
             parser.error(f"Required dependency missing: {dependency}")
     ffmpeg, ffprobe = map(shutil.which, ("ffmpeg", "ffprobe"))
@@ -505,12 +505,22 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         parser.error("This benchmark workspace is already in use.")
-    minimum = 8 * 1024**3 if (work / "fixture-path").is_file() else MIN_FREE
+    build_receipt = work / "fixture-build.json"
+    build_key = {
+        "candidate": args.candidate, "tools": args.tools,
+        "rustc": subprocess.check_output(["rustc", "-Vv"], text=True).strip(),
+    }
+    cached = load(build_receipt) if build_receipt.is_file() else {}
+    binary = Path(cached["binary"]) if cached.get("build_key") == build_key else None
+    if binary is not None and (not binary.is_file() or file_stamp(binary) != cached["stamp"]):
+        binary = None
+    minimum = (8 * 1024**3) if binary else MIN_FREE
     if shutil.disk_usage(work).free < minimum:
         parser.error(f"Need {minimum // 1024**3} GiB free in the benchmark workspace.")
     start = time.monotonic()
-    binary = build(args.repo, work)
-    (work / "fixture-path").write_text(str(binary))
+    if binary is None:
+        binary = build(args.repo, work)
+        dump(build_receipt, {"build_key": build_key, "binary": str(binary), "stamp": file_stamp(binary)})
     probe = subprocess.run(fixture_args(binary), text=True, capture_output=True, check=True,
                            timeout=120, env=fixture_env(work / "probe", work, "probe", ffmpeg))
     hardware = json.loads(next(line[4:] for line in probe.stdout.splitlines() if line.startswith("F05 ")))

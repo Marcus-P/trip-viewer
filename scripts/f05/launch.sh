@@ -11,7 +11,7 @@ base=${4:?Upstream commit required}
 candidate=${5:?Encoder candidate commit required}
 tool_commit=${6:?Tool commit required}
 
-for tool in sudo unshare mount setpriv findmnt python3 git tar cargo ffmpeg ffprobe; do
+for tool in sudo unshare mount setpriv findmnt python3 git tar cargo rustc ffmpeg ffprobe; do
     command -v "$tool" >/dev/null || { printf 'Fehlendes Werkzeug: %s\n' "$tool" >&2; exit 1; }
 done
 [[ "$originals" != / && "$work/" != "$originals/"* && "$source/" != "$originals/"* ]]
