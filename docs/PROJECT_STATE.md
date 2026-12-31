@@ -311,6 +311,39 @@ real FFmpeg synthetic media/visual/report test passed. The owner run is
 still required for Intel telemetry, storage effects and practical quality
 and size evidence. No private diagnostic data was retrieved or committed.
 
+### F05a handoff on upstream 0.9.1
+
+`work/upstream-hardware-encode-final` contains the focused candidate
+`e1b80db41e7864845b51ac9d24fe4b139d229856` on
+`1680fbef9f349ceea5fa55868ed395cb26f83772`. This replaces the earlier
+`745b2d6` handoff. The base includes upstream's GM Surround Vision
+import and four-camera coverage, safer unreadable-file import handling
+and playback changes. The contribution's eight-file diff introduces
+verified AMD/Intel encoders and job-local software retry. It leaves
+Shared Decode scheduling NVIDIA-only and retains upstream timing and
+coverage policy. The strict local freshness comparison reports zero
+drift. The fork's [Upstream freshness workflow](
+https://github.com/Marcus-P/trip-viewer/actions/runs/52980670962) succeeded.
+
+The [complete English PR draft](F05A_UPSTREAM_PR.md) preserves the
+sanitized owner benchmark summary and the scope and verification record.
+The old Intel Ubuntu trial measured 98.199 s for A, 43.191 s for B and
+56.642 s for C. B took 56% less processing time and 70.2% less CPU
+time than A on those inputs. B and C remained within the SSIM tolerance
+and had approximately 28.44% greater output size. The full timings
+remain unmatched for both quality and size. The raw night-run reports
+were unavailable here and earlier hardware measurements keep their
+`3f59ebe` attribution. No benchmark was repeated for this handoff.
+
+Keep F05b (hardware decoding) and F05c (GPU scaling) experimental.
+Hardware decode reduced CPU time in the focused comparison and increased
+wall time. The hardware scaling experiment hit a filter error. Carry
+Shared Decode and Keyframe60 separately. Both faster experimental
+comparisons changed outputs and need alignment and quality review before
+a performance claim. Output quality controls remain a separate Settings
+idea. F03a and F03b below remain separate proposals for progress and
+processing-event feedback.
+
 ### Separate F03 progress proposals
 
 - **F03a — compact two-level progress.** Three lines each for overall
