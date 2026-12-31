@@ -186,8 +186,15 @@ scanner processes, including cache counters and full scan-result equality.
 Upstream corruption and symbolic-path tests passed. Mocked mounts verified
 read-only checks and protection of authoritative paths. Unit checks also
 covered filesystem identity mismatch, kernel disk-instance changes and
-report redaction. Physical reconnection and real-archive timings remain
-for the owner. The consolidation runtime and F05 work were outside this
+report redaction. The owner subsequently completed both physical USB-HDD
+reconnections. The first uncached scan took 6,396.013 ms and the first scan
+with a populated metadata cache took 787.981 ms (8.12× observed and 91.9%
+less CPU time). The cached scan recorded 191/191 hits and zero MP4 metadata
+probes. All six scan results matched in the tested scope with zero errors.
+NTFS used `ntfs3`. Filesystem identity and changed kernel device instances
+confirmed both reconnections. The OS cache was uncontrolled. The raw local
+reports are retained by the owner. No additional reconnect run is needed.
+The consolidation runtime and F05 work were outside this
 tooling-and-documentation checkpoint. Upstream code and instructions were
 read at the pinned revision without changing the existing fork runtime.
 
@@ -281,6 +288,28 @@ A/B/C/D command transformations and matching logic also passed static and
 focused checks. No accessible AMD/Intel render device was available for
 practical verification in the development environment. The owner benchmark
 and Windows hardware checks remain open. No upstream submission is proposed.
+
+The owner measured 1497.440 s (A), 691.594 s (B), and 850.083 s (C) in the
+full quality-series runs using `3f59ebe`. D did not complete successfully.
+Quality and size equivalence were not established. The times are preliminary
+processing measurements. See the [Issue #30 interim report](
+https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8238116194).
+
+F05a was independently refreshed as
+`745b2d6d286c7b84255cd3a5a3adaf731646ef62` on upstream
+`1954156b51d96f60253d9d17f90bf076527716a8`. Git range-diff verified the
+same source patch, including the test encode and software retry.
+The freshness script reported zero upstream drift. This candidate passed
+147 focused Rust tests (four ignored), strict Clippy, 121 frontend tests,
+and the TypeScript/Vite build. F05b and F05c remain outside the candidate.
+
+The [overnight protocol](UPSTREAM_ADOPTION_PLAN.md#overnight-follow-up)
+is pinned to tooling `d5faccea1b14cafa768df9a5ea166ddaab5339b9` and measures
+the original `3f59ebe` workload. It reuses provable local results and records
+which measurements are new. Receipt and privacy tests, Bash syntax and a
+real FFmpeg synthetic media/visual/report test passed. The owner run is
+still required for Intel telemetry, storage effects and practical quality
+and size evidence. No private diagnostic data was retrieved or committed.
 
 ### Separate F03 progress proposals
 

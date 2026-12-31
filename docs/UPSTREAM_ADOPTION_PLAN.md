@@ -629,6 +629,42 @@ Only synthetic software and shared processing have been exercised in the
 development environment. Actual AMD/Intel performance and quality still
 need the owner hardware run.
 
+### Overnight follow-up
+
+Use the original measurement build `3f59ebe` with the overnight launcher
+`scripts/f05/night-launch.sh`. Keep the refreshed F05a contribution and its
+verification separate. The launcher mounts both source roots read-only
+and retains the original results, source recordings, database and timelapses.
+New results and build files live on the NVMe. The USB-target sample writes
+only to its own sibling directory on the USB filesystem.
+
+The runner inventories earlier job, metric and encoder results, validates
+workload/output receipts, then fills gaps with short calibrations. Existing
+comparable outputs can be rescored without an encode. It tests a shared
+8×/16× pair and, if selected by FFmpeg, compares 60× keyframe-only against
+full decoding. The storage comparison uses one byte-identical clip and a
+fixed pipeline for NVMe→NVMe, USB→NVMe and USB→USB. Hash validation and earlier
+stages may warm the OS cache. Full new jobs run only for qualified short
+settings with time remaining. Fixed-QP and matched-size/quality evidence
+answer different questions. CPU↔GPU transfers and driver overhead are part of
+the measured paths, with no isolated timing for transfers alone.
+
+Allow 24 GiB free on the NVMe for a new build, 16 GiB with a verified test
+binary, and 4 GiB on USB. Target a few hours with receipt reuse and allow
+up to eight hours for the monitored session. Use the same command after an
+interruption. The runner retains completed artifacts and writes a new
+report directory per invocation. Sudo is requested at initial preparation
+for the private mount namespace and optional Intel counters. Only the
+optional `intel-gpu-tools` package may be installed. An inhibitor blocks
+idle sleep for the duration.
+
+Keep `private-visuals/`, plans and raw prior logs local. The shareable
+outputs are `report.json`, `comparison.csv`, `report.md`, `decision.md`, and
+numeric GPU/system JSONL data where available. Engine counters can be
+shared by decode and encode. Missing counters or a mismatched output limit
+the conclusions. Reported profiles reflect verified output and the requested
+FFmpeg processing configuration, with software retry disabled in the benchmark.
+
 ## USB HDD metadata-cache reconnect
 
 This responds to [Chris's PR #35 test request](
