@@ -6,7 +6,101 @@ media. The [documentation index](README.md) is the entry point; the
 [prior development record](history/PROJECT_STATE-before-doc-refresh.md) retains
 the debugging and earlier acceptance history.
 
+## Handoff for December 31, 2026
+
+This is the active work register for the fork. The priorities follow the
+owner's A139 task summary. Dated records below retain their own revision,
+observations and acceptance scope.
+
+### Verified repository and contribution status
+
+- Upstream's published release **v0.9.1** resolves to `16f9aaadc5a7581d90b35fb7521d484e0e24f1ae`.
+  Upstream `main` is `1680fbef9f349ceea5fa55868ed395cb26f83772`. [Releases](https://github.com/chrisl8/trip-viewer/releases/tag/v0.9.1)
+- The fork's published release is **v0.14.1**. Its `main` is `da60b75`,
+  `develop` is `1d4f57a`, and the consolidation checkpoint is
+  `adc06cb`. The last integrated upstream ancestor is `b5550fd`.
+  Upstream has 28 subsequent commits outside that ancestry. This
+  documentation branch records the drift and leaves the runtime integration
+  as a follow-up. The canonical upstream instructions have advanced and
+  should be refreshed with the next runtime integration.
+- **Merged upstream:** [PR #33](https://github.com/chrisl8/trip-viewer/pull/33)
+  route-click seeking, [PR #34](https://github.com/chrisl8/trip-viewer/pull/34)
+  F02 cross-segment seeking, and [PR #35](https://github.com/chrisl8/trip-viewer/pull/35)
+  metadata cache. The F08 archive-only GPS fix is already in the consolidation
+  history via upstream `8a05d01`.
+- **Contribution submitted:** F05a is [PR #46](https://github.com/chrisl8/trip-viewer/pull/46),
+  open for review on `e1b80db41e7864845b51ac9d24fe4b139d229856`.
+  The frontend, Windows Rust and Ubuntu Rust checks are green. Its
+  [physical Intel functional acceptance](#physical-intel-acceptance-of-f05a)
+  is complete.
+- **Feedback published:** the owner reported v0.9.1 playback findings in
+  [Issue #30](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8256504552)
+  and the USB reconnect evidence in
+  [PR #35](https://github.com/chrisl8/trip-viewer/pull/35#issuecomment-8238392021).
+  Both messages are already posted. [Issue #45](https://github.com/chrisl8/trip-viewer/issues/45)
+  is open for architecture discussion, with no maintainer response recorded
+  at this checkpoint.
+- **Older contributions reconciled:** PRs #16, #20 and #21 are closed.
+  The VIOFO camera subset of #21 was adopted as `525ed0b`. Earlier requests
+  to wait for #20 or #21 review are historical. The related targeted
+  #26 (playback starts), #28 (paused zoom) and #29 (archived GPS) merged
+  separately. [PR #20 closure](https://github.com/chrisl8/trip-viewer/pull/20#issuecomment-8041601014)
+  · [PR #21 closure and adoption](https://github.com/chrisl8/trip-viewer/pull/21#issuecomment-8041600096)
+
+### Prioritized tasks
+
+| Priority | Task | Current status and next evidence |
+| --- | --- | --- |
+| 1 | F12 Ubuntu playback and synchronization | Compare upstream v0.9.1 and the fork using the published observations. On the owner system the Flatpak showed intermittent Front stalls and 8×/16× synchronization and GPS-clock problems. Its 60× mode was untested. The AppImage also logged GLib/GIO compatibility errors. Establish a controlled reproduction and regression boundary with Chris. The introducing commit and cause remain unknown. [Issue #30 evidence](https://github.com/chrisl8/trip-viewer/issues/30#issuecomment-8256504552) |
+| 1 | Playback transport architecture | Follow Issue #45. Trace competing seek, pause, recovery and clock updates against the fork's transport intent, generation tracking and barriers. Interacting operations are a hypothesis. A coordinator or separate backend remains a design decision. [Issue #45](https://github.com/chrisl8/trip-viewer/issues/45) |
+| 1 | Fork consolidation | Integrate the current upstream runtime separately with history and fork behavior preserved. Keep archive compatibility, stored tracks, completed timelapses, settings, release identity and camera support as acceptance gates. [Preservation register](UPSTREAM_ADOPTION_PLAN.md#current-consolidation-register) |
+| 1 | F01 initial audio | If it recurs, capture the app's initial volume and mute state before changing it. The accepted F02 build had audible audio on first play. The earlier cause remains unknown. |
+| 1 | F02 integrated fork acceptance | Verify direct seeks across boundaries after runtime integration. The standalone F02 candidate passed all 11 owner steps and merged upstream. Reuse that evidence for the standalone candidate. |
+| 2 | F05a review and remaining hardware | Respond to concrete PR #46 feedback. Seek physical AMD, NVIDIA and native Windows acceptance when available. Keep the existing Intel pass and successful Windows CI distinct from those pending checks. |
+| 2 | F07, picture-in-picture and bookmarks | Prepare F07 map following independently with manual dragging and zoom respected. Keep simple one-inset picture-in-picture separate. Discuss bookmark naming, persistence and deletion semantics with Chris before implementation. [Contribution discussion](https://github.com/chrisl8/trip-viewer/issues/30) |
+| 3 | F03a and F03b | Keep detailed progress and processing history as separate proposals. Existing percentage progress was observed. [Proposal details](#separate-f03-progress-proposals) |
+| 3 | F05b and F05c | Keep hardware decoding and GPU scaling experimental. F05b reduced CPU time and increased wall time versus B in the focused trial. F05c hit an unresolved filter error. |
+| 3 | AMD/Intel Shared Decode and Keyframe60 | Verify equivalent frames, timing and duration before evaluating speed. The Shared Decode trial differed at 16×, and Keyframe60 differed in frame count and duration. [Historical measurements](F05A_UPSTREAM_PR.md#separate-experiments) |
+| 3 | Output quality controls | Design understandable quality choices and file-size consequences. Keep them separate from encoder enablement and the unmatched performance trials. |
+| 4 | F04 rebuild and cancellation | Create missing and scope selection passed in the prior test. Actual replacement on rebuild and retention of an existing output on cancel still need targeted acceptance. |
+| 4 | F06 opening feedback | Archive-switch feedback was seen in v0.9.1. Immediate feedback after folder confirmation has no separate confirmation, and one AppImage startup had a delay. Keep startup and archive switching distinct. |
+| 4 | F09 and F10 | Closed for the reported Ubuntu v0.9.1 scenario. The owner confirmed a single folder picker, retained main-window size and the folder picker opening on the app's monitor. Retain the evidence for integration checks. |
+| 4 | F11 natural segment transitions | Improved upstream with last-frame hold. The owner still observed a brief black or frozen interval on the v0.9.1 Flatpak. Track this symptom alongside F12 and preserve its separate acceptance criterion. |
+| 4 | Technical and compatibility maintenance | Review the mixed static/dynamic `archive.ts` warning, Vite bundle size, Cargo artifacts and safe `cargo-sweep` setup, `NO_STRIP` release behavior, targeted dependency review, and camera/codec/OS coverage as affected work is prepared. |
+| 4 | Deferred product ideas | Keep audio-source selection, mirror views and clip/snapshot/GPS exports as ideas. Archive relocation and 0.15 ancestry reuse remain separate deferred decisions. [Preservation register](UPSTREAM_ADOPTION_PLAN.md#current-consolidation-register) |
+
+### Additional evidence gaps and decisions
+
+- **Archive migration and retained fork features.** The schema-13 conversion
+  has automated rollback and data-retention evidence. A practical archive
+  round trip with the integrated fork, including bookmarks and extras, remains
+  unconfirmed. Keep old warm-open, settings and parking/RO observations as
+  targeted checks when the relevant code changes or a symptom recurs. The
+  USB reconnect benchmark covered scanner behavior and cannot close the
+  full-app warm-open question. [Schema compatibility](#schema-compatibility-included-in-014-test-candidate)
+- **Camera tracking.** The upstream camera requests that remain open are
+  compatibility references. They do not establish new commitments for the
+  fork. Retain the distinct published evidence for 70mai A410 even though
+  its [tracking issue](https://github.com/chrisl8/trip-viewer/issues/11)
+  remains open. [Upstream issues](https://github.com/chrisl8/trip-viewer/issues)
+- **Approval and priority.** The transport diagnosis precedes a coordinator
+  or backend decision. Release, merge, distribution and design choices remain
+  separate from this work register. Additional evidence gaps inherit their
+  related task's priority.
+
+### Recommended next action
+
+Start F12 with a source and evidence comparison of the exact tested upstream
+and fork versions. Use the existing fork diagnostics to map transport
+initiators and shared-clock changes on one reproducible Original-to-8×
+transition. Keep the Flatpak comparison and AppImage compatibility symptoms
+separate. Use the trace to prepare the smallest diagnostic or follow-up for
+Chris in Issue #45, subject to owner approval before publication.
+
 ## Current consolidation
+
+The sections that follow record successive integration checkpoints. The
+[December 31 handoff](#handoff-for-december-31-2026) carries current status.
 
 The owner selected a history-preserving integration from fork `develop`
 `1d4f57a7321d47f1850e0282ebaa3550c20a1034` and Upstream `main`
@@ -118,7 +212,7 @@ verified identical synthetic outputs, changed-source replacement, a reused
 probe in-process and after restart, and a fresh probe after cache deletion.
 The physical NVMe and USB measurements are recorded in the later section below.
 
-**Separate observations.** Keep these outside the F02 contribution.
+**Separate observations from the F02 checkpoint.** The [current task register](#prioritized-tasks) records the later Ubuntu v0.9.1 results.
 
 - **F01 — initial audio.** In the earlier isolated Ubuntu source build, the
   owner recovered sound via Toggle Media Controls. On the first playback of
@@ -343,6 +437,28 @@ comparisons changed outputs and need alignment and quality review before
 a performance claim. Output quality controls remain a separate Settings
 idea. F03a and F03b below remain separate proposals for progress and
 processing-event feedback.
+
+### Physical Intel acceptance of F05a
+
+On December 31, 2026, the owner tested the final production candidate
+`e1b80db41e7864845b51ac9d24fe4b139d229856` on Ubuntu 24.04.5 LTS with an
+Intel Core i5-10210U, integrated Intel graphics, render device
+`/dev/dri/renderD128` (vendor `0x8086`), and FFmpeg 6.1.1. Compilation
+took 2 min 13 s. NVIDIA probing failed as expected without usable CUDA.
+Automatic selection and the actual encode both used `hevc_vaapi`, with no
+software fallback.
+
+A fixture in a separate local worktree fed two eight-second, 1080p,
+30 fps synthetic H.264 clips to the production path. The resulting 8×
+timelapse was HEVC at 1920 × 1080, 2.066667 s and 62 frames. Full FFmpeg
+decoding completed without errors. One test passed and zero failed.
+The fixture left production code and existing archive media untouched.
+
+This was a functional test. The historical benchmark still belongs to
+`3f59ebe` and was not repeated. Physical AMD and NVIDIA, native Windows
+and macOS, and a physically induced device failure or cancellation remain
+untested on the final candidate. The successful Windows Rust CI is
+automated validation. [Published PR #46 evidence](https://github.com/chrisl8/trip-viewer/pull/46#physical-intel-hardware-acceptance)
 
 ### Separate F03 progress proposals
 
@@ -1150,7 +1266,7 @@ its own existing migrations. Use actual completion/error events for readiness.
 
 ## Current findings, features and ideas at a glance (2026-11-28)
 
-This is the current status index; the detailed records below retain the evidence.
+This November snapshot retains the evidence for that checkpoint. See the [current task register](#prioritized-tasks) for active work.
 Dates identify the recorded implementation/observation, not an inferred date of
 conception. Release versions identify the first documented release containing a
 feature; inherited upstream functionality is not claimed as a fork invention.
@@ -1231,9 +1347,10 @@ acceptance records. These version milestones are not newly implemented work.
 | Additional hardware throughput tuning | No new implementation commitment; use measured bottlenecks and retain conservative memory/fallback rules. |
 | Audio-source picker, mirror views, additional clip/snapshot/GPS exports | Historical proposals; no new implementation authorization from listing them here. |
 
-Upstream PR21 remains a separate, frozen contribution awaiting maintainer
-assessment. Findings in this 0.14 fork candidate are not automatically evidence
-of the same behavior in PR21. This index neither changes PR21 nor publishes a
+At this historical checkpoint PR21 was still awaiting maintainer assessment.
+The [December handoff](#verified-repository-and-contribution-status) records its
+later partial adoption and closure. Findings in this 0.14 fork candidate apply
+to the tested fork revisions. This index neither changes PR21 nor publishes a
 comment, installer, protected-branch update or new release.
 
 ## Ubuntu playback recovery and archive-load work
@@ -2284,7 +2401,7 @@ proves this fork was tested with A129 recordings.
 
 ## Remaining work / deferred ideas
 
-- Await upstream review of PR #20; retain `contrib/viofo-playback-081` and address concrete review findings when requested. PR #16 is superseded/closed.
+- Historical PRs #16, #20 and #21 are superseded or closed. See the [verified contribution status](#verified-repository-and-contribution-status) for the adoption record.
 - Broader original-recording camera/firmware, codec and OS validation remains open; preserve existing support and test evidence.
 - Maintenance: mixed static/dynamic `archive.ts` Vite import warning, large bundle, careful cargo-sweep setup, exact toolchain `NO_STRIP` effects, targeted dependency/audit review. Do not conflate these with a media regression or run blind audit fixes.
 - Further feature proposals (unapproved): audio-source picker, mirror views, clip/snapshot/GPS exports; preserve historical design ideas without claiming implementation.

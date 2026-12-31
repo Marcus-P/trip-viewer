@@ -1,5 +1,9 @@
 # Fork consolidation and upstream adoption
 
+See the [current project handoff](PROJECT_STATE.md#handoff-for-december-31-2026)
+for verified upstream and PR status, priorities and next steps. This plan
+retains the original pinned integration and acceptance records.
+
 ## Current consolidation register
 
 @Marcus-P authorized a history-preserving integration. Codex assists
@@ -50,6 +54,10 @@ Keep the temporary line between available sections as a separate presentation
 case. The earlier 76-file benchmark remains distinct from this application test.
 
 ### Contribution order agreed in Issue #30
+
+Original order at the first consolidation checkpoint. The [current work
+register](PROJECT_STATE.md#prioritized-tasks) includes the later F02 request
+and submitted or merged contributions.
 
 1. Route click to seek through `seekTripTime`, including when the original
    files have been removed.

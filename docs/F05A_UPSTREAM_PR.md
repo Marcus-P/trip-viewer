@@ -1,5 +1,11 @@
 # Verify AMD and Intel timelapse encoders with software fallback
 
+Fork preparation record for [upstream PR #46](https://github.com/chrisl8/trip-viewer/pull/46).
+For the published review description use GitHub. The
+[physical Intel acceptance](PROJECT_STATE.md#physical-intel-acceptance-of-f05a)
+and [current review status](PROJECT_STATE.md#verified-repository-and-contribution-status)
+are recorded in the project handoff.
+
 ## Motivation
 
 Trip Viewer already tests and uses NVIDIA NVENC for timelapses. Systems with
@@ -35,7 +41,7 @@ driver, FFmpeg build, or particular encode cannot use it.
   handling, playback, and import code remain in the base.
 
 Implementation adapted from Marcus-P's VA-API, AMF and Quick Sync work
-(`296b484`, `705d35a)). Review base
+(`296b484`, `705d35a`). Review base
 `1680fbef9f349ceea5fa55868ed395cb26f83772`. Candidate
 `e1b80db41e7864845b51ac9d24fe4b139d229856`.
 
@@ -112,11 +118,12 @@ recalculation.
   behind, and eight changed files.
 
 
-The Cloud Linux environment had no DRM render device or maintainer footage.
-The final commit has no new physical AMD, Intel, or NVIDIA hardware runs.
-Windows AMF/QSV selection and arguments were reviewed in source, with
-command-construction assertions for the new encoders run on Linux. Native
-Windows, macOS, and real GM camera footage were not tested.
+The Cloud Linux checks used synthetic footage without a DRM render device.
+Windows AMF/QSV selection and arguments were reviewed in source and via
+Linux command-construction tests. The owner's later Intel hardware pass
+and remaining platform limits are in the [acceptance record](
+PROJECT_STATE.md#physical-intel-acceptance-of-f05a). Real GM footage remains
+outside the recorded acceptance.
 
 For a focused hardware follow-up, use a small disposable archive. Check the
 encoder reported in FFmpeg settings, complete one short job per available

@@ -3,6 +3,10 @@
 This documentation describes the Marcus-P fork of [chrisl8/trip-viewer](https://github.com/chrisl8/trip-viewer).
 The existing logos/icons and source/dependency license notices are retained.
 
+For the next development session, start with the
+[project handoff](PROJECT_STATE.md#handoff-for-december-31-2026) and
+[prioritized tasks](PROJECT_STATE.md#prioritized-tasks).
+
 | Document | Purpose |
 | --- | --- |
 | [Project README](../README.md) | Origin, current release, download and installation |
@@ -24,7 +28,7 @@ The existing logos/icons and source/dependency license notices are retained.
 | [AMD/Intel/Linux GPU acceptance](testing/AMD_TIMELAPSE_0110.md) | Focused AMF/QSV/VA-API setup, encoding and fallback test |
 | [Timelapse acceptance](testing/TIMELAPSE_0102.md) | Focused VIOFO/encoder checks for the 0.10.2 candidate |
 | [Release notes](../RELEASE_NOTES.md) / [Version scope index](../RELEASE_NOTES.md#version-scope-index) | Features, corrections and compatibility changes by version; candidate/acceptance/publication states remain distinct |
-| [Project state](PROJECT_STATE.md) | Top-level findings, feature/version milestones, current delivery status, deferred ideas and detailed evidence |
+| [Project state](PROJECT_STATE.md) | Active work register, upstream status, decisions and dated evidence |
 | [Codex entry](../AGENTS.md), [upstream development contract](../CLAUDE.md), [fork rules](../FORK_RULES.md) | Unmodified upstream guidance plus preserved owner requirements and publication safeguards |
 | [Rule migration audit](development/RULES_MIGRATION.md) | Source attribution, byte-preservation evidence and instruction scope |
 | [Owner rule structure](development/OWNER_RULE_STRUCTURE.md) | Permanent separation and a portable adoption procedure for other projects |
