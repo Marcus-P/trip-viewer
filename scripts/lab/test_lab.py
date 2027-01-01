@@ -134,21 +134,24 @@ class TestLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 package(tag, self.root)
 
-    def test_wrap_upstream(self):
-        # Exercise upstream's real script generator without installing a package.
+    def test_flatpak_mounts(self):
         seed = self.root / "seed"
         seed.mkdir()
         root = self.root / "sandbox"
         root.mkdir()
-        with patch("real_app.subprocess.run"), patch(
-            "real_app.Path.home", return_value=self.root
-        ), patch("real_app.dbus_session", return_value=["dbus-run-session", "--"]):
-            (root / "services").mkdir()
-            script = prepare(Path("example.flatpak"), root, self.root / "example archive", seed)
-        for p in (script, root / "app"):
-            command("bash", "-n", p)
-        self.assertIn("--ro-bind", script.read_text())
-        self.assertIn("exit 78", (root / "app").read_text())
+        archive = self.root / "example archive"
+        archive.mkdir()
+        with patch("flatpak_lab.check_tool"), patch("flatpak_lab.install", return_value=root):
+            script = prepare(Path("example.flatpak"), root, archive, seed)
+        command("bash", "-n", script)
+        body = script.read_text()
+        self.assertIn("--nofilesystem=host:reset", body)
+        self.assertIn("example archive:ro", body)
+        self.assertIn("--bind-mount=", body)
+        self.assertIn("exit 78", body)
+        self.assertNotIn("bwrap", body)
+        self.assertNotIn("--with-appdir", body)
+        self.assertNotIn("sudo", body)
 
 
 if __name__ == "__main__":

@@ -111,7 +111,7 @@ def reports(folder, state):
             lines.append(
                 f"  - System busy {r['system_busy_pct']}%, sampled process tree {r['tree_cpu_seconds']} CPU s and peak summed RSS {r['peak_tree_rss_mib']} MiB. Manual marker: {r['manual_marker']}."
             )
-    intel = state.get("intel", {"status": "pending"})
+    intel = state.get("intel", {"status": "separate run, see existing Intel report"})
     summary = f"Intel check on {MAIN}: {json.dumps(intel)}"
     (folder / "hardware-acceptance.md").write_text(summary + "\n")
     if state.get("media"):

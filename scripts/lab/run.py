@@ -2,6 +2,7 @@
 """Real package playback and short Intel acceptance. See README.md."""
 
 import argparse
+import flatpak_lab
 import hashlib
 import json
 import os
@@ -179,16 +180,18 @@ def measure(player, tag, mode, seconds, args, items, folder, key):
 
 
 def preflight(work):
+    flatpak_lab.check_tool()
+    runtime = command(flatpak_lab.FLATPAK, "info", "--show-commit", flatpak_lab.RUNTIME)
     if not shutil.which("WebKitWebDriver") and shutil.which("apt-get"):
         # Extract the distribution driver locally without installing packages.
         driver = work / "driver/usr/bin"
         if not (driver / "WebKitWebDriver").exists():
-            with tempfile.TemporaryDirectory(dir=work) as tmp:
+            with tempfile.TemporaryDirectory(dir=os.environ.get("F12_SESSION", work)) as tmp:
                 command("apt-get", "download", "webkit2gtk-driver", cwd=tmp)
                 command("dpkg-deb", "-x", next(Path(tmp).glob("*.deb")), work / "driver")
         os.environ["PATH"] = str(driver) + os.pathsep + os.environ["PATH"]
 
-    required = ["flatpak", "bwrap", "dbus-run-session", "WebKitWebDriver", "ffprobe", "curl"]
+    required = [flatpak_lab.FLATPAK, "WebKitWebDriver", "ffprobe", "curl"]
     missing = [x for x in required if not shutil.which(x)]
     if missing:
         raise ValueError("Missing: " + ", ".join(missing))
@@ -197,21 +200,17 @@ def preflight(work):
     if os.getenv("WAYLAND_DISPLAY"):
         os.environ[real_app.WAYLAND] = "1"
     os.environ.update(TAURI_AUTOMATION="true", TAURI_WEBVIEW_AUTOMATION="true")
-    command("bwrap", "--ro-bind", "/", "/", "true")
-    for service in ("portal.Desktop", "impl.portal.desktop.gtk", "portal.Flatpak"):
-        if not Path("/usr/share/dbus-1/services/org.freedesktop." + service + ".service").is_file():
-            raise ValueError("Missing desktop portal service: " + service)
-    if not (Path.home() / ".var/app" / real_app.FLATPAK_ID).is_dir():
-        raise ValueError("Upstream sandbox requires an existing Flatpak profile directory")
-    return command("flatpak", "info", "--show-commit", "org.gnome.Platform//51")
+    return runtime
 
 
 def playback(a, work, folder):
     runtime = preflight(work)
+    if FORK in a.versions:
+        command("/usr/bin/bwrap", "--ro-bind", "/", "/", "true")
     archive = a.archive.resolve(strict=True)
     if archive == Path("/") or work.is_relative_to(archive) or folder.is_relative_to(archive):
         raise ValueError("Keep the lab and reports outside the archive")
-    with tempfile.TemporaryDirectory(dir=work) as tmp:
+    with tempfile.TemporaryDirectory(dir=os.environ.get("F12_SESSION", work)) as tmp:
         seed = Path(tmp) / "seed"
         snapshot(archive, seed)
         items = sources(
@@ -242,7 +241,8 @@ def playback(a, work, folder):
             seconds=a.seconds,
             segments=a.segments,
             ffmpeg=command("ffmpeg", "-version").split()[2],
-            flatpak=command("flatpak", "--version"),
+            flatpak=command(flatpak_lab.FLATPAK, "--version"),
+            isolation="flatpak-runtime-private-v1" if FORK not in a.versions else "appimage-bwrap",
             cpu=next(
                 (
                     x.split(":")[1].strip()
@@ -267,7 +267,7 @@ def playback(a, work, folder):
                 return
             print("Testing", key, flush=True)
             bundle = package(tag, work)
-            with tempfile.TemporaryDirectory(dir=work) as d:
+            with tempfile.TemporaryDirectory(dir=os.environ.get("F12_SESSION", work)) as d:
                 launcher = prepare(bundle, Path(d), archive, seed)
                 play.wait_until_quiet()
                 cpu = play.CpuUse()
@@ -300,7 +300,7 @@ def playback(a, work, folder):
             for tag in a.versions:
                 for mode in a.modes:
                     run(tag, mode)
-            if a.action == "all":
+            if a.action in ("all", "playback"):
                 for mode in a.modes:
 
                     def suspect(tag):
@@ -317,7 +317,10 @@ def playback(a, work, folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=["pilot", "quick", "matrix", "intel", "all"], default="all", nargs="?"
+        "action",
+        choices=["playback", "pilot", "quick", "matrix", "intel", "all"],
+        default="all",
+        nargs="?",
     )
     parser.add_argument("--mapping", type=Path)
     parser.add_argument("--archive", type=Path)
@@ -347,7 +350,7 @@ def main():
         p.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(work).free < (6 if a.action in ("intel", "all") else 1) * 2**30:
         raise ValueError("Insufficient disk space")
-    lock = real_app.wait_for_turn(True)
+    lock = None if os.getenv("F12_SESSION") else real_app.wait_for_turn(True)
     if a.action == "intel":
         state = checkpoint(
             folder,

@@ -22,6 +22,7 @@ spec = importlib.util.spec_from_file_location("playback", HERE.parent / "playbac
 play = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(play)
 import real_app
+import flatpak_lab
 
 
 def command(*args, **kw):
@@ -249,7 +250,7 @@ def sources(archive, folder, count, channels, modes, mapping=None):
 
 
 def prepare(bundle, root, archive, seed):
-    # Use upstream's private D-Bus, temporary installation and .var/app bind.
+    # Each launch gets an independent profile and writable database copy.
     profile = root / "profile"
     data = profile / "data/com.tripviewer.app"
     data.mkdir(parents=True)
@@ -266,7 +267,7 @@ def prepare(bundle, root, archive, seed):
         )
         appdir = root / "squashfs-root"
         launch = [
-            "bwrap",
+            "/usr/bin/bwrap",
             "--die-with-parent",
             "--ro-bind",
             "/",
@@ -306,52 +307,9 @@ def prepare(bundle, root, archive, seed):
             appdir / "AppRun",
         ]
         return real_app.write_program(root / "start", "exec " + shlex.join(map(str, launch)) + ' "$@"')
-    script = real_app.install_flatpak(bundle, root)
-    original = script.read_text()
-    token = "flatpak run --user " + real_app.FLATPAK_ID
-    if original.count(token) != 1 or "XDG_DATA_HOME%/data" not in original:
-        raise RuntimeError("Review upstream isolation changes")
-    # Explicitly grant only the read-only library and writable disposable metadata.
-    grants = [
-        "flatpak",
-        "run",
-        "--user",
-        "--nofilesystem=host:reset",
-        "--filesystem=" + str(archive) + ":ro",
-        "--filesystem=" + str(archive / ".tripviewer") + ":rw",
-        real_app.FLATPAK_ID,
-    ]
-    # Check permissions from *inside* the actual Flatpak before starting Trip Viewer.
-    # Only the disposable index contains this unpredictable marker.
-    marker = ".lab-" + os.urandom(16).hex()
-    (private / marker).touch()
-    check = 'test ! -w "$1" && test -w "$1/.tripviewer" && test -f "$1/.tripviewer/$2" && test -f "$XDG_DATA_HOME/com.tripviewer.app/settings.json" || exit 78; shift 2; exec /app/bin/tripviewer "$@"'
-    grants[-1:] = ["--command=sh", real_app.FLATPAK_ID, "-c", check, "lab", str(archive), marker]
-    script.write_text(original.replace(token, shlex.join(grants)))
-    launch = [
-        "bwrap",
-        "--die-with-parent",
-        "--dev-bind",
-        "/",
-        "/",
-        "--ro-bind",
-        archive,
-        archive,
-        "--bind",
-        private,
-        archive / ".tripviewer",
-        "--setenv",
-        "XDG_DATA_HOME",
-        profile / "data",
-        "--setenv",
-        "XDG_CONFIG_HOME",
-        profile / "config",
-        "--setenv",
-        "XDG_CACHE_HOME",
-        profile / "cache",
-        script,
-    ]
-    return real_app.write_program(root / "start", "exec " + shlex.join(map(str, launch)) + ' "$@"')
+    flatpak_lab.check_tool()
+    deployment = flatpak_lab.install(bundle, root, real_app.FLATPAK_ID)
+    return flatpak_lab.launcher(root, archive, deployment, real_app.FLATPAK_ID, real_app.write_program)
 
 
 def resources(pid):

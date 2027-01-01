@@ -8,21 +8,26 @@ Codex. This branch adds tools only to upstream ed46fd8. No installed app changes
 ## Run
 
 Use an unprivileged x86-64 Linux desktop with Python 3.10+, Git, curl,
-FFmpeg/ffprobe, Flatpak, user GNOME Platform 51, working bubblewrap namespaces,
-dbus-run-session, GTK and Flatpak portals, Python GI and WebKitWebDriver.
+FFmpeg/ffprobe, Flatpak, GNOME Platform 51, a distribution-authorized /usr/bin/flatpak and WebKitWebDriver.
 If missing, the driver is extracted locally with apt-get download on Ubuntu.
-The existing Trip Viewer Flatpak profile mount point must exist. No installation,
-driver update or sandbox policy changes are made. For Intel use Rust, the Linux
+No existing Trip Viewer installation is required. The bundle is deployed into a private temporary installation. No system or regular user packages are changed. For Intel use Rust, the Linux
 Tauri build prerequisites, libx264 and access to an Intel DRM render node.
 Keep the checkout and results on local disk outside the library. Use a trusted
 clean checkout including base ed46fd8 in Git history.
 
 Close Trip Viewer and other heavy programs. Keep the test window visible and
 do not interact with it. Copy playback details may replace the clipboard.
-From the repository root, using an output directory **outside** the checkout:
+For playback only, from a private workspace outside the archive, run
+`bash /path/to/checkout/scripts/lab/resume.sh "/path/to/library"`. Keep the
+same workspace to reuse verified bundles in lab-cache. Results go into
+playback-results. The Intel fixture, older results and optional AppImage are
+excluded. This is the supervised entry point. See [Isolation](#isolation).
+
+For developers running the individual stages directly from the repository root
+without the extra process supervisor:
 
 ```bash
-python3 scripts/lab/run.py all --output ../results
+python3 scripts/lab/run.py playback --output ../results
 ```
 
 Enter the path to a closed schema-13 library with a unique four-segment trip
@@ -33,11 +38,10 @@ CPU, plays for up to 390 seconds or Front end, then closes the app. It screens
 0.8.0, 0.8.1 and 0.9.0 per mode when 0.9.1 shows clock anomalies absent in
 0.7.0. This screening does not assume monotonic behavior. Use Ctrl+C to stop.
 Repeat the command to resume completed cases. Use a fresh output directory to
-repeat a measurement. A failed playback preflight can be bypassed for the
-independent Intel test using `intel --output ../intel-only`.
+repeat a measurement. A missing prerequisite stops playback. Never disable AppArmor to continue.
 
 - `pilot`, `quick` (0.7.0, 0.9.1 and 0.10.0), `matrix` (all six),
-  `intel` or `all`. Override with `--versions v0.9.1 v0.10.0`,
+  `intel` or `all` (includes a new Intel test). Override with `--versions v0.9.1 v0.10.0`,
   `--segments 3 --channels F R --modes original 8x --seconds 180` or
   `--archive PATH`. Channel selection filters measurements, not app decoding.
 - VIOFO F/I/R siblings use a unique timestamp group. For other file layouts
@@ -67,8 +71,7 @@ outside Git. Identify mode and version. Do not send unreviewed output.
 
 `core.py` handles mapping and analysis. `linux.py` adapts upstream
 real_app.py and playback-test.py. Each Flatpak uses a temporary install,
-private bus, new profile and private writable database copy over a read-only
-archive. The in-package shell checks a temporary marker and permissions before
+private profile and writable database copy over a read-only archive. The in-package shell checks a temporary marker and permissions before
 launch. The Desktop is real, unlike upstream's virtual KWin test. Fresh
 settings, driver/runtime differences, automatic updates, competing load and
 uncontrolled filesystem caching can change results.
@@ -137,3 +140,59 @@ async_depth. The [fork record](https://github.com/Marcus-P/trip-viewer/blob/5d67
 documents the combined surface constraints. The earlier Intel pass on
 e1b80db predates these changes. No independent controlled depth comparison
 is available here. The archived reports are not required to run the test.
+
+## Isolation
+
+The previous outer bwrap launcher failed before playback on Ubuntu 24.04.5.
+AppArmor denied uid_map access after unconfined user namespace creation.
+The new Flatpak path requests no exception, sudo, sysctl, setuid helper,
+profile load or administrator service. Use the existing distro policy or stop.
+
+The distribution's Flatpak runs the digest-checked release binary via
+`flatpak build --runtime --readonly` in a temporary deployment. Despite the
+command name this invokes no compiler. Plain flatpak run has no arbitrary
+bind overlay for .tripviewer. Symlink trees also change scan behavior.
+The build command permits development syscalls and normally exposes the host.
+We explicitly reset filesystem access, use minimal launch metadata, and
+omit --with-appdir. The runtime and app are read-only. Only a temporary
+profile, scratch storage and a copy of the metadata are writable. A shell
+inside that same sandbox checks device/inode identities, read-only mount flags
+(including submounts outside the metadata overlay), writable private state,
+an inaccessible host canary and non-root UID before exec. Failure stops launch.
+See Flatpak 1.14.6 [build implementation](https://github.com/flatpak/flatpak/blob/1.14.6/app/flatpak-builtins-build.c)
+and [context merge](https://github.com/flatpak/flatpak/blob/1.14.6/common/flatpak-context.c).
+
+The binary is unchanged. The development sandbox, private profile and desktop
+services can affect reproducibility compared with a regular installation.
+Only use trusted bundles and a trusted desktop. Network, graphics, IPC, audio
+and display access remain, as required for these tests. This is not a boundary
+against hostile code running as the same user, a compromised runtime or root.
+Do not change the media mount or run another Trip Viewer during measurement.
+The optional AppImage still requires working direct bwrap. It is not a fallback.
+
+No other process gets a new entitlement. A copied bwrap with an unconfined
+profile could be invoked by other processes during the grant. KillMode and
+ExecStopPost in a transient systemd unit would help cleanup but would not
+prevent that access. No privileged unit or extra policy is justified here.
+
+The playback launcher locks the local cache directory. A Linux child subreaper
+monitors the controller and worker. If the controller dies it terminates and
+reaps its own remaining descendants, including detached sessions, before
+removing private scratch space. A short TERM grace precedes KILL. The kernel
+releases namespace mounts with their last users. A hard kill of the supervisor
+itself, power loss or uninterruptible I/O may leave private scratch files or
+delay cleanup. No policy survives because none is added. Close surviving lab
+windows, inspect your own processes with `ps -u "$USER" -o pid,ppid,comm`,
+stop only verified lab processes and check `findmnt` before retrying. Do not
+remove archive directories. Private leftovers under lab-cache/f12-* can be
+inspected offline. Do not share them.
+
+Before and after the supervised run compare `cat /proc/self/attr/current` and
+`sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone user.max_user_namespaces`
+where available. The supervisor compares these readable values plus AppArmor
+enablement at exit. An unexpected difference returns 78. Investigate with the
+system owner before retrying. This check is not an audit of every loaded rule.
+
+F05a is separate. The owner already confirmed Intel VA-API on ed46fd8,
+Ubuntu 24.04.5, FFmpeg 6.1.1, render node 128, HEVC Main 1920×1080 at 30 fps,
+62 frames in 2.066667 s, without CPU fallback. No new Intel test is needed.
