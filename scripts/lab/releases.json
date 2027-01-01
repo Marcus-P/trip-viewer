@@ -1,0 +1,80 @@
+{
+  "v0.10.0": {
+    "commit": "d30450961272e9bd2c9a83e05b9450f12d5a0f6d",
+    "flatpak": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.10.0/trip-viewer_0.10.0_x86_64.flatpak",
+      "sha256": "4ccb3537dc7ce4bd9ff77ef52cee73831694ce463f69d2fcb7eca161267b1d96",
+      "size": 6616480
+    },
+    "AppImage": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.10.0/Trip.Viewer_0.10.0_amd64.AppImage",
+      "sha256": "c0aeb3e8fabb15ddbd60727e6ce96adfe6ea3c353622ce58a135a91e7e3e7599",
+      "size": 155400696
+    }
+  },
+  "v0.9.1": {
+    "commit": "16f9aaadc5a7581d90b35fb7521d484e0e24f1ae",
+    "flatpak": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.9.1/trip-viewer_0.9.1_x86_64.flatpak",
+      "sha256": "f478ece4dea9ea893a8ced81d52a4235e00b9349a1a33cfcd1893cbe28683fb1",
+      "size": 6510880
+    },
+    "AppImage": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.9.1/Trip.Viewer_0.9.1_amd64.AppImage",
+      "sha256": "273b623161cfe192b5a2579634e877c4cfea538aaeed93540ddc28d64e38fa53",
+      "size": 155294200
+    }
+  },
+  "v0.9.0": {
+    "commit": "d3b85c34551cdc73dbaac7ed95b073f2c9ef31a5",
+    "flatpak": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.9.0/trip-viewer_0.9.0_x86_64.flatpak",
+      "sha256": "1f7a484a04c84e454b391d298f866f72fc0320d6a61051fec206c0ff6f8f9f7a",
+      "size": 6508040
+    },
+    "AppImage": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.9.0/Trip.Viewer_0.9.0_amd64.AppImage",
+      "sha256": "266e9efb7d750a6665f396db79e99987170dcc5b197ac1171fccba6d43bfd8ce",
+      "size": 155294200
+    }
+  },
+  "v0.8.1": {
+    "commit": "326e7296758002bbefd0c8b5845cc6fdb2127f08",
+    "flatpak": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.8.1/trip-viewer_0.8.1_x86_64.flatpak",
+      "sha256": "e9fe577fb5d624dcacd1a08755e443d371a9047fb1b228229f05c1631c6c80ec",
+      "size": 6429872
+    },
+    "AppImage": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.8.1/Trip.Viewer_0.8.1_amd64.AppImage",
+      "sha256": "e068a233fb2a535ee091e67013c555de00105079635d703d607fe4736120ce31",
+      "size": 155171320
+    }
+  },
+  "v0.8.0": {
+    "commit": "409bb3770900eacc0fcab1c556d430cc3b610ef6",
+    "flatpak": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.8.0/trip-viewer_0.8.0_x86_64.flatpak",
+      "sha256": "6bdf6839004f593e199ddfd2ba3c187bee4523cb9aba4dc6106a3d1c3f3c83a9",
+      "size": 6429896
+    },
+    "AppImage": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.8.0/Trip.Viewer_0.8.0_amd64.AppImage",
+      "sha256": "93b8c5da6fa87b4f72a5419bbebb606243f6e236cbcc7dfff88a0ec244bf28d6",
+      "size": 155171320
+    }
+  },
+  "v0.7.0": {
+    "commit": "2c3f4c9489c9c1b2b3aab7d96020243740f73ca9",
+    "flatpak": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.7.0/trip-viewer_0.7.0_x86_64.flatpak",
+      "sha256": "e459238fed08d6e78dca74afbdc9c98a6ba997ad0d4f29c3d7ef495efcd661bd",
+      "size": 6420280
+    },
+    "AppImage": {
+      "url": "https://github.com/chrisl8/trip-viewer/releases/download/v0.7.0/Trip.Viewer_0.7.0_amd64.AppImage",
+      "sha256": "18ea210fea316b984f8d61e48b418f10195a287c7fc61226b6af101b0e74a47d",
+      "size": 155163128
+    }
+  }
+}
