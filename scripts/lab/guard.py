@@ -24,32 +24,48 @@ def security_state():
     return [p.read_bytes() if p.exists() else None for p in files]
 
 
-def reap():
-    # Only direct or reparented children. Never signal unrelated PIDs by name.
+def children():
+    for path in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            fields = path.read_bytes().rsplit(b")", 1)[1].split()
+            if int(fields[1]) == os.getpid():
+                yield int(path.parent.name), fields[0].decode()
+        except (OSError, IndexError, ValueError):
+            continue
+
+
+def enable_subreaper():
+    if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0):  # PR_SET_CHILD_SUBREAPER
+        raise RuntimeError("Cannot supervise child processes")
+
+
+def reap(timeout=None):
+    # Direct children cannot be assigned a new PID until we reap them.
     start = time.monotonic()
+    term_sent = set()
     while True:
         try:
             if os.waitpid(-1, os.WNOHANG)[0]:
                 continue
         except ChildProcessError:
             return
-        for path in Path("/proc").glob("[0-9]*/stat"):
+        elapsed = time.monotonic() - start
+        pending = list(children())
+        if timeout is not None and elapsed >= timeout:
+            raise TimeoutError(f"Test children still present (PID, proc state): {pending}")
+        for pid, state in pending:
+            if state in ("Z", "X") or (elapsed < 2 and pid in term_sent):
+                continue
             try:
-                fields = path.read_bytes().rsplit(b")", 1)[1].split()
-                if int(fields[1]) != os.getpid():
-                    continue
-                pid = path.parent.name
-                # Single-threaded. An exited child remains a zombie until waitpid.
-                os.kill(int(pid), signal.SIGTERM if time.monotonic() - start < 2 else signal.SIGKILL)
-            except (ProcessLookupError, FileNotFoundError, PermissionError):
+                os.kill(pid, signal.SIGTERM if elapsed < 2 else signal.SIGKILL)
+                term_sent.add(pid)
+            except (ProcessLookupError, PermissionError):
                 pass
         time.sleep(0.05)
 
 
 def supervise(args, cache, parent):
-    # Even grandchildren that start a new session are adopted on parent exit.
-    if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0):  # PR_SET_CHILD_SUBREAPER
-        raise RuntimeError("Cannot supervise child processes")
+    enable_subreaper()
     stop = []
     for sig in STOP:
         signal.signal(sig, lambda signum, frame: stop.append(signum))

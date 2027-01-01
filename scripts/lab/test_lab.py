@@ -126,6 +126,116 @@ class TestLab(unittest.TestCase):
         self.assertNotIn("private.mp4", (self.root / "sample.json").read_text())
         self.assertNotIn("local only", (self.root / "report.json").read_text())
 
+    def test_report_for_failed_cleanup_and_pending_measurement(self):
+        rows = {
+            "pending": dict(
+                tag="v0.7.0", mode="8x", commit="sample", measurement="incomplete", cleanup="pending"
+            ),
+            "cleanup": dict(
+                tag="v0.9.1",
+                mode="8x",
+                commit="sample",
+                measurement="incomplete",
+                cleanup="failed",
+                trace="partial.json",
+                process_diagnostic="PID 10 D",
+            ),
+        }
+        reports(self.root, {"runs": rows})
+        self.assertEqual(json.loads((self.root / "report.json").read_text())["runs"], rows)
+        self.assertIn("incomplete,failed", (self.root / "comparison.csv").read_text())
+
+    def test_window_geometry(self):
+        from session import IncompleteMeasurement, window_conditions
+        from unittest.mock import Mock
+
+        player = Mock()
+        value = dict(
+            visible=True,
+            fullscreen=False,
+            available_width=1920,
+            available_height=1040,
+            width=1920,
+            height=1040,
+            scale=1,
+            screen_width=1920,
+            screen_height=1080,
+            viewport_width=1920,
+            viewport_height=1000,
+        )
+        player.run.side_effect = [dict(value), dict(value, scale=2), dict(value, width=800)]
+        with patch("session.sys.stdin") as terminal:
+            terminal.isatty.return_value = True
+            terminal.readline.return_value = "\n"
+            expected = window_conditions(player, None)
+            self.assertEqual(expected["width"], 1920)
+            with self.assertRaises(IncompleteMeasurement):
+                window_conditions(player, expected)
+            with self.assertRaises(IncompleteMeasurement):
+                window_conditions(player, None)
+
+    def test_playback_saves_measurement_before_cleanup_raises(self):
+        from contextlib import ExitStack
+        from session import CleanupError
+        from run import playback
+
+        archive = self.root / "archive"
+        folder = self.root / "results"
+        work = self.root / "lab-cache"
+        for path in (archive, folder, work):
+            path.mkdir()
+        opts = Namespace(
+            archive=archive,
+            segments=4,
+            channels=["F"],
+            modes=["original"],
+            mapping=None,
+            seconds=12,
+            versions=["v0.7.0"],
+            action="pilot",
+        )
+
+        class FailingPlayer:
+            def __init__(self, _):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                state = json.loads((folder / "report.json").read_text())
+                self_saved = state["runs"]["pilot-v0.7.0-original"]
+                assert self_saved["measurement"] == "passed"
+                assert self_saved["cleanup"] == "pending"
+                raise CleanupError("PID 42 D")
+
+        def measure(*args):
+            args[-1].append({"s": 0.1})
+            return dict(samples=12, hidden_samples=0, incomplete_samples=0)
+
+        funcs = dict(
+            preflight=lambda _: "runtime",
+            snapshot=lambda *_: None,
+            sources=lambda *_: {},
+            command=lambda *_: "ffmpeg version test",
+            package=lambda *_: "bundle",
+            prepare=lambda *_: "launcher",
+            window_conditions=lambda *_: {"width": 1920},
+            Player=FailingPlayer,
+            measure=measure,
+        )
+        with ExitStack() as stack:
+            for name, replacement in funcs.items():
+                stack.enter_context(patch("run." + name, replacement))
+            stack.enter_context(patch("run.play.wait_until_quiet"))
+            stack.enter_context(patch("run.play.CpuUse", **{"return_value.now.return_value": 0}))
+            stack.enter_context(patch("run.time.sleep"))
+            with self.assertRaises(CleanupError):
+                playback(opts, work, folder)
+        row = json.loads((folder / "report.json").read_text())["runs"]["pilot-v0.7.0-original"]
+        self.assertEqual((row["measurement"], row["cleanup"]), ("passed", "failed"))
+        self.assertEqual(json.loads((folder / row["trace"]).read_text()), [{"s": 0.1}])
+
     def test_bad_bundle(self):
         for tag, row in PINS.items():
             self.assertIn("/" + tag + "/", row["flatpak"]["url"])

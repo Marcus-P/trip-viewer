@@ -196,3 +196,48 @@ system owner before retrying. This check is not an audit of every loaded rule.
 F05a is separate. The owner already confirmed Intel VA-API on ed46fd8,
 Ubuntu 24.04.5, FFmpeg 6.1.1, render node 128, HEVC Main 1920×1080 at 30 fps,
 62 frames in 2.066667 s, without CPU fallback. No new Intel test is needed.
+
+## Repeatable window setup and failed attempts
+
+Before each run, move Trip Viewer to the monitor showing the terminal.
+Maximize it using the window manager and keep it visible, then press Enter in
+the terminal. This uses regular maximization. The WebView reports available
+screen size, device pixel ratio, outer size and viewport size. The lab rejects
+hidden windows, DOM fullscreen, windows outside a 64 CSS pixel tolerance of
+the available work area, and geometry that differs from the first accepted
+setup. Monitor identity and compositor fullscreen state depend on the
+operator's confirmation, especially on Wayland or with identical monitors.
+
+The lab worker adopts and reaps its own orphaned children after each browser
+session. It does not signal PIDs from a stale descendant snapshot. A failed
+cleanup aborts the sequence and records the relevant process IDs and states.
+The outer supervisor still owns final cleanup if the worker exits. The JSON
+report records measurement and cleanup separately. Attempts use distinct
+trace names. Only a completed measurement with successful cleanup is reused.
+Earlier attempts are retained under previous_attempts. Driver errors may
+leave a partial trace, and an abrupt system kill can leave the pending record.
+
+The font-dirs warning can affect fonts and layout. The accessibility bus and
+canberra warnings concern desktop integration and event sounds. Missing
+session D-Bus can affect portals and services such as screen inhibition.
+These messages are consistent with the isolated launch. They do not establish
+a media fault. Keep the desktop awake and treat differences that correlate
+with the launch environment as possible confounders.
+
+## Optional comparison with 1958bf1
+
+The two GitHub Actions runs for upstream
+1958bf19a4409b70ca45fad5b601ab7d0622d02c had no downloadable artifact. Published
+v0.10.0 predates that commit. If a separate build is justified, use a dedicated
+clean checkout at that exact SHA. With Node, Rust, GNOME SDK 51 and Platform
+51 already available, run `npm ci` and the existing
+`bash flatpak/build.sh /path/to/private-build-output` in that checkout. This
+creates a local release-profile Flatpak. Set F12_CANDIDATE_FLATPAK to its
+absolute path and F12_CANDIDATE_SHA256 to the value from sha256sum before
+launching. The launcher checks the digest and uses the same runtime and
+sandbox. The operator supplies build provenance. The digest verifies the
+file, while the verified checkout and build record establish the revision.
+Keep the local build conditions with the reports. The additional results use
+a separate label and report the full commit and bundle digest. An improvement
+would show a change on the tested workload. The cause of the earlier stalls
+would still require corroborating evidence.

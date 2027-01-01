@@ -26,7 +26,8 @@ import flatpak_lab
 
 
 def command(*args, **kw):
-    return sp.check_output(args, timeout=kw.pop("timeout", 120), text=True, **kw).strip()
+    env = dict(kw.pop("env", os.environ), LC_ALL="C.UTF-8")
+    return sp.check_output(args, timeout=kw.pop("timeout", 120), text=True, env=env, **kw).strip()
 
 
 def probe(path):

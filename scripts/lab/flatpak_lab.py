@@ -30,6 +30,7 @@ def install(bundle, root, app_id):
     config.mkdir()
     env = dict(
         os.environ,
+        LC_ALL="C.UTF-8",
         FLATPAK_USER_DIR=str(private),
         FLATPAK_CONFIG_DIR=str(config),
         XDG_DATA_HOME=str(root / "install-data"),
@@ -122,6 +123,27 @@ def launcher(root, archive, deployment, app_id, write_program):
         f"--env=XDG_CACHE_HOME={base}/cache",
         f"--env=XDG_STATE_HOME={base}/state",
     ]
+    # Flatpak's build environment can omit locale variables. Forward only
+    # locale settings, while keeping host CLI tools' messages in English.
+    for name in (
+        "LANG",
+        "LANGUAGE",
+        "LC_ALL",
+        "LC_MESSAGES",
+        "LC_CTYPE",
+        "LC_NUMERIC",
+        "LC_TIME",
+        "LC_COLLATE",
+        "LC_MONETARY",
+        "LC_PAPER",
+        "LC_NAME",
+        "LC_ADDRESS",
+        "LC_TELEPHONE",
+        "LC_MEASUREMENT",
+        "LC_IDENTIFICATION",
+    ):
+        if name in os.environ:
+            options.append(f"--env={name}={os.environ[name]}")
     args = [
         str(deployment),
         "/bin/sh",
@@ -137,7 +159,7 @@ def launcher(root, archive, deployment, app_id, write_program):
     ]
     return write_program(
         root / "start",
-        "exec "
+        "exec env LC_ALL=C.UTF-8 "
         + shlex.join(options)
         + ' "--env=WEBKIT_INSPECTOR_SERVER=${WEBKIT_INSPECTOR_SERVER:?}" '
         + shlex.join(args)

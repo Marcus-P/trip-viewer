@@ -96,12 +96,36 @@ def reports(folder, state):
     ]
     with (folder / "comparison.csv").open("w") as f:
         out = csv.writer(f)
-        out.writerow(["tag", "commit", "mode", "seconds", "suspicions", "max_trip_spread_s", "ended"])
+        out.writerow(
+            [
+                "tag",
+                "commit",
+                "mode",
+                "seconds",
+                "suspicions",
+                "max_trip_spread_s",
+                "ended",
+                "measurement",
+                "cleanup",
+            ]
+        )
         for r in runs.values():
             out.writerow(
-                [r[k] for k in ("tag", "commit", "mode", "seconds")]
-                + [len(r["alerts"]), r["spread"], r["ended"]]
+                [r.get(k) for k in ("tag", "commit", "mode", "seconds")]
+                + [
+                    len(r.get("alerts", [])),
+                    r.get("spread"),
+                    r.get("ended"),
+                    r.get("measurement", "historical"),
+                    r.get("cleanup", "historical"),
+                ]
             )
+            if "measurement" in r:
+                lines.append(
+                    f"- {r['tag']} {r['mode']} — measurement {r['measurement']}, cleanup {r['cleanup']}."
+                )
+                if r["measurement"] != "passed":
+                    continue
             lines.append(
                 f"- {r['tag']} {r['mode']} ({r['seconds']} s): {len(r['alerts'])} clock anomalies, peak trip spread {r['spread']} s."
             )
@@ -111,6 +135,10 @@ def reports(folder, state):
             lines.append(
                 f"  - System busy {r['system_busy_pct']}%, sampled process tree {r['tree_cpu_seconds']} CPU s and peak summed RSS {r['peak_tree_rss_mib']} MiB. Manual marker: {r['manual_marker']}."
             )
+    if state.get("candidate"):
+        lines.append(
+            f"Additional upstream candidate: {state['candidate']['status']} ({state['candidate']['commit']})."
+        )
     intel = state.get("intel", {"status": "separate run, see existing Intel report"})
     summary = f"Intel check on {MAIN}: {json.dumps(intel)}"
     (folder / "hardware-acceptance.md").write_text(summary + "\n")
@@ -132,7 +160,11 @@ def reports(folder, state):
     (folder / "report.md").write_text("\n".join(lines) + "\n")
     (folder / "maintainer-response-draft.md").write_text(REPLY + "\n" + "\n".join(lines[2:]) + "\n")
     suspects = [
-        tag for tag in reversed(PINS) if any(r["tag"] == tag and r["alerts"] for r in runs.values())
+        tag
+        for tag in reversed(PINS)
+        if any(
+            r["tag"] == tag and r.get("cleanup") == "passed" and r.get("alerts") for r in runs.values()
+        )
     ]
     (folder / "regression-analysis.md").write_text(
         f"Releases with clock anomalies: {suspects}. Last good, first bad and causal commit undetermined. "

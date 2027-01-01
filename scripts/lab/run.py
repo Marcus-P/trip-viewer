@@ -13,8 +13,11 @@ import shutil
 import sys
 import tempfile
 import time
+import uuid
 
 sys.dont_write_bytecode = True
+from guard import enable_subreaper
+from session import CleanupError, IncompleteMeasurement, close_browser, window_conditions
 from core import HERE, MAIN, PINS, Watch, position, reports, save
 from linux import (
     FORK,
@@ -32,7 +35,23 @@ from linux import (
 )
 
 LABELS = {"original": "Original", "8x": "8× Daily", "16x": "16× Quick", "60x": "60× Year"}
+CANDIDATE = "1958bf19a4409b70ca45fad5b601ab7d0622d02c"
+CANDIDATE_TAG = "local-1958bf1"
+
+
+class Player(play.Player):
+    def close(self):
+        close_browser(self)
+
+
 MONITOR = (HERE / "monitor.js").read_text()
+
+
+def bundle_digest(file):
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: file.read(1048576), b""):
+        digest.update(chunk)
+    return digest.hexdigest()
 
 
 def checkpoint(folder, options, identity):
@@ -71,7 +90,9 @@ def same(sample, channels):
     return set(seen) == set(channels) and len(seen) == len(channels)
 
 
-def measure(player, tag, mode, seconds, args, items, folder, key):
+def measure(player, tag, mode, seconds, args, items, folder, key, trace=None):
+    if trace is None:
+        trace = []
     # Disambiguate e.g. 4 vs 14 segments. Fail closed if there are two.
     text = str(args.segments) + (" segments" if args.segments != 1 else " segment")
     xpath = "//button[.//*[starts-with(normalize-space(.),'" + text + " ·')]]"
@@ -96,52 +117,58 @@ def measure(player, tag, mode, seconds, args, items, folder, key):
             raise ValueError("Could not verify trip, source, channels and start position")
         time.sleep(0.25)
     player.click("//button[normalize-space(.)='Play'][not(@disabled)]")
-    if tag == "v0.10.0":
+    if tag in ("v0.10.0", CANDIDATE_TAG):
         print(mode, "Press Enter here if Front visibly stalls. Otherwise no action.", flush=True)
     start = time.monotonic()
     manual = False
     watch = Watch()
-    trace = []
     moved = set()
     last_resource = -1
     details = False
     ended = False
     gaps = 0
-    while True:
-        sample = read(player, items, mode)
-        t = sample["s"] = round(time.monotonic() - start, 3)
-        if t - last_resource >= 1:
-            sample["resources"] = resources(player.driver.pid)
-            last_resource = t
-        if not same(sample, args.channels):
-            gaps += 1
-        sample["videos"] = [v for v in sample["videos"] if v["channel"] in args.channels]
-        trace.append(sample)
-        for v in sample["videos"]:
-            if v["time"] > 0.25 and not v["paused"]:
-                moved.add(v["channel"])
-        watch.observe(sample)
-        ended = any(v["channel"] == "F" and v["ended"] for v in sample["videos"])
-        if t > 15 and moved != set(args.channels):
-            break
-        if tag == "v0.10.0" and sys.stdin.isatty() and select.select([sys.stdin], [], [], 0)[0]:
-            manual = bool(sys.stdin.readline())
-            if manual:
+    try:
+        while True:
+            sample = read(player, items, mode)
+            t = sample["s"] = round(time.monotonic() - start, 3)
+            if t - last_resource >= 1:
+                sample["resources"] = resources(player.driver.pid)
+                last_resource = t
+            if not same(sample, args.channels):
+                gaps += 1
+            sample["videos"] = [v for v in sample["videos"] if v["channel"] in args.channels]
+            trace.append(sample)
+            for v in sample["videos"]:
+                if v["time"] > 0.25 and not v["paused"]:
+                    moved.add(v["channel"])
+            watch.observe(sample)
+            ended = any(v["channel"] == "F" and v["ended"] for v in sample["videos"])
+            if t > 15 and moved != set(args.channels):
                 break
-        if (
-            t >= seconds
-            or ended
-            or (
-                tag == "v0.10.0"
-                and any(
-                    a["channel"] == "F" and a["kind"] in ("clock-stop", "frame-stop", "seek-stop")
-                    for a in watch.alerts
+            if (
+                tag in ("v0.10.0", CANDIDATE_TAG)
+                and sys.stdin.isatty()
+                and select.select([sys.stdin], [], [], 0)[0]
+            ):
+                manual = bool(sys.stdin.readline())
+                if manual:
+                    break
+            if (
+                t >= seconds
+                or ended
+                or (
+                    tag in ("v0.10.0", CANDIDATE_TAG)
+                    and any(
+                        a["channel"] == "F" and a["kind"] in ("clock-stop", "frame-stop", "seek-stop")
+                        for a in watch.alerts
+                    )
                 )
-            )
-        ):
-            break
-        time.sleep(0.24)
-    if tag == "v0.10.0":
+            ):
+                break
+            time.sleep(0.24)
+    finally:
+        save(folder / (key + ".json"), trace)
+    if tag in ("v0.10.0", CANDIDATE_TAG):
         try:
             text = player.details()
             if text.strip():
@@ -149,7 +176,6 @@ def measure(player, tag, mode, seconds, args, items, folder, key):
                 details = True
         except (Exception, SystemExit):
             print("Playback details unavailable. See README for the manual checkpoint.")
-    save(folder / (key + ".json"), trace)
     if moved != set(args.channels):
         raise ValueError("Not every requested camera started. Inspect local trace.")
     front = [v["source"] for row in trace for v in row["videos"] if v["channel"] == "F"]
@@ -167,7 +193,7 @@ def measure(player, tag, mode, seconds, args, items, folder, key):
         events=len([e for row in trace for e in row["events"]]),
         hidden_samples=sum(row["hidden"] for row in trace),
         tag=tag,
-        commit=FORK_SHA if tag == FORK else PINS[tag]["commit"],
+        commit=CANDIDATE if tag == CANDIDATE_TAG else FORK_SHA if tag == FORK else PINS[tag]["commit"],
         mode=mode,
         seconds=t,
         ended=ended,
@@ -261,38 +287,86 @@ def playback(a, work, folder):
             state["media"] = {label: probe(archive / p) for p, (label, *_) in items.items()}
         reports(folder, state)
 
-        def run(tag, mode, pilot=False):
+        def run(tag, mode, pilot=False, candidate=None):
             key = ("pilot-" if pilot else "") + tag + "-" + mode
-            if key in state["runs"]:
+            previous = state["runs"].get(key)
+            if (
+                previous
+                and previous.get("cleanup") == "passed"
+                and previous.get("measurement") == "passed"
+                and previous.get("bundle_sha256") == (candidate[1] if candidate else None)
+            ):
                 return
             print("Testing", key, flush=True)
-            bundle = package(tag, work)
-            with tempfile.TemporaryDirectory(dir=os.environ.get("F12_SESSION", work)) as d:
-                launcher = prepare(bundle, Path(d), archive, seed)
-                play.wait_until_quiet()
-                cpu = play.CpuUse()
-                time.sleep(1)
-                if cpu.now() > 0.3:
-                    raise ValueError("Close busy applications and resume")
-                with play.Player(str(launcher)) as player:
-                    result = measure(
-                        player, tag, mode, 12 if pilot else a.seconds, a, items, folder, key
-                    )
-                    if pilot and (
-                        result["samples"] < 10
-                        or result["hidden_samples"]
-                        or result["incomplete_samples"] > result["samples"] * 0.25
-                    ):
-                        raise ValueError("Pilot unreliable. Check visibility and camera availability.")
-                state["runs"][key] = result
-                print(
-                    "Recorded",
-                    result["samples"],
-                    "samples,",
-                    len(result["alerts"]),
-                    "anomalies",
-                    flush=True,
+            attempt = key + "-" + uuid.uuid4().hex[:12]
+            row = dict(
+                tag=tag,
+                mode=mode,
+                measurement="incomplete",
+                cleanup="pending",
+                trace=attempt + ".json",
+                bundle_sha256=candidate[1] if candidate else None,
+                commit=CANDIDATE if candidate else FORK_SHA if tag == FORK else PINS[tag]["commit"],
+            )
+            if previous:
+                state.setdefault("previous_attempts", []).append(previous)
+            state["runs"][key] = row
+            reports(folder, state)
+            trace = []
+            stage = "setup"
+            try:
+                bundle = candidate[0] if candidate else package(tag, work)
+                with tempfile.TemporaryDirectory(dir=os.environ.get("F12_SESSION", work)) as d:
+                    launcher = prepare(bundle, Path(d), archive, seed)
+                    play.wait_until_quiet()
+                    cpu = play.CpuUse()
+                    time.sleep(1)
+                    if cpu.now() > 0.3:
+                        raise ValueError("Close busy applications and resume")
+                    stage = "browser"
+                    with Player(str(launcher)) as player:
+                        stage = "measurement"
+                        row["window"] = window_conditions(player, state.get("window"))
+                        state.setdefault("window", row["window"])
+                        result = measure(
+                            player,
+                            tag,
+                            mode,
+                            12 if pilot else a.seconds,
+                            a,
+                            items,
+                            folder,
+                            attempt,
+                            trace,
+                        )
+                        row.update(result)
+                        if pilot and (
+                            result["samples"] < 10
+                            or result["hidden_samples"]
+                            or result["incomplete_samples"] > result["samples"] * 0.25
+                        ):
+                            raise IncompleteMeasurement(
+                                "Pilot unreliable. Check visibility and camera availability."
+                            )
+                        row["measurement"] = "passed"
+                        stage = "cleanup"
+                        reports(folder, state)
+                row["cleanup"] = "passed"
+            except CleanupError as error:
+                row.update(cleanup="failed", process_diagnostic=str(error))
+                raise
+            except BaseException as error:
+                row["measurement"] = (
+                    "incomplete"
+                    if isinstance(error, (KeyboardInterrupt, IncompleteMeasurement))
+                    else "failed"
                 )
+                row["cleanup"] = "passed" if stage == "measurement" else "not confirmed"
+                row["error"] = type(error).__name__
+                raise
+            finally:
+                if trace:
+                    save(folder / row["trace"], trace)
                 reports(folder, state)
 
         run(a.versions[0], a.modes[0], True)
@@ -305,12 +379,29 @@ def playback(a, work, folder):
 
                     def suspect(tag):
                         row = state["runs"].get(tag + "-" + mode)
-                        return None if not row else bool(row["alerts"])
+                        return (
+                            None if not row or row.get("cleanup") != "passed" else bool(row["alerts"])
+                        )
 
                     if suspect("v0.7.0") is False and suspect("v0.9.1") is True:
                         print("Screening intermediate versions for", mode)
                         for tag in ["v0.8.0", "v0.8.1", "v0.9.0"]:
                             run(tag, mode)
+            bundle = os.getenv("F12_CANDIDATE_FLATPAK")
+            digest = os.getenv("F12_CANDIDATE_SHA256")
+            state["candidate"] = dict(commit=CANDIDATE, status="no verified release artifact available")
+            if bundle and digest:
+                path = Path(bundle).resolve()
+                if not path.is_relative_to(archive) and path.suffix == ".flatpak" and path.is_file():
+                    with path.open("rb") as f:
+                        actual = bundle_digest(f)
+                    if actual.lower() == digest.lower():
+                        state["candidate"].update(status="operator-supplied local build", sha256=actual)
+                        for mode in a.modes:
+                            run(CANDIDATE_TAG, mode, candidate=(path, actual))
+                    else:
+                        state["candidate"]["status"] = "local bundle checksum mismatch"
+            reports(folder, state)
         return state
 
 
@@ -368,6 +459,7 @@ def main():
             MAIN,
         )
     else:
+        enable_subreaper()
         state = playback(a, work, folder)
     if a.action in ("intel", "all") and state.get("intel", {}).get("status") != "passed":
         print("Intel acceptance", MAIN, flush=True)

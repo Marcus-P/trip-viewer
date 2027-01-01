@@ -139,3 +139,29 @@ class Lifetime(unittest.TestCase):
         bad.touch(mode=0o700)
         with self.assertRaises(RuntimeError):
             check_tool(bad)
+
+    def test_browser_close_reaps_zombie_and_detached_child(self):
+        code = """
+import os, subprocess, sys
+from types import SimpleNamespace
+from guard import enable_subreaper
+from session import close_browser
+enable_subreaper()
+zombie = os.fork()
+if not zombie:
+    os._exit(0)
+os.waitid(os.P_PID, zombie, os.WEXITED | os.WNOWAIT)
+driver = subprocess.Popen([sys.executable, "-c",
+    'import subprocess,time; subprocess.Popen(["sleep","30"], start_new_session=True); print("ready",flush=True); time.sleep(30)'],
+    stdout=subprocess.PIPE)
+assert driver.stdout.readline().strip() == b"ready"
+close_browser(SimpleNamespace(driver=driver))
+assert not os.path.exists(f"/proc/{zombie}")
+try:
+    os.waitpid(-1, os.WNOHANG)
+except ChildProcessError:
+    pass
+else:
+    raise AssertionError("Process still owned by browser worker")
+"""
+        sp.run([sys.executable, "-B", "-c", code], check=True, timeout=10)
