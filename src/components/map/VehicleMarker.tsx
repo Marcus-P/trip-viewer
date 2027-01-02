@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircleMarker, useMap, useMapEvents } from "react-leaflet";
 import { useStore } from "../../state/store";
 import { interpolateGps } from "../../engine/interpolate";
+import { mapGestureActive, outsideFollowArea, updateMapGesture, type MapGestureEvent } from "../../utils/mapFollowing";
 import type { GpsPoint } from "../../types/model";
 
 /** Full size on a map 480 px wide or more. Smaller windows and higher display
@@ -40,7 +41,9 @@ export function VehicleMarker({
   const firstFitTripRef = useRef<string | null>(null);
   const fittedTripRef = useRef<string | null>(null);
   const zoomedInTripRef = useRef<string | null>(null);
-  const userInteractingRef = useRef(false);
+  const gesture = useRef({ dragging: false, moving: false, zooming: false });
+  const movingMap = useRef(false);
+  const userZoomed = useRef(false);
   const userMovedMapRef = useRef(false);
 
   const interp = useMemo(
@@ -55,42 +58,25 @@ export function VehicleMarker({
     fittedTripRef.current = null;
     zoomedInTripRef.current = null;
     userMovedMapRef.current = false;
+    userZoomed.current = false;
   }, [loadedTripId]);
 
-  useEffect(() => {
-    const container = map.getContainer();
-    const onMove = () => {
-      userMovedMapRef.current = true;
-    };
-    container.addEventListener("pointerdown", onMove);
-    container.addEventListener("wheel", onMove, { passive: true });
-    return () => {
-      container.removeEventListener("pointerdown", onMove);
-      container.removeEventListener("wheel", onMove);
-    };
-  }, [map]);
+  // moveend also covers the inertial tail of a drag and keyboard pans.
+  function onGesture(event: MapGestureEvent) {
+    gesture.current = updateMapGesture(gesture.current, event, movingMap.current);
+    if (movingMap.current) return;
+    if (event === "zoomstart") userZoomed.current = true;
+    if (mapGestureActive(gesture.current)) userMovedMapRef.current = true;
+  }
 
-  // Track whether the user is currently dragging or zooming the map.
-  // Pan-follow defers to active gestures — yanking the view mid-drag
-  // would feel like the app fighting the user.
-  useEffect(() => {
-    const onStart = () => {
-      userInteractingRef.current = true;
-    };
-    const onEnd = () => {
-      userInteractingRef.current = false;
-    };
-    map.on("dragstart", onStart);
-    map.on("dragend", onEnd);
-    map.on("zoomstart", onStart);
-    map.on("zoomend", onEnd);
-    return () => {
-      map.off("dragstart", onStart);
-      map.off("dragend", onEnd);
-      map.off("zoomstart", onStart);
-      map.off("zoomend", onEnd);
-    };
-  }, [map]);
+  useMapEvents({
+    dragstart: () => onGesture("dragstart"),
+    dragend: () => onGesture("dragend"),
+    movestart: () => onGesture("movestart"),
+    moveend: () => onGesture("moveend"),
+    zoomstart: () => onGesture("zoomstart"),
+    zoomend: () => onGesture("zoomend"),
+  });
 
   // Fit-bounds as soon as any of the trip's GPS is available, and again when
   // all of it is, unless playback or the user has taken over the view.
@@ -98,10 +84,10 @@ export function VehicleMarker({
   // zoomed in tighter than the eventual vehicle-level zoom.
   useEffect(() => {
     if (!loadedTripId || fittedTripRef.current === loadedTripId) return;
-    if (tripGpsPoints.length === 0) return;
+    if (tripGpsPoints.length === 0 || mapGestureActive(gesture.current)) return;
     const takenOver =
       userMovedMapRef.current || zoomedInTripRef.current === loadedTripId;
-    if (firstFitTripRef.current === loadedTripId && (reading || takenOver)) {
+    if (takenOver || (firstFitTripRef.current === loadedTripId && reading)) {
       if (!reading) fittedTripRef.current = loadedTripId;
       return;
     }
@@ -111,9 +97,10 @@ export function VehicleMarker({
     // Force a fresh size read before fitBounds. Leaflet's cached
     // _size can be stale on the first fit after mount, which makes
     // fitBounds compute the wrong center+zoom for the actual viewport.
-    map.invalidateSize();
+    map.invalidateSize({ pan: false });
     const lats = tripGpsPoints.map((p) => p.lat);
     const lons = tripGpsPoints.map((p) => p.lon);
+    movingMap.current = true;
     map.fitBounds(
       [
         [Math.min(...lats), Math.min(...lons)],
@@ -123,6 +110,7 @@ export function VehicleMarker({
       // below, which would then pan away from the route.
       { padding: [30, 30], maxZoom: 15, animate: false },
     );
+    movingMap.current = false;
   }, [loadedTripId, tripGpsPoints, map, reading]);
 
   // First-play zoom-in: snap to the vehicle once per trip when
@@ -134,25 +122,33 @@ export function VehicleMarker({
   // snapping back to 15× and overriding their context view.
   useEffect(() => {
     if (!loadedTripId || zoomedInTripRef.current === loadedTripId) return;
-    if (!isPlaying) return;
+    if (!isPlaying || mapGestureActive(gesture.current) || userZoomed.current) return;
     if (!interp || interp.stale) return;
 
     zoomedInTripRef.current = loadedTripId;
-    map.setView([interp.lat, interp.lon], 15, { animate: true });
+    movingMap.current = true;
+    map.setView([interp.lat, interp.lon], 15, { animate: false });
+    movingMap.current = false;
   }, [loadedTripId, isPlaying, interp, map]);
 
-  // Pan-follow whenever the marker leaves the visible area. Pan and
-  // zoom are independent — if the user has zoomed out, this just
-  // keeps following at their chosen zoom. Skipped while the user is
-  // mid-drag or mid-zoom so the auto-pan doesn't fight the gesture;
-  // the next interp tick after gesture-end will catch up if needed.
-  useEffect(() => {
-    if (!interp || interp.stale) return;
-    if (userInteractingRef.current) return;
-    if (!map.getBounds().contains([interp.lat, interp.lon])) {
-      map.panTo([interp.lat, interp.lon], { animate: true, duration: 0.3 });
+  // Use container pixels so the margin follows the visible map at any zoom.
+  // An immediate pan avoids overlapping animations at higher playback rates.
+  const follow = useCallback((resizing: boolean) => {
+    if (!interp || interp.stale || mapGestureActive(gesture.current) || movingMap.current) return;
+    if (resizing && !useStore.getState().isPlaying && userMovedMapRef.current) return;
+    const position: [number, number] = [interp.lat, interp.lon];
+    if (outsideFollowArea(map.latLngToContainerPoint(position), map.getSize())) {
+      movingMap.current = true;
+      map.panTo(position, { animate: false });
+      movingMap.current = false;
     }
   }, [interp, map]);
+
+  useEffect(() => {
+    follow(false);
+  }, [follow]);
+
+  useMapEvents({ resize: () => follow(true) });
 
   if (!interp) return null;
 
