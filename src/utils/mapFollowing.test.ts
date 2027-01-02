@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { mapGestureActive, outsideFollowArea, updateMapGesture } from "./mapFollowing";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_MAP_FOLLOWING, mapGestureActive, outsideFollowArea, scheduleMapResume, updateMapGesture } from "./mapFollowing";
 
 describe("map follow area", () => {
   const size = { x: 600, y: 200 };
@@ -46,5 +46,45 @@ describe("map gestures", () => {
     expect(updateMapGesture(gesture, "zoomend", true)).toBe(gesture);
     expect(mapGestureActive(updateMapGesture(gesture, "zoomend", false))).toBe(false);
     expect(updateMapGesture(idle, "movestart", true)).toBe(idle);
+  });
+});
+
+describe("configurable map following", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("uses medium and never by default and separates the three margins", () => {
+    const size = { x: 600, y: 400 };
+    expect(DEFAULT_MAP_FOLLOWING).toEqual({ margin: "medium", resume: "never" });
+    expect(outsideFollowArea({ x: 50, y: 200 }, size, "close")).toBe(false);
+    expect(outsideFollowArea({ x: 50, y: 200 }, size, "medium")).toBe(true);
+    expect(outsideFollowArea({ x: 80, y: 200 }, size, "medium")).toBe(false);
+    expect(outsideFollowArea({ x: 80, y: 200 }, size, "far")).toBe(true);
+  });
+
+  it.each([["after10", 10_000], ["after20", 20_000], ["after30", 30_000]] as const)(
+    "resumes at the selected delay for %s",
+    (setting, delay) => {
+      vi.useFakeTimers();
+      const resume = vi.fn();
+      scheduleMapResume(setting, resume);
+      vi.advanceTimersByTime(delay - 1);
+      expect(resume).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(resume).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("never resumes without a timer or retains a cancelled timer", () => {
+    vi.useFakeTimers();
+    const resume = vi.fn();
+    scheduleMapResume("never", resume);
+    const cancel = scheduleMapResume("after10", resume);
+    vi.advanceTimersByTime(9_000);
+    cancel();
+    vi.advanceTimersByTime(60_000);
+    expect(resume).not.toHaveBeenCalled();
+    scheduleMapResume("after10", resume);
+    vi.advanceTimersByTime(10_000);
+    expect(resume).toHaveBeenCalledTimes(1);
   });
 });

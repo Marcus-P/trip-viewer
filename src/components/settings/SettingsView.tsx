@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import clsx from "clsx";
+import { setMapFollowing } from "../../ipc/mapFollowing";
+import type { MapFollowing } from "../../utils/mapFollowing";
 import {
   getVideoDisplay,
   restartForVideoDisplay,
@@ -99,6 +101,7 @@ export function SettingsView() {
           </div>
         )}
         <SpeedUnitSettings onError={setError} />
+        <MapFollowingSettings onError={setError} />
         <ImportSettings onError={setError} />
         {info && (
           <section className="mt-8 max-w-2xl">
@@ -177,6 +180,64 @@ export function SettingsView() {
         <PlaybackDetails />
       </div>
     </div>
+  );
+}
+
+const MAP_MARGINS: Record<MapFollowing["margin"], string> = {
+  close: "Close",
+  medium: "Medium",
+  far: "Far",
+};
+
+const MAP_RESUME: Record<MapFollowing["resume"], string> = {
+  never: "Never",
+  after10: "After 10 seconds",
+  after20: "After 20 seconds",
+  after30: "After 30 seconds",
+};
+
+function MapFollowingSettings({ onError }: { onError: (message: string | null) => void }) {
+  const value = useStore((s) => s.mapFollowing);
+  const [saving, setSaving] = useState(false);
+
+  function choose(change: Partial<MapFollowing>) {
+    const next = { ...useStore.getState().mapFollowing, ...change };
+    onError(null);
+    setSaving(true);
+    setMapFollowing(next)
+      .then(() => useStore.setState({ mapFollowing: next }))
+      .catch((e) => onError(String(e)))
+      .finally(() => setSaving(false));
+  }
+
+  return (
+    <fieldset className="mt-8 max-w-2xl space-y-3" disabled={saving}>
+      <legend className="text-base font-semibold">Map following</legend>
+      <label className="flex items-center justify-between gap-3 text-sm">
+        Map Following Margin
+        <select
+          className="rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1"
+          value={value.margin}
+          onChange={(e) => choose({ margin: e.target.value as MapFollowing["margin"] })}
+        >
+          {Object.entries(MAP_MARGINS).map(([key, label]) => (
+            <option key={key} value={key}>{label}</option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center justify-between gap-3 text-sm">
+        Automatically Resume Map Following
+        <select
+          className="rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1"
+          value={value.resume}
+          onChange={(e) => choose({ resume: e.target.value as MapFollowing["resume"] })}
+        >
+          {Object.entries(MAP_RESUME).map(([key, label]) => (
+            <option key={key} value={key}>{label}</option>
+          ))}
+        </select>
+      </label>
+    </fieldset>
   );
 }
 

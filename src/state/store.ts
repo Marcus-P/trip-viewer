@@ -48,6 +48,7 @@ import {
 } from "../ipc/library";
 import { loadTripGps as ipcLoadTripGps } from "../ipc/gps";
 import type { CurveSegment } from "../utils/speedCurve";
+import { DEFAULT_MAP_FOLLOWING, type MapFollowing } from "../utils/mapFollowing";
 import type { SpeedUnit } from "../utils/speedUnit";
 import { selectionRange } from "../utils/tripSelection";
 import {
@@ -87,6 +88,7 @@ export interface LibrarySlice {
   gpsByFile: Record<string, GpsPoint[]>;
   /** The unit to show speeds in, with "Automatic" already worked out. */
   speedUnit: SpeedUnit;
+  mapFollowing: MapFollowing;
   /** Clips whose GPS was read, while the open trip is still being read. */
   gpsProgress: { done: number; total: number } | null;
   /** Trip-stitched GPS loaded from the DB at trip-select time. Present
@@ -436,6 +438,7 @@ export const useStore = create<AppState>((set) => ({
   gpsByFile: {},
   gpsProgress: null,
   speedUnit: "mph",
+  mapFollowing: DEFAULT_MAP_FOLLOWING,
   tripGpsByTrip: {},
   librarySummary: null,
   reclaimableFilter: false,

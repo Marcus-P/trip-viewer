@@ -42,6 +42,7 @@ import {
   onStartupProgress,
   type StartupSnapshot,
 } from "./ipc/startup";
+import { getMapFollowing } from "./ipc/mapFollowing";
 import { getSpeedUnit } from "./ipc/speedUnit";
 import { StartupSplash } from "./components/StartupSplash";
 
@@ -103,6 +104,9 @@ function App() {
         useStore.setState({ speedUnit: saved === "auto" ? auto : saved }),
       )
       .catch((e) => console.error("speed unit not loaded", e));
+    getMapFollowing()
+      .then((mapFollowing) => useStore.setState({ mapFollowing }))
+      .catch((e) => console.error("map following settings not loaded", e));
     void useStore.getState().refreshPlaces();
     // Load ffmpeg path + capabilities eagerly so that by the time the
     // user navigates into TimelapseView the store already reflects the

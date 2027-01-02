@@ -63,6 +63,8 @@ pub struct AppSettings {
     pub video_display_trial: Option<crate::video_display::Trial>,
     #[serde(default)]
     pub speed_unit: crate::speed_unit::SpeedUnit,
+    #[serde(default)]
+    pub map_following: crate::map_following::MapFollowing,
     /// See `import/unfinished.rs`.
     #[serde(default)]
     pub trash_unfinished_clips: bool,

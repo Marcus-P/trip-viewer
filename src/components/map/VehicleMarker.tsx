@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DomEvent } from "leaflet";
 import { CircleMarker, useMap, useMapEvents } from "react-leaflet";
 import { useStore } from "../../state/store";
 import { interpolateGps } from "../../engine/interpolate";
-import { mapGestureActive, outsideFollowArea, updateMapGesture, type MapGestureEvent } from "../../utils/mapFollowing";
+import { mapGestureActive, outsideFollowArea, scheduleMapResume, updateMapGesture, type MapGestureEvent } from "../../utils/mapFollowing";
 import type { GpsPoint } from "../../types/model";
 
 /** Full size on a map 480 px wide or more. Smaller windows and higher display
@@ -25,6 +26,7 @@ interface Props {
   interpolationTime: number;
   /** More of the trip's GPS is still arriving. */
   reading: boolean;
+  children?: React.ReactNode;
 }
 
 export function VehicleMarker({
@@ -32,12 +34,22 @@ export function VehicleMarker({
   tripGpsPoints,
   interpolationTime,
   reading,
+  children,
 }: Props) {
   const map = useMap();
   const [radius, setRadius] = useState(() => markerRadius(map.getSize().x));
   useMapEvents({ resize: () => setRadius(markerRadius(map.getSize().x)) });
   const loadedTripId = useStore((s) => s.loadedTripId);
   const isPlaying = useStore((s) => s.isPlaying);
+  const { margin, resume } = useStore((s) => s.mapFollowing);
+  const [suspendedTrip, setSuspendedTrip] = useState<string | null>(null);
+  const [gestureEnd, setGestureEnd] = useState(0);
+  const suspended = loadedTripId !== null && suspendedTrip === loadedTripId;
+  const cancelResume = useRef<(() => void) | null>(null);
+  const recenterPending = useRef(false);
+  const protectControls = useCallback((element: HTMLDivElement | null) => {
+    if (element) DomEvent.disableClickPropagation(element);
+  }, []);
   const firstFitTripRef = useRef<string | null>(null);
   const fittedTripRef = useRef<string | null>(null);
   const zoomedInTripRef = useRef<string | null>(null);
@@ -59,14 +71,24 @@ export function VehicleMarker({
     zoomedInTripRef.current = null;
     userMovedMapRef.current = false;
     userZoomed.current = false;
+    recenterPending.current = false;
+    setSuspendedTrip(null);
   }, [loadedTripId]);
 
   // moveend also covers the inertial tail of a drag and keyboard pans.
   function onGesture(event: MapGestureEvent) {
+    const wasActive = mapGestureActive(gesture.current);
     gesture.current = updateMapGesture(gesture.current, event, movingMap.current);
     if (movingMap.current) return;
     if (event === "zoomstart") userZoomed.current = true;
-    if (mapGestureActive(gesture.current)) userMovedMapRef.current = true;
+    if (mapGestureActive(gesture.current)) {
+      userMovedMapRef.current = true;
+      recenterPending.current = false;
+      cancelResume.current?.();
+      setSuspendedTrip(loadedTripId);
+    } else if (wasActive) {
+      setGestureEnd((end) => end + 1);
+    }
   }
 
   useMapEvents({
@@ -122,27 +144,30 @@ export function VehicleMarker({
   // snapping back to 15× and overriding their context view.
   useEffect(() => {
     if (!loadedTripId || zoomedInTripRef.current === loadedTripId) return;
-    if (!isPlaying || mapGestureActive(gesture.current) || userZoomed.current) return;
+    if (!isPlaying || suspended || mapGestureActive(gesture.current) || userZoomed.current) return;
     if (!interp || interp.stale) return;
 
     zoomedInTripRef.current = loadedTripId;
     movingMap.current = true;
     map.setView([interp.lat, interp.lon], 15, { animate: false });
     movingMap.current = false;
-  }, [loadedTripId, isPlaying, interp, map]);
+  }, [loadedTripId, isPlaying, interp, map, suspended]);
 
   // Use container pixels so the margin follows the visible map at any zoom.
   // An immediate pan avoids overlapping animations at higher playback rates.
   const follow = useCallback((resizing: boolean) => {
-    if (!interp || interp.stale || mapGestureActive(gesture.current) || movingMap.current) return;
+    if (suspended || !interp || interp.stale || mapGestureActive(gesture.current) || movingMap.current) return;
     if (resizing && !useStore.getState().isPlaying && userMovedMapRef.current) return;
     const position: [number, number] = [interp.lat, interp.lon];
-    if (outsideFollowArea(map.latLngToContainerPoint(position), map.getSize())) {
+    const size = map.getSize();
+    if (size.x <= 0 || size.y <= 0) return;
+    if (recenterPending.current || outsideFollowArea(map.latLngToContainerPoint(position), size, margin)) {
+      recenterPending.current = false;
       movingMap.current = true;
       map.panTo(position, { animate: false });
       movingMap.current = false;
     }
-  }, [interp, map]);
+  }, [interp, map, margin, suspended]);
 
   useEffect(() => {
     follow(false);
@@ -150,18 +175,60 @@ export function VehicleMarker({
 
   useMapEvents({ resize: () => follow(true) });
 
-  if (!interp) return null;
+  const recenter = useCallback(() => {
+    if (mapGestureActive(gesture.current)) return;
+    cancelResume.current?.();
+    // Resume at the current zoom even if playback has not started yet.
+    zoomedInTripRef.current = loadedTripId;
+    recenterPending.current = true;
+    setSuspendedTrip(null);
+  }, [loadedTripId]);
+
+  useEffect(() => {
+    if (!suspended || mapGestureActive(gesture.current)) return;
+    const cancel = scheduleMapResume(resume, recenter);
+    cancelResume.current = cancel;
+    return () => {
+      cancel();
+      cancelResume.current = null;
+    };
+  }, [gestureEnd, recenter, resume, suspended]);
 
   return (
-    <CircleMarker
-      center={[interp.lat, interp.lon]}
-      radius={radius}
-      pathOptions={{
-        color: interp.stale ? "#6b7280" : "#ef4444",
-        fillColor: interp.stale ? "#6b7280" : "#ef4444",
-        fillOpacity: interp.stale ? 0.4 : 0.9,
-        weight: 2,
-      }}
-    />
+    <>
+      {interp && (
+        <CircleMarker
+          center={[interp.lat, interp.lon]}
+          radius={radius}
+          pathOptions={{
+            color: interp.stale ? "#6b7280" : "#ef4444",
+            fillColor: interp.stale ? "#6b7280" : "#ef4444",
+            fillOpacity: interp.stale ? 0.4 : 0.9,
+            weight: 2,
+          }}
+        />
+      )}
+      <div
+        ref={protectControls}
+        className="pointer-events-none absolute bottom-3 left-3 z-[1000] flex max-w-[60%] flex-col items-start gap-2"
+      >
+        {children}
+        {suspended && (
+          <button
+            type="button"
+            onClick={recenter}
+            title="Recenter map and resume following"
+            aria-label="Recenter map and resume following"
+            className="pointer-events-auto rounded-md bg-neutral-900/90 p-2 text-neutral-200 shadow-lg hover:bg-neutral-800"
+          >
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="7" />
+              <circle cx="12" cy="12" r="2" fill="currentColor" />
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+            </svg>
+          </button>
+        )}
+      </div>
+    </>
   );
 }

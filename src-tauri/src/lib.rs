@@ -35,6 +35,7 @@ mod trips;
 mod repair;
 mod restore_lost;
 mod speed_unit;
+mod map_following;
 mod video_display;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod video_server;
@@ -367,6 +368,8 @@ pub fn run() {
             playback_details::get_system_details,
             speed_unit::get_speed_unit,
             speed_unit::set_speed_unit,
+            map_following::get_map_following,
+            map_following::set_map_following,
             repair::repair_clip,
             import::unfinished::get_trash_unfinished_clips,
             import::unfinished::set_trash_unfinished_clips,

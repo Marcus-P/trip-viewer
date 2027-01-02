@@ -59,7 +59,7 @@ function MiltonaDebugButton({ segment }: { segment: Segment }) {
   }
 
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-3 z-[1000] max-w-[60%]">
+    <div className="pointer-events-auto">
       <button
         type="button"
         onClick={() => void onClick()}
@@ -247,7 +247,9 @@ export function MapPanel({ activeSegment, onSeekTripTime }: Props) {
             tripGpsPoints={tripGpsPoints}
             interpolationTime={consumerInterpTime}
             reading={loading !== null}
-          />
+          >
+            {activeSegment && <MiltonaDebugButton segment={activeSegment} />}
+          </VehicleMarker>
         )}
       </MapContainer>
 
@@ -267,7 +269,11 @@ export function MapPanel({ activeSegment, onSeekTripTime }: Props) {
         />
       )}
 
-      {activeSegment && <MiltonaDebugButton segment={activeSegment} />}
+      {!hasTripGps && activeSegment && (
+        <div className="absolute bottom-3 left-3 z-[1000] max-w-[60%]">
+          <MiltonaDebugButton segment={activeSegment} />
+        </div>
+      )}
 
       <div className="pointer-events-none absolute bottom-3 right-3 z-[1000] flex gap-2">
         <SpeedReadout
